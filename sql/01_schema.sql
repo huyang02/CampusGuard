@@ -39,10 +39,10 @@ CREATE TABLE ci_account_area (
   id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY COMMENT '内部编号',
   version INT UNSIGNED NOT NULL DEFAULT 0 COMMENT '记录版本',
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
-  user_id BIGINT NOT NULL COMMENT '人员',
+  account_role_id BIGINT NOT NULL COMMENT '所属人员岗位',
   area_id BIGINT NOT NULL COMMENT '授权区域',
-  UNIQUE(user_id,area_id),
-  FOREIGN KEY(user_id) REFERENCES ci_account(id),
+  UNIQUE(account_role_id,area_id),
+  FOREIGN KEY(account_role_id) REFERENCES ci_account_role(id),
   FOREIGN KEY(area_id) REFERENCES ci_area(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs COMMENT='人员辖区';
 

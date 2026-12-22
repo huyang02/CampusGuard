@@ -1,8 +1,8 @@
 {
   "openapi": "3.0.3",
   "info": {
-    "title": "CampusInspect 校园安全巡检业务接口",
-    "version": "1.1.0",
+    "title": "CampusGuard 校园安全巡检业务接口",
+    "version": "2.0.0",
     "description": "设计评审用，未部署。以服务端当前账号判定权限。ID 为字符串，日期范围两端含当日，时间戳携带时区偏移。写操作重试复用 requestId。"
   },
   "servers": [
@@ -1227,6 +1227,20 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "description": "mine 仅本人获派点位，managed 仅管理员辖区。统计按可见点位计算，status 为班次状态。",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "mine",
+                "managed"
+              ],
+              "default": "mine"
+            }
           }
         ],
         "responses": {
@@ -1290,7 +1304,7 @@
           "计划与任务"
         ],
         "operationId": "getTask",
-        "summary": "班次详情、全班结果及点位操作",
+        "summary": "班次详情、授权范围内点位及可用操作",
         "parameters": [
           {
             "name": "id",
@@ -1301,6 +1315,20 @@
               "minLength": 1,
               "maxLength": 20,
               "pattern": "^[1-9][0-9]{0,19}$"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "description": "mine 仅本人获派点位，managed 仅管理员辖区。统计按可见点位计算，status 为班次状态。",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "mine",
+                "managed"
+              ],
+              "default": "mine"
             }
           }
         ],
@@ -3528,29 +3556,6 @@
             "maxLength": 128,
             "pattern": "\\S"
           },
-          "roles": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": [
-                "student",
-                "inspector",
-                "worker",
-                "admin"
-              ]
-            },
-            "minItems": 0
-          },
-          "areaIds": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 20,
-              "pattern": "^[1-9][0-9]{0,19}$"
-            },
-            "minItems": 0
-          },
           "binding": {
             "type": "string",
             "enum": [
@@ -3560,14 +3565,43 @@
               "disabled",
               "unbound"
             ]
+          },
+          "grants": {
+            "type": "array",
+            "description": "已批准的岗位与区域配对。未授权返回空数组。",
+            "uniqueItems": true,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "student",
+                    "inspector",
+                    "worker",
+                    "admin"
+                  ]
+                },
+                "areaId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 20,
+                  "pattern": "^[1-9][0-9]{0,19}$"
+                }
+              },
+              "required": [
+                "role",
+                "areaId"
+              ]
+            }
           }
         },
         "required": [
           "id",
           "name",
-          "roles",
-          "areaIds",
-          "binding"
+          "binding",
+          "grants"
         ]
       },
       "Area": {

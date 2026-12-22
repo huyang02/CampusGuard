@@ -45,6 +45,9 @@ async function main(){
   console.log('PASS 26 tables')
   if(process.argv.includes('--boot')) await boot({root,work,password,port,start,run,read,delay,query})
   run(read('sql/02_demo.sql'))
+  const scopes = run("SELECT GROUP_CONCAT(CONCAT(r.role_code, ':', a.area_id) ORDER BY a.area_id) FROM ci_account_role r JOIN ci_account_area a ON a.account_role_id=r.id WHERE r.user_id=5")
+  assert.equal(scopes,'admin:2,inspector:3')
+  console.log('PASS paired role and area grants')
   verify(run,read)
 }
 async function finish(){

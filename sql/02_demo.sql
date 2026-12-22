@@ -7,13 +7,14 @@ INSERT INTO ci_account(id,person_no,display_name,binding) VALUES
 (3,'W1','陈航','approved'),(4,'W2','方桐','approved'),
 (5,'M1','周宁','approved'),(6,'M2','何静','approved'),(7,'M3','苏晨','approved'),
 (8,'S1','许然','approved'),(9,'S2','陆秋','approved');
-INSERT INTO ci_account_role(user_id,role_code) VALUES
-(1,'inspector'),(2,'inspector'),(3,'worker'),(4,'worker'),(5,'admin'),(6,'admin'),(6,'worker'),(7,'admin'),(8,'student'),(9,'student');
+INSERT INTO ci_account_role(id,user_id,role_code) VALUES
+(11,1,'inspector'),(12,2,'inspector'),(13,3,'worker'),(14,4,'worker'),(15,5,'admin'),
+(16,6,'admin'),(17,6,'worker'),(18,7,'admin'),(19,8,'student'),(20,9,'student'),(21,5,'inspector');
 INSERT INTO ci_area(id,parent_id,kind,name,area_code) VALUES
 (1,NULL,'campus','演示校区','MAIN'),(2,1,'building','教学楼 A 栋','A'),(3,1,'building','教学楼 B 栋','B'),
 (11,2,'floor','一楼','A1'),(12,2,'floor','二楼','A2'),(13,2,'floor','三楼','A3');
-INSERT INTO ci_account_area(user_id,area_id) VALUES
-(1,2),(2,2),(3,2),(4,2),(5,2),(6,2),(7,3),(8,1),(9,1);
+INSERT INTO ci_account_area(account_role_id,area_id) VALUES
+(11,2),(12,2),(13,2),(14,2),(15,2),(16,2),(17,2),(18,3),(19,1),(20,1),(21,3);
 INSERT INTO ci_point(id,area_id,code,label) VALUES
 (101,11,'CI:A:1:LOBBY','一楼大厅'),(102,13,'CI:A:3:HALL','三楼走廊'),(103,12,'CI:A:2:EAST','二楼东侧楼梯口');
 INSERT INTO ci_template(id,area_id,name) VALUES (10,2,'公共区域通行与照明');
