@@ -1,0 +1,108 @@
+<view class="app">
+  <view wx:if="{{choosing}}" class="rise">
+    <view class="brand"><view class="seal"><view class="draw"></view></view>CampusInspect</view>
+    <view class="title">校安巡检</view>
+    <view class="hint gutter">本地演示 · 选择一个身份进入</view>
+    <view class="panel list roles">
+      <view wx:for="{{roles}}" wx:key="id" bindtap="choose" data-id="{{item.id}}" class="line">
+        <view class="initial">{{item.name[0]}}</view>
+        <view class="name">{{item.title}}<view class="muted">{{item.desc}}</view></view><text class="muted">›</text>
+      </view>
+    </view>
+    <button wx:if="{{!count && !total && !role}}" data-id="sample" bindtap="choose" class="primary">载入示例工单，体验派单</button>
+    <view class="hint gutter">使用同一台设备切换身份，数据仅保存在本机。请勿使用真实个人信息。</view>
+    <view wx:if="{{error}}" class="error">{{error}}</view>
+  </view>
+  <view wx:else>
+    <view class="headline">
+      <view class="muted">{{date}}</view>
+      <view class="title">{{tab===0?(role==='inspect'?'今日巡检':role==='student'?'校园随手拍':role==='repair'?'今日整改':'管理工作台'):tab===1?'隐患工单':tab===2?'消息中心':'个人中心'}}</view>
+      <view class="tools">
+        <button class="circle {{tab===2?'ringing':''}}" aria-label="消息" data-tab="2" bindtap="switchTab"><view class="bell"></view><view wx:if="{{unread}}" class="unread"></view></button>
+        <button class="circle avatar" aria-label="切换身份" bindtap="changeRole">{{person.name[0]}}</button>
+      </view>
+    </view>
+    <view wx:if="{{tab===0}}">
+      <view class="panel hero rise">
+        <view class="flex">
+          <view>
+            <view class="muted">{{role==='inspect'?'教学楼 A 栋 · 晚间巡检':role==='student'?'我的上报 · 处理进度':'隐患工单 · 关闭进度'}}</view>
+            <view class="number">{{role==='inspect'?count:closed}}<text class="unit">{{role==='inspect'?' / 3 处':' / '+total+' 单'}}</text></view>
+            <view class="status"><view class="dot"></view>{{role==='inspect'?(complete?'已完成':count?'进行中':'待开始'):person.title+' · '+person.name}}</view>
+          </view>
+          <view class="dial">
+        <view wx:for="{{ticks}}" wx:key="*this" class="tick {{lit>item?'ink':''}}" style="transform:rotate({{item*7.5}}deg);animation-delay:{{item*8}}ms"></view>
+        <view class="percent">{{percent}}<text class="pct">%</text></view>
+      </view>
+    </view>
+        <view wx:if="{{role==='inspect'}}" class="stats">
+          <view>截止时间<text class="value">20:00</text></view>
+          <view>剩余点位<text class="value">{{3-count}} 处</text></view>
+          <view>发现隐患<text class="value">{{issues}} 项</text></view>
+        </view>
+        <view wx:else class="stats">
+          <view wx:for="{{totals}}" wx:key="label">{{item.label}}<text class="value">{{item.count}}</text></view>
+        </view>
+      </view>
+      <view wx:if="{{role==='inspect'}}" class="rise delay">
+        <view class="section">点位清单<text class="aside">教学楼 A 栋</text></view>
+        <view class="panel list">
+          <view class="line" wx:for="{{route}}" wx:key="id" bindtap="point" data-id="{{item.id}}">
+            <view class="check">{{item.done?'✓':item.id+1}}</view>
+            <view class="name">{{item.name}}</view><text class="muted">{{item.status}}　›</text>
+          </view>
+        </view>
+        <view class="panel" wx:if="{{!complete}}"><view class="name">下一站 · {{next.name}}</view>
+          <view class="hint">请核对点位，检查{{next.items[0]}}和{{next.items[1]}}。</view>
+        </view>
+        <button class="primary" bindtap="start">{{complete?'查看巡检结果':count?'继续巡检':'开始巡检'}}</button>
+      </view>
+      <view wx:else>
+        <button wx:if="{{role==='student'}}" class="primary" bindtap="report">＋　上报隐患</button>
+        <view class="section">{{role==='student'?'跟踪中':'待我处理'}}<text class="aside">{{pending.length}} 项</text></view>
+        <view class="panel rise ticket" wx:for="{{pending}}" wx:key="id" data-id="{{item.id}}" bindtap="order">
+        <view class="flex"><text class="muted">#{{item.id}} · {{item.time}}</text><text class="badge {{item.stage===3?'closed':''}}">{{item.status}}</text></view>
+        <view class="ticketTitle">{{item.title}}　›</view>
+        <view class="muted">{{item.place}} · {{item.source==='student'?'师生上报':'计划巡检'}}</view>
+      </view>
+        <view class="panel" wx:if="{{!pending.length}}"><view class="name">暂无待办</view><view class="hint">{{role==='student'?'发现隐患后可拍照上报。':'有新的任务时会在这里显示。可点击右上角头像切换演示身份。'}}</view></view>
+      </view>
+    </view>
+    <view wx:if="{{tab===1}}" class="rise">
+      <view class="segment pair filters"><view class="slider good shift{{filter}}"></view>
+        <button data-idx="0" class="{{filter===0?'ok':''}}" bindtap="filter">全部</button><button data-idx="1" class="{{filter===1?'ok':''}}" bindtap="filter">处理中</button><button data-idx="2" class="{{filter===2?'ok':''}}" bindtap="filter">已关闭</button>
+      </view>
+      <view class="panel rise ticket" wx:for="{{shown}}" wx:key="id" data-id="{{item.id}}" bindtap="order">
+        <view class="flex"><text class="muted">#{{item.id}} · {{item.time}}</text><text class="badge {{item.stage===3?'closed':''}}">{{item.status}}</text></view>
+        <view class="ticketTitle">{{item.title}}　›</view>
+        <view class="muted">{{item.place}} · {{item.source==='student'?'师生上报':'计划巡检'}}</view>
+      </view>
+      <view wx:if="{{!shown.length}}" class="panel hint">此分类下暂无工单。</view>
+    </view>
+    <view wx:if="{{tab===2}}" class="rise">
+      <view class="section flex">{{unread}} 条未读<text class="muted" bindtap="markAll">全部已读</text></view>
+      <view class="panel list" wx:if="{{notices.length}}">
+        <view wx:for="{{notices}}" wx:key="id" class="line message" data-id="{{item.oid}}" bindtap="order">
+          <view class="name">{{item.title}}<view class="muted">{{item.time}} · {{item.place}}</view></view><view class="pin" wx:if="{{!item.read}}"></view>
+        </view>
+      </view>
+      <view wx:else class="panel hint">当前没有工单消息。</view>
+    </view>
+    <view wx:if="{{tab===3}}" class="rise">
+      <view class="panel flex"><view class="initial">{{person.name[0]}}</view><view class="name">{{person.name}}<view class="muted">{{person.title}} · 本地演示身份</view></view></view>
+      <view class="panel list">
+        <view class="line" data-tab="1" bindtap="switchTab">可见工单<text class="muted">{{total}} 单　›</text></view>
+        <view class="line" data-tab="2" bindtap="switchTab">未读消息<text class="muted">{{unread}} 条　›</text></view>
+      </view>
+      <button class="primary" bindtap="changeRole">切换演示身份</button>
+      <button bindtap="reset">重置演示数据</button>
+    </view>
+    <view class="dock">
+      <view class="lens shift{{tab}}"></view>
+      <button class="nav {{tab===0?'active':''}}" data-tab="0" bindtap="switchTab"><view class="icon i0"></view>首页</button>
+      <button class="nav {{tab===1?'active':''}}" data-tab="1" bindtap="switchTab"><view class="icon i1"></view>工单</button>
+      <button class="nav {{tab===2?'active':''}}" data-tab="2" bindtap="switchTab"><view class="icon i2"></view>消息</button>
+      <button class="nav {{tab===3?'active':''}}" data-tab="3" bindtap="switchTab"><view class="icon i3"></view>我的</button>
+    </view>
+  </view>
+</view>

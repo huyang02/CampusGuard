@@ -1,0 +1,45 @@
+<view class="app">
+  <view class="muted">教学楼 A 栋　/　点位 0{{id+1}}</view>
+  <view class="title">{{point.name}}</view>
+  <view wx:if="{{!verified}}" class="rise">
+    <view class="panel center">
+      <view class="scanner">
+        <view class="corner tl"></view><view class="corner tr"></view>
+        <view class="corner bl"></view><view class="corner br"></view>
+        <view class="beam"></view>
+      </view>
+      <view class="section">核验点位</view>
+      <view class="hint">请扫描现场张贴的点位二维码</view>
+      <button class="primary" bindtap="scan" hover-class="pressed">打开扫一扫</button>
+    </view>
+    <view class="section">模拟核验</view>
+    <view class="pair"><button bindtap="match">正确点位</button><button bindtap="wrong">其他点位</button></view>
+  </view>
+  <view wx:else class="rise">
+    <view class="status"><view class="pin"></view>已核验</view>
+    <view class="panel">
+      <view class="name">{{point.items[0]}}</view>
+      <view class="pair segment">
+        <view class="slider {{a===2?'bad':a===1?'good':''}}"></view>
+        <button data-id="a" data-val="1" bindtap="choose" class="{{a===1?'ok':''}}">正常</button>
+        <button data-id="a" data-val="2" bindtap="choose" class="{{a===2?'warn':''}}">异常</button>
+      </view>
+    </view>
+    <view class="panel">
+      <view class="name">{{point.items[1]}}</view>
+      <view class="pair segment">
+        <view class="slider {{b===2?'bad':b===1?'good':''}}"></view>
+        <button data-id="b" data-val="1" bindtap="choose" class="{{b===1?'ok':''}}">正常</button>
+        <button data-id="b" data-val="2" bindtap="choose" class="{{b===2?'warn':''}}">异常</button>
+      </view>
+    </view>
+    <view wx:if="{{a===2||b===2}}"><view class="panel reveal">
+      <view class="name">现场记录</view>
+      <textarea class="{{focused?'focused':''}}" bindfocus="focusNote" bindblur="blurNote" value="{{note}}" maxlength="200" placeholder="请说明现场情况和具体位置" bindinput="input"></textarea>
+      <image wx:if="{{photo}}" data-src="{{photo}}" bindtap="viewPhoto" src="{{photo}}" mode="aspectFill"></image>
+      <view class="pair photoTools"><button bindtap="attach">{{photo?'更换照片':'添加照片'}}</button><button bindtap="example">使用示例图</button></view>
+    </view></view>
+    <button class="primary submit" bindtap="submit" hover-class="pressed">提交检查</button>
+  </view>
+  <view wx:if="{{error}}" class="error rise">{{error}}</view>
+</view>

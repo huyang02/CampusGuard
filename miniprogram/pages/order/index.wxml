@@ -1,0 +1,48 @@
+<view class="app">
+  <view class="muted">隐患工单 #{{order.id}} · {{order.source==='student'?'师生上报':'计划巡检'}}</view>
+  <view class="title">{{order.title}}</view>
+  <view class="panel rise">
+    <view class="flex"><view class="name">{{order.place}}</view><view class="badge {{stage===3?'closed':''}}">{{order.status}}</view></view>
+    <view class="steps">
+      <view class="step done">上报</view><view class="step {{stage>=1?'done':''}}">派单</view><view class="step {{stage>=2?'done':''}}">复查</view><view class="step {{stage===3?'done':''}}">关闭</view>
+    </view>
+    <view class="hint">{{order.note}}</view>
+    <view class="pair evidence">
+      <view><image data-src="{{order.photo}}" bindtap="viewPhoto" src="{{order.photo}}" mode="aspectFill"></image><view class="muted">发现时</view></view>
+      <view wx:if="{{latest.photo}}"><image data-src="{{latest.photo}}" bindtap="viewPhoto" src="{{latest.photo}}" mode="aspectFill"></image><view class="muted">最近整改</view></view>
+    </view>
+    <view class="hint" wx:if="{{latest.note}}">整改说明 · {{latest.note}}</view>
+    <view class="error" wx:if="{{reason}}">退回原因 · {{reason}}</view>
+  </view>
+  <view wx:if="{{role==='admin'&&stage===0}}" class="panel">
+    <view class="name">指派整改人员</view>
+    <view class="hint">陈航 · 后勤维修组</view>
+    <button class="primary" data-action="assign" bindtap="act">确认派单</button>
+  </view>
+  <view wx:if="{{role==='repair'&&stage===1}}">
+    <view class="panel reveal">
+      <view class="name">整改反馈</view>
+      <textarea class="{{focused?'focused':''}}" bindfocus="focusNote" bindblur="blurNote" value="{{note}}" maxlength="200" placeholder="说明处理过程及结果" bindinput="input"></textarea>
+      <image wx:if="{{photo}}" data-src="{{photo}}" bindtap="viewPhoto" src="{{photo}}" mode="aspectFill"></image>
+      <view class="pair photoTools"><button bindtap="attach">{{photo?'更换照片':'添加照片'}}</button><button bindtap="example">使用示例图</button></view>
+    </view>
+    <button class="primary" data-action="repair" bindtap="act">提交复查</button>
+  </view>
+  <view wx:if="{{role==='admin'&&stage===2}}" class="panel">
+    <view class="name">复查意见</view>
+    <textarea maxlength="200" placeholder="退回时请写明原因" value="{{note}}" bindinput="input"></textarea>
+    <view class="pair photoTools"><button data-action="reject" bindtap="act">退回整改</button><button class="primary" data-action="close" bindtap="act">复查通过</button></view>
+  </view>
+  <view class="error">{{error}}</view>
+  <view class="section">处理记录</view>
+  <view class="panel">
+    <view class="event" wx:for="{{order.history}}" wx:key="index">
+      <view class="name">{{item.title}}</view>
+      <view class="muted">{{item.time}} · {{item.actor}}</view>
+      <view wx:if="{{item.note}}" class="hint">{{item.note}}</view>
+      <image wx:if="{{item.photo}}" src="{{item.photo}}" data-src="{{item.photo}}" mode="aspectFill" bindtap="viewPhoto"></image>
+    </view>
+    <view class="event"><view class="name">隐患上报</view><view class="muted">{{order.time}}</view></view>
+  </view>
+  <button bindtap="list">返回工单列表</button>
+</view>

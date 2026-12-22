@@ -1,0 +1,126 @@
+// 本地静态预览。只解释工程内置的 WXML 表达式，表单按纯文本渲染。
+const root=document.querySelector('main')
+const stack=[]
+let timer, current
+function toast(title){
+  const el=document.getElementById('toast')
+  el.textContent=title
+  el.hidden=false
+  clearTimeout(timer)
+  timer=setTimeout(()=>el.hidden=true,2200)
+}
+const wx={
+  getStorageSync:key=>JSON.parse(localStorage.getItem(key)||'null'),
+  setStorageSync:(key,v)=>localStorage.setItem(key,JSON.stringify(v)),
+  removeStorageSync:key=>localStorage.removeItem(key),
+  showModal:({title,content,success})=>success({confirm:confirm(title+'\n'+content)}),
+  showToast:({title})=>toast(title),
+  pageScrollTo:({scrollTop,duration})=>root.scrollTo({top:scrollTop,behavior:duration?'smooth':'instant'}),
+  navigateTo:({url})=>{stack.push(current);show(url)},
+  redirectTo:({url})=>show(url),
+  reLaunch:({url})=>{stack.length=0;show(url)},
+  scanCode:({success})=>{toast('浏览器模拟扫码');success({result:current.p.data.point.code})},
+  previewImage:({current})=>{
+    const d=document.querySelector('dialog')
+    d.querySelector('img').src=assets[current]||current
+    d.querySelector('button').onclick=()=>d.close()
+    d.showModal()
+  },
+  chooseMedia:({success})=>{
+    const el=document.createElement('input')
+    el.type='file';el.accept='image/*'
+    el.onchange=async()=>{
+      if(!el.files[0])return
+      try{
+        const img=await createImageBitmap(el.files[0])
+        const scale=Math.min(1,900/Math.max(img.width,img.height))
+        const canvas=document.createElement('canvas')
+        canvas.width=img.width*scale;canvas.height=img.height*scale
+        canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height)
+        img.close()
+        success({tempFiles:[{tempFilePath:canvas.toDataURL('image/jpeg',.75)}]})
+      }catch(e){toast('请选择可读取的图片')}
+    }
+    el.click()
+  }
+}
+function expression(s){
+  const parts=s.split(/(\{\{.*?\}\})/g).map(token=>token.startsWith('{{')?
+    Function('d','with(d){return ('+token.slice(2,-2)+')}'):()=>token)
+  if(parts.length===3&&!parts[0]()&&!parts[2]())return parts[1]
+  return d=>parts.map(f=>f(d)).join('')
+}
+function bind(el,p){
+  if(el.nodeType===3){
+    const text=expression(el.nodeValue)
+    return d=>{el.nodeValue=text(d)??''}
+  }
+  if(el.dataset.for){
+    const list=expression(el.dataset.for)
+    el.removeAttribute('data-for')
+    const anchor=document.createComment('rows')
+    el.replaceWith(anchor)
+    let rows=[]
+    return d=>{
+      const values=list(d)||[]
+      while(rows.length>values.length)rows.pop().node.remove()
+      values.forEach((item,index)=>{
+        if(!rows[index]){
+          const node=el.cloneNode(true)
+          anchor.before(node)
+          rows.push({node,render:bind(node,p)})
+        }
+        rows[index].render({...d,item,index})
+      })
+    }
+  }
+  const cond=el.dataset.if?expression(el.dataset.if):null
+  const otherwise=el.hasAttribute('data-else')
+  const attrs=Array.from(el.attributes).filter(a=>!a.name.startsWith('data-if')&&a.value.includes('{{')).map(a=>[a.name,expression(a.value)])
+  if(el.dataset.tap)el.onclick=e=>p[el.dataset.tap](e)
+  if(el.tagName==='TEXTAREA'){
+    el.onfocus=()=>p.focusNote()
+    el.onblur=()=>p.blurNote()
+    el.oninput=()=>p.input({detail:{value:el.value}})
+  }
+  const children=Array.from(el.childNodes).map(child=>bind(child,p))
+  return d=>{
+    el.hidden=cond?!cond(d):otherwise&&!el.previousElementSibling.hidden
+    if(el.hidden)return
+    for(const [k,fn] of attrs){
+      let val=fn(d)??''
+      if(k==='src')val=assets[val]||val
+      if(k==='value'&&el.value!==val)el.value=val
+      if(el.getAttribute(k)!==String(val))el.setAttribute(k,val)
+    }
+    children.forEach(render=>render(d))
+  }
+}
+function show(url,resume){
+  const [route,query]=url.split('?')
+  const name=route.split('/')[2]
+  let p
+  factories[name](page=>{p=page})
+  if(resume)p.data=resume.p.data
+  current={p,url}
+  root.replaceChildren(document.getElementById(name).content.cloneNode(true))
+  root.scrollTop=0
+  document.getElementById('toast').hidden=true
+  document.querySelector('header b').textContent=stack.length?'‹　返回':'校安巡检'
+  const render=bind(root.firstElementChild,p)
+  let ready=false
+  p.data=p.data||{}
+  p.setData=patch=>{
+    Object.assign(p.data,patch)
+    if(ready&&current.p===p)render(p.data)
+  }
+  if(!resume||name!=='home')p.onLoad?.(Object.fromEntries(new URLSearchParams(query)))
+  p.onShow?.()
+  ready=true
+  if(current.p===p)render(p.data)
+}
+document.querySelector('header b').onclick=()=>{
+  const previous=stack.pop()
+  if(previous)show(previous.url,previous)
+}
+show('/pages/home/index')

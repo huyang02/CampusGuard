@@ -1,0 +1,42 @@
+const fs=require('node:fs')
+const path=require('node:path')
+const base=path.join(__dirname,'..','miniprogram')
+const read=p=>fs.readFileSync(path.join(base,p),'utf8')
+const pages=JSON.parse(read('app.json')).pages.map(p=>p.split('/')[1])
+const css=read('app.wxss').replace('page{','.screen{').replace(/(-?\d+(?:\.\d+)?)rpx/g,'calc($1 * var(--u))').replace(/\bview\b/g,'div').replace(/\bimage\b/g,'img')
+function convert(page){
+  return read('pages/'+page+'/index.wxml')
+    .replaceAll('wx:for','data-for').replaceAll('wx:if','data-if').replaceAll('wx:else','data-else')
+    .replaceAll('bindtap','data-tap').replaceAll('<view','<div').replaceAll('</view','</div')
+    .replace(/<(\/?)text\b/g,'<$1span').replaceAll('<image ','<img ').replaceAll('</image>','')
+}
+const assets={}
+for(const k of ['before','after']){
+ const file='/assets/'+k+'.svg'
+ assets[file]='data:image/svg+xml;base64,'+Buffer.from(read(file)).toString('base64')
+}
+const templates=pages.map(p=>'<template id="'+p+'">'+convert(p)+'</template>').join('')
+const modules={'../../api/inspection':'api/inspection.js','../../utils/ui':'utils/ui.js','../utils/util':'utils/util.js'}
+const code=Object.entries(modules).map(([k,file])=>'modules['+JSON.stringify(k)+']=(function(module){'+read(file)+'\nreturn module.exports})({})').reverse().join(';\n')
+const factories=pages.map(k=>k+':function(Page){'+read('pages/'+k+'/index.js')+'\n}').join(',')
+const html=`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>校安巡检 · 交互演示</title>
+<style>*{box-sizing:border-box}body{background:#dfe3e9;margin:0;display:grid;place-items:center;min-height:100vh}
+.screen{--u:min(.13333333vw,.536px);width:min(402px,100vw);height:min(874px,100dvh);position:relative;overflow:hidden;transform:translateZ(0);border-radius:36px;box-shadow:0 22px 65px #12162023}
+main{overflow:auto;height:calc(100% - 50px);scrollbar-width:none}header{height:50px;display:flex;align-items:center;justify-content:space-between;padding:0 20px;font-size:14px;font-weight:600}
+header span{color:#63636a;font-size:12px}header b,[data-tap]{cursor:pointer}
+button,textarea{border:0;font:inherit;cursor:pointer}button{appearance:none;display:block}textarea{resize:none;cursor:text}img{object-fit:cover;display:block}
+${css}
+.app{min-height:100%;padding-bottom:118px}
+#toast{position:absolute;z-index:20;bottom:108px;left:50%;transform:translateX(-50%);background:#111114ed;color:white;white-space:nowrap;max-width:95%;font-size:14px;padding:12px 18px;border-radius:24px}
+dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;border-radius:20px}dialog img{width:100%;max-height:78vh;object-fit:contain}
+[hidden]{display:none!important}@media(max-width:430px){.screen{border-radius:0;height:100dvh;width:100vw;--u:.13333333vw}}
+</style><div class="screen"><header><b>校安巡检</b><span>本地演示</span></header><main></main><div id="toast" hidden></div></div>
+<dialog><img alt="现场照片"><button>关闭大图</button></dialog>${templates}
+<script>
+const assets=${JSON.stringify(assets)}
+const modules={}, require=k=>modules[k]
+${code}
+const factories={${factories}}
+${fs.readFileSync(path.join(__dirname,'browser-runtime.js'),'utf8')}
+</script></html>`
+fs.writeFileSync(path.join(base,'../design/玻璃导航预览.html'),html)

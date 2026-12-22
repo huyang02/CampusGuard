@@ -1,0 +1,17 @@
+<view class="app rise">
+  <view class="muted">教学楼 A 栋 · 晚间巡检</view>
+  <view class="title">{{count===3?'巡检已完成':'点位已提交'}}</view>
+  <view class="panel">
+    <view class="flex"><view class="number">{{count}}<text class="unit"> / 3 个点位</text></view><view class="check finish"><view class="draw"></view></view></view>
+    <view class="hint">本次巡检累计发现 {{issues}} 项隐患</view>
+  </view>
+  <view class="section">{{point.name}}</view>
+  <view class="muted gutter">{{record.time}} 提交</view>
+  <view class="panel list">
+    <view class="line">{{point.items[0]}}<text class="{{record.a===1?'ok':'warn'}}">{{record.a===1?'正常':'异常'}}</text></view>
+    <view class="line">{{point.items[1]}}<text class="{{record.b===1?'ok':'warn'}}">{{record.b===1?'正常':'异常'}}</text></view>
+  </view>
+  <view class="panel flex ticket" wx:for="{{orders}}" wx:key="id" bindtap="order" data-id="{{item.id}}"><view class="name">#{{item.id}} · {{item.title}}</view><text class="muted">{{item.status}}　›</text></view>
+  <button class="primary" wx:if="{{count!==3}}" bindtap="next">下一站 · {{next.name}}</button>
+  <button class="{{count===3?'primary':''}}" bindtap="back">返回今日巡检</button>
+</view>

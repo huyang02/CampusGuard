@@ -1,0 +1,8 @@
+{
+  "appid": "touristappid",
+  "projectname": "CampusInspect",
+  "compileType": "miniprogram",
+  "setting": {
+    "es6": true
+  }
+}

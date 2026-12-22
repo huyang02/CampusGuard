@@ -1,0 +1,21 @@
+<view class="app rise">
+  <view class="muted">师生上报 · 教学楼 A 栋</view>
+  <view class="title">上报隐患</view>
+  <view class="panel list">
+    <view class="line" wx:for="{{points}}" wx:key="id" data-field="id" data-value="{{item.id}}" bindtap="select">
+      {{item.name}}<view class="radio {{id===item.id?'selected':''}}"></view>
+    </view>
+  </view>
+  <view class="pair segment filters">
+    <view wx:if="{{kind!==-1}}" class="slider good shift{{kind}}"></view>
+    <button wx:for="{{types}}" wx:key="*this" class="{{kind===index?'ok':''}}" data-field="kind" data-value="{{index}}" bindtap="select">{{item}}</button>
+  </view>
+  <view class="panel reveal">
+      <view class="name">现场记录</view>
+      <textarea class="{{focused?'focused':''}}" bindfocus="focusNote" bindblur="blurNote" value="{{note}}" maxlength="200" placeholder="请说明现场情况和具体位置" bindinput="input"></textarea>
+      <image wx:if="{{photo}}" data-src="{{photo}}" bindtap="viewPhoto" src="{{photo}}" mode="aspectFill"></image>
+      <view class="pair photoTools"><button bindtap="attach">{{photo?'更换照片':'添加照片'}}</button><button bindtap="example">使用示例图</button></view>
+    </view>
+  <view class="error">{{error}}</view>
+  <button class="primary" bindtap="submit">提交上报</button>
+</view>

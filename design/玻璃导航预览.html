@@ -1,0 +1,880 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>校安巡检 · 交互演示</title>
+<style>*{box-sizing:border-box}body{background:#dfe3e9;margin:0;display:grid;place-items:center;min-height:100vh}
+.screen{--u:min(.13333333vw,.536px);width:min(402px,100vw);height:min(874px,100dvh);position:relative;overflow:hidden;transform:translateZ(0);border-radius:36px;box-shadow:0 22px 65px #12162023}
+main{overflow:auto;height:calc(100% - 50px);scrollbar-width:none}header{height:50px;display:flex;align-items:center;justify-content:space-between;padding:0 20px;font-size:14px;font-weight:600}
+header span{color:#63636a;font-size:12px}header b,[data-tap]{cursor:pointer}
+button,textarea{border:0;font:inherit;cursor:pointer}button{appearance:none;display:block}textarea{resize:none;cursor:text}img{object-fit:cover;display:block}
+.screen{background:#f3f4f6;color:#111114;font-family:system-ui,-apple-system,sans-serif;font-size:calc(30 * var(--u));line-height:1.45}
+.app{box-sizing:border-box;min-height:100vh;padding:calc(26 * var(--u)) calc(32 * var(--u)) calc(calc(190 * var(--u)) + env(safe-area-inset-bottom));background:radial-gradient(ellipse at 80% 0,#e4ecf4,transparent 44%),radial-gradient(ellipse at 95% 60%,#f1eeea,transparent 54%),radial-gradient(ellipse at 0 90%,#e3f0ea,transparent 45%)}
+.title{font-size:calc(62 * var(--u));font-weight:700;line-height:1.2;margin:calc(4 * var(--u)) calc(8 * var(--u)) calc(26 * var(--u))}
+.muted,.hint,.unit,.stats{color:#63636a;font-size:calc(25 * var(--u));font-weight:450}
+.hint{margin-top:calc(16 * var(--u));line-height:1.7;overflow-wrap:anywhere}
+.section{font-size:calc(40 * var(--u));font-weight:600;margin:calc(52 * var(--u)) calc(8 * var(--u)) calc(18 * var(--u))}
+.panel{background:rgba(255,255,255,.92);border-radius:calc(52 * var(--u));padding:calc(28 * var(--u));margin:calc(24 * var(--u)) 0;box-shadow:0 calc(16 * var(--u)) calc(36 * var(--u)) rgba(0,0,0,.05),inset 0 calc(1 * var(--u)) rgba(255,255,255,.9)}
+.panel .section{margin-top:0}
+.flex,.line,.pair,.status,.dock{display:flex;align-items:center;justify-content:space-between}
+.number,.percent,.stats text{font-variant-numeric:tabular-nums}
+.number{font-size:calc(114 * var(--u));font-weight:600;line-height:1.12;letter-spacing:calc(-3 * var(--u))}
+.unit{font-size:calc(34 * var(--u));letter-spacing:0}
+.status{justify-content:flex-start;color:#63636a;font-size:calc(25 * var(--u));font-weight:500}
+.pin{width:calc(13 * var(--u));height:calc(13 * var(--u));background:#1a9e6f;border-radius:50%;margin-right:calc(12 * var(--u));box-shadow:0 0 0 calc(5 * var(--u)) #1a9e6f16}
+.dial,.scanner{width:calc(206 * var(--u));height:calc(206 * var(--u));position:relative;display:flex;align-items:center;justify-content:center}
+.tick{position:absolute;left:calc(100 * var(--u));top:0;width:calc(6 * var(--u));height:calc(17 * var(--u));border-radius:calc(6 * var(--u));transform-origin:calc(3 * var(--u)) calc(103 * var(--u));background:#e3e4e8}
+.ink{background:#19191c;animation:light .24s ease-out backwards}
+.percent{font-size:calc(55 * var(--u));letter-spacing:calc(-2 * var(--u));font-weight:650}
+.pct{font-size:calc(28 * var(--u));margin-left:calc(3 * var(--u))}
+.stats{margin-top:calc(28 * var(--u));display:flex;gap:calc(12 * var(--u));font-size:calc(24 * var(--u))}
+.stats div{flex:1;background:#f4f4f6;border-radius:calc(24 * var(--u));padding:calc(16 * var(--u))}
+.stats .value{display:block;margin-top:calc(4 * var(--u));color:#111114;font-size:calc(32 * var(--u));font-weight:600}
+.list{padding:calc(4 * var(--u)) calc(28 * var(--u))}
+.line{min-height:calc(106 * var(--u));gap:calc(20 * var(--u));position:relative}
+.line:last-child{border:0}
+.name{flex:1;font-size:calc(32 * var(--u));font-weight:600}
+.point,.check{display:flex;align-items:center;justify-content:center;width:calc(60 * var(--u));height:calc(60 * var(--u));font-size:calc(28 * var(--u));font-weight:600;border-radius:calc(18 * var(--u));color:#111114;background:#f4f4f6}
+.check{color:#63636a}
+.finish{width:calc(90 * var(--u));height:calc(90 * var(--u));border-radius:50%;animation:pop .45s cubic-bezier(.2,1.6,.45,1)}
+button{box-sizing:border-box;width:100%;margin:calc(18 * var(--u)) 0 0;padding:0;border-radius:calc(60 * var(--u));background:rgba(255,255,255,.82);color:#111114;font-size:calc(30 * var(--u));line-height:calc(98 * var(--u));font-weight:550;transition:transform .18s ease,opacity .18s ease,color .18s}
+button::after{border:0}
+button.primary{background:rgba(17,17,20,.86);color:white;margin-top:calc(24 * var(--u));line-height:calc(102 * var(--u));font-size:calc(32 * var(--u));font-weight:600}
+button.pressed,button:active{transform:scale(.965);opacity:.85}
+.dock{position:fixed;bottom:calc(calc(22 * var(--u)) + env(safe-area-inset-bottom));left:calc(34 * var(--u));right:calc(34 * var(--u));height:calc(122 * var(--u));padding:0 calc(10 * var(--u));z-index:5;border-radius:calc(80 * var(--u));background:rgba(255,255,255,.72)}
+button.nav{position:relative;flex:1;display:flex;align-items:center;justify-content:center;flex-direction:column;background:transparent;font-size:calc(24 * var(--u));line-height:1.2;margin:0;height:calc(100 * var(--u));color:#63636a;gap:calc(7 * var(--u))}
+button.nav.active{color:#101114;font-weight:700}
+.lens,.slider{position:absolute;top:calc(8 * var(--u));bottom:calc(8 * var(--u));left:calc(10 * var(--u));width:calc((100% - calc(20 * var(--u))) / 4);border-radius:calc(60 * var(--u));background:rgba(17,17,20,.07);transition:transform .36s cubic-bezier(.22,1.14,.35,1),opacity .18s}
+.shift1,.bad{transform:translateX(100%)}
+.shift2{transform:translateX(200%)}
+.icon{width:calc(34 * var(--u));height:calc(34 * var(--u));position:relative;box-sizing:border-box;border:calc(3 * var(--u)) solid currentColor;border-radius:calc(9 * var(--u))}
+.active .icon{animation:pop .35s ease}
+.icon::before,.icon::after{content:"";position:absolute}
+.i0::before{left:0;right:0;top:calc(6 * var(--u));border-bottom:calc(3 * var(--u)) solid}
+.i0::after{left:calc(6 * var(--u));top:calc(15 * var(--u));width:calc(7 * var(--u));height:calc(7 * var(--u));border-radius:50%;background:currentColor}
+.i1,.i2{border-radius:50%}
+.i1::before{left:calc(8 * var(--u));top:calc(3 * var(--u));border:calc(6 * var(--u)) solid transparent;border-bottom:calc(16 * var(--u)) solid currentColor;transform:rotate(40deg)}
+.i2::before{left:calc(12 * var(--u));top:calc(5 * var(--u));width:calc(7 * var(--u));height:calc(9 * var(--u));border-left:calc(3 * var(--u)) solid;border-bottom:calc(3 * var(--u)) solid}
+.center{text-align:center}
+.scanner{margin:calc(32 * var(--u)) auto calc(42 * var(--u));border-radius:calc(44 * var(--u));background:#f4f4f6;overflow:hidden}
+.corner{position:absolute;width:calc(32 * var(--u));height:calc(32 * var(--u));border:calc(5 * var(--u)) solid #111114}
+.tl{top:calc(32 * var(--u));left:calc(32 * var(--u));border-width:calc(5 * var(--u)) 0 0 calc(5 * var(--u));border-radius:calc(12 * var(--u)) 0 0 0}
+.tr{top:calc(32 * var(--u));right:calc(32 * var(--u));border-width:calc(5 * var(--u)) calc(5 * var(--u)) 0 0;border-radius:0 calc(12 * var(--u)) 0 0}
+.bl{bottom:calc(32 * var(--u));left:calc(32 * var(--u));border-width:0 0 calc(5 * var(--u)) calc(5 * var(--u));border-radius:0 0 0 calc(12 * var(--u))}
+.br{bottom:calc(32 * var(--u));right:calc(32 * var(--u));border-width:0 calc(5 * var(--u)) calc(5 * var(--u)) 0;border-radius:0 0 calc(12 * var(--u)) 0}
+.beam{width:54%;height:calc(4 * var(--u));background:#111114;animation:sweep 1.8s ease-in-out 3 alternate}
+.pair{gap:calc(12 * var(--u))}
+.pair button{flex:1;margin:0}
+.segment{position:relative;margin-top:calc(24 * var(--u));background:#f3f4f6;padding:calc(6 * var(--u));border-radius:calc(60 * var(--u));gap:0}
+.segment button{position:relative;background:transparent;line-height:calc(76 * var(--u));color:#63636a;font-weight:500}
+.slider{left:calc(6 * var(--u));top:calc(6 * var(--u));bottom:calc(6 * var(--u));width:calc(50% - calc(6 * var(--u)));opacity:0;background:rgba(17,17,20,.92)}
+.good,.bad{opacity:1}
+.ok,button.ok{color:#111114}
+.error,.warn,button.warn{color:#d9480f}
+textarea,img{width:100%;box-sizing:border-box;border-radius:calc(26 * var(--u));margin-top:calc(20 * var(--u))}
+textarea{background:#f4f4f6;padding:calc(22 * var(--u));height:calc(176 * var(--u));transition:background .2s,box-shadow .2s}
+img{height:calc(300 * var(--u))}
+.rise{animation:rise .36s cubic-bezier(.22,.85,.32,1) backwards}
+.delay{animation-delay:65ms}
+@keyframes rise{from{opacity:0;transform:translateY(calc(16 * var(--u)))}to{opacity:1;transform:translateY(0)}}
+@keyframes light{from{background:#e3e4e8}to{background:#19191c}}
+@keyframes pop{from{transform:scale(.78)}to{transform:scale(1)}}
+@keyframes sweep{from{transform:translateY(calc(-54 * var(--u)))}to{transform:translateY(calc(54 * var(--u)))}}
+
+
+.headline{position:relative;padding-right:calc(182 * var(--u))}
+.headline .muted,.app>.muted{padding-left:calc(8 * var(--u))}
+.hero{padding:calc(36 * var(--u));border-radius:calc(54 * var(--u))}
+.aside{color:#63636a;font-size:calc(32 * var(--u));font-weight:500;margin-left:calc(16 * var(--u))}
+.dot{width:calc(12 * var(--u));height:calc(12 * var(--u));border-radius:50%;background:#63636a;margin-right:calc(12 * var(--u))}
+.line:not(:last-child)::after{content:"";position:absolute;bottom:0;left:calc(80 * var(--u));right:0;height:calc(1 * var(--u));background:rgba(17,17,20,.07)}
+.tools{position:absolute;right:0;bottom:0;display:flex;gap:calc(14 * var(--u))}
+.dock,button.primary,button.circle,.segment{-webkit-backdrop-filter:blur(22px) saturate(150%);backdrop-filter:blur(22px) saturate(150%)}
+button.circle{margin:0;display:flex;align-items:center;justify-content:center;width:calc(84 * var(--u));height:calc(84 * var(--u));min-width:44px;min-height:44px;background:rgba(255,255,255,.77)}
+.scanIcon,.bell{position:relative;box-sizing:border-box;border:calc(3 * var(--u)) solid #111114}
+.scanIcon{width:calc(34 * var(--u));height:calc(34 * var(--u));border-radius:calc(9 * var(--u))}
+.scanIcon div{position:absolute;top:calc(12 * var(--u));left:calc(-6 * var(--u));width:calc(40 * var(--u));height:calc(3 * var(--u));background:#111114;box-shadow:0 0 0 calc(4 * var(--u)) #fafbfc}
+.circle.pressed .scanIcon div,.circle:active .scanIcon div{animation:scan .38s ease}
+.bell{width:calc(28 * var(--u));height:calc(29 * var(--u));border-radius:calc(18 * var(--u)) calc(18 * var(--u)) calc(6 * var(--u)) calc(6 * var(--u));transform-origin:top}
+.bell::after{content:"";position:absolute;left:calc(7 * var(--u));bottom:calc(-10 * var(--u));width:calc(8 * var(--u));height:calc(4 * var(--u));border-radius:0 0 calc(6 * var(--u)) calc(6 * var(--u));background:#111114}
+.ringing .bell{animation:ring .44s ease-out}
+.active .i1::before{animation:compass .5s ease}
+.active .i2{animation:ring .4s ease}
+.segment button.ok,.segment button.warn{color:white;font-weight:600}
+.segment{background:rgba(240,241,244,.89)}
+.reveal{animation:reveal .32s ease-out;transform-origin:top}
+textarea.focused,textarea:focus{background:#fff;box-shadow:inset 0 0 0 calc(3 * var(--u)) #63636a;outline:none}
+.draw{width:calc(30 * var(--u));height:calc(14 * var(--u));border-left:calc(5 * var(--u)) solid #111114;border-bottom:calc(5 * var(--u)) solid #111114;transform:rotate(-45deg);animation:draw .32s .12s ease backwards}
+button.nextAction{width:calc(100% - calc(12 * var(--u)))}
+.error{margin:calc(16 * var(--u)) calc(8 * var(--u))}
+@keyframes scan{50%{transform:translateY(calc(8 * var(--u)))}}
+@keyframes ring{25%{transform:rotate(16deg)}50%{transform:rotate(-12deg)}75%{transform:rotate(5deg)}}
+@keyframes hand{from{transform:rotate(-100deg)}to{transform:rotate(0deg)}}
+@keyframes compass{from{transform:rotate(-30deg)}to{transform:rotate(40deg)}}
+@keyframes draw{from{width:0;height:0;opacity:0}to{width:calc(30 * var(--u));height:calc(14 * var(--u));opacity:1}}
+@keyframes reveal{from{opacity:0;transform:translateY(calc(-10 * var(--u))) scaleY(.95)}to{opacity:1;transform:none}}
+@media(max-width:360px){.muted,.stats,.hint,button.nav,.status{font-size:12px}.headline .muted{font-size:12px}.headline{padding-right:100px}.circle{flex-shrink:0}}
+@media(prefers-reduced-motion:reduce){div,button,textarea,.rise,.ink,.beam,.finish,.active .icon,.lens,.slider,.reveal,.ringing .bell,.active .i1::before,.active .i2::before,.circle.pressed .scanIcon div,.circle:active .scanIcon div,.draw{animation:none;transition:none}}
+
+.gutter{margin:calc(12 * var(--u)) calc(8 * var(--u))}
+.brand{display:flex;align-items:center;gap:calc(16 * var(--u));font-size:calc(28 * var(--u));font-weight:600;margin:calc(65 * var(--u)) calc(8 * var(--u)) calc(40 * var(--u))}
+.seal,.initial{width:calc(80 * var(--u));height:calc(80 * var(--u));display:flex;align-items:center;justify-content:center;border-radius:calc(26 * var(--u));background:#111114;color:white}
+.seal .draw{border-color:white}
+.initial{margin-right:calc(18 * var(--u));background:#f4f4f6;color:#111114;font-weight:600;font-size:calc(32 * var(--u))}
+.roles{margin:calc(52 * var(--u)) 0 calc(32 * var(--u))}
+.roles .line{min-height:calc(154 * var(--u));gap:calc(4 * var(--u))}
+.roles .muted,.ticketTitle+.muted,.event .muted{margin-top:calc(6 * var(--u))}
+.roles .line:not(:last-child)::after{left:calc(102 * var(--u))}
+.avatar{font-size:calc(28 * var(--u));background:#fff}
+button.circle{position:relative}
+.unread{position:absolute;top:calc(10 * var(--u));right:calc(10 * var(--u));background:#111114;width:calc(14 * var(--u));height:calc(14 * var(--u));border-radius:50%}
+.shift3{transform:translateX(300%)}
+.i3{height:calc(19 * var(--u));border-radius:calc(24 * var(--u)) calc(24 * var(--u)) calc(5 * var(--u)) calc(5 * var(--u));margin-top:calc(16 * var(--u))}
+.i3::before{width:calc(11 * var(--u));height:calc(11 * var(--u));border:calc(3 * var(--u)) solid;border-radius:50%;top:calc(-22 * var(--u));left:calc(5 * var(--u))}
+.i2{border-radius:50% 50% 50% calc(8 * var(--u))}
+.i2::before{width:calc(14 * var(--u));height:calc(3 * var(--u));background:currentColor;left:calc(7 * var(--u));top:calc(12 * var(--u));border:0}
+.i1{border-radius:calc(6 * var(--u))}
+.i1::before{width:calc(15 * var(--u));height:calc(8 * var(--u));left:calc(6 * var(--u));top:calc(7 * var(--u));transform:none;border:0;border-top:calc(3 * var(--u)) solid;border-bottom:calc(3 * var(--u)) solid}
+.active .i1::before{animation:pop .32s}
+.filters .slider{width:calc((100% - calc(12 * var(--u))) / 3)}
+.filters button{font-size:calc(28 * var(--u))}
+.ticket,.line,.radio{transition:transform .18s,background-color .18s}
+.ticket:active,.line:active{transform:scale(.98)}
+.ticketTitle{font-size:calc(37 * var(--u));font-weight:600;margin-top:calc(16 * var(--u))}
+.badge{padding:calc(7 * var(--u)) calc(19 * var(--u));color:#111114;background:#f4f4f6;font-size:calc(24 * var(--u));border-radius:calc(42 * var(--u))}
+.closed{background:#e3f0ea;color:#156c4e}
+.message{padding:calc(14 * var(--u)) 0}
+.radio{border-radius:50%;width:calc(32 * var(--u));height:calc(32 * var(--u));border:calc(3 * var(--u)) solid #9c9ca3}
+.selected{background:#111114;border-color:#111114;box-shadow:inset 0 0 0 calc(6 * var(--u)) white;transform:scale(1.08)}
+.photoTools{margin-top:calc(20 * var(--u))}
+.photoTools button{font-size:calc(28 * var(--u));line-height:calc(86 * var(--u));margin:0}
+.photoTools button:not(.primary){background:#f4f4f6}
+.steps{margin:calc(34 * var(--u)) 0;display:flex;gap:calc(8 * var(--u))}
+.step{flex:1;padding-top:calc(12 * var(--u));color:#63636a;border-top:calc(6 * var(--u)) solid #ececf0;font-size:calc(25 * var(--u))}
+.done{color:#111114;border-color:#111114;transition:border-color .32s}
+.evidence{align-items:flex-start}
+.evidence>div{flex:1;min-width:0}
+.evidence img{height:calc(232 * var(--u))}
+.event{padding:0 0 calc(32 * var(--u)) calc(34 * var(--u));position:relative;border-left:calc(2 * var(--u)) solid #eeeef2}
+.event::before{content:"";position:absolute;left:calc(-10 * var(--u));top:calc(14 * var(--u));width:calc(18 * var(--u));height:calc(18 * var(--u));border-radius:50%;background:#111114}
+.event:last-child{padding-bottom:0;border-color:transparent}
+.event img{width:calc(150 * var(--u));height:calc(96 * var(--u))}
+@media(prefers-reduced-motion:reduce){.ticket,.line,.radio,.done,.active .i1::before,.active .i2{animation:none;transition:none}}
+
+.app{min-height:100%;padding-bottom:118px}
+#toast{position:absolute;z-index:20;bottom:108px;left:50%;transform:translateX(-50%);background:#111114ed;color:white;white-space:nowrap;max-width:95%;font-size:14px;padding:12px 18px;border-radius:24px}
+dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;border-radius:20px}dialog img{width:100%;max-height:78vh;object-fit:contain}
+[hidden]{display:none!important}@media(max-width:430px){.screen{border-radius:0;height:100dvh;width:100vw;--u:.13333333vw}}
+</style><div class="screen"><header><b>校安巡检</b><span>本地演示</span></header><main></main><div id="toast" hidden></div></div>
+<dialog><img alt="现场照片"><button>关闭大图</button></dialog><template id="home"><div class="app">
+  <div data-if="{{choosing}}" class="rise">
+    <div class="brand"><div class="seal"><div class="draw"></div></div>CampusInspect</div>
+    <div class="title">校安巡检</div>
+    <div class="hint gutter">本地演示 · 选择一个身份进入</div>
+    <div class="panel list roles">
+      <div data-for="{{roles}}" wx:key="id" data-tap="choose" data-id="{{item.id}}" class="line">
+        <div class="initial">{{item.name[0]}}</div>
+        <div class="name">{{item.title}}<div class="muted">{{item.desc}}</div></div><span class="muted">›</span>
+      </div>
+    </div>
+    <button data-if="{{!count && !total && !role}}" data-id="sample" data-tap="choose" class="primary">载入示例工单，体验派单</button>
+    <div class="hint gutter">使用同一台设备切换身份，数据仅保存在本机。请勿使用真实个人信息。</div>
+    <div data-if="{{error}}" class="error">{{error}}</div>
+  </div>
+  <div data-else>
+    <div class="headline">
+      <div class="muted">{{date}}</div>
+      <div class="title">{{tab===0?(role==='inspect'?'今日巡检':role==='student'?'校园随手拍':role==='repair'?'今日整改':'管理工作台'):tab===1?'隐患工单':tab===2?'消息中心':'个人中心'}}</div>
+      <div class="tools">
+        <button class="circle {{tab===2?'ringing':''}}" aria-label="消息" data-tab="2" data-tap="switchTab"><div class="bell"></div><div data-if="{{unread}}" class="unread"></div></button>
+        <button class="circle avatar" aria-label="切换身份" data-tap="changeRole">{{person.name[0]}}</button>
+      </div>
+    </div>
+    <div data-if="{{tab===0}}">
+      <div class="panel hero rise">
+        <div class="flex">
+          <div>
+            <div class="muted">{{role==='inspect'?'教学楼 A 栋 · 晚间巡检':role==='student'?'我的上报 · 处理进度':'隐患工单 · 关闭进度'}}</div>
+            <div class="number">{{role==='inspect'?count:closed}}<span class="unit">{{role==='inspect'?' / 3 处':' / '+total+' 单'}}</span></div>
+            <div class="status"><div class="dot"></div>{{role==='inspect'?(complete?'已完成':count?'进行中':'待开始'):person.title+' · '+person.name}}</div>
+          </div>
+          <div class="dial">
+        <div data-for="{{ticks}}" wx:key="*this" class="tick {{lit>item?'ink':''}}" style="transform:rotate({{item*7.5}}deg);animation-delay:{{item*8}}ms"></div>
+        <div class="percent">{{percent}}<span class="pct">%</span></div>
+      </div>
+    </div>
+        <div data-if="{{role==='inspect'}}" class="stats">
+          <div>截止时间<span class="value">20:00</span></div>
+          <div>剩余点位<span class="value">{{3-count}} 处</span></div>
+          <div>发现隐患<span class="value">{{issues}} 项</span></div>
+        </div>
+        <div data-else class="stats">
+          <div data-for="{{totals}}" wx:key="label">{{item.label}}<span class="value">{{item.count}}</span></div>
+        </div>
+      </div>
+      <div data-if="{{role==='inspect'}}" class="rise delay">
+        <div class="section">点位清单<span class="aside">教学楼 A 栋</span></div>
+        <div class="panel list">
+          <div class="line" data-for="{{route}}" wx:key="id" data-tap="point" data-id="{{item.id}}">
+            <div class="check">{{item.done?'✓':item.id+1}}</div>
+            <div class="name">{{item.name}}</div><span class="muted">{{item.status}}　›</span>
+          </div>
+        </div>
+        <div class="panel" data-if="{{!complete}}"><div class="name">下一站 · {{next.name}}</div>
+          <div class="hint">请核对点位，检查{{next.items[0]}}和{{next.items[1]}}。</div>
+        </div>
+        <button class="primary" data-tap="start">{{complete?'查看巡检结果':count?'继续巡检':'开始巡检'}}</button>
+      </div>
+      <div data-else>
+        <button data-if="{{role==='student'}}" class="primary" data-tap="report">＋　上报隐患</button>
+        <div class="section">{{role==='student'?'跟踪中':'待我处理'}}<span class="aside">{{pending.length}} 项</span></div>
+        <div class="panel rise ticket" data-for="{{pending}}" wx:key="id" data-id="{{item.id}}" data-tap="order">
+        <div class="flex"><span class="muted">#{{item.id}} · {{item.time}}</span><span class="badge {{item.stage===3?'closed':''}}">{{item.status}}</span></div>
+        <div class="ticketTitle">{{item.title}}　›</div>
+        <div class="muted">{{item.place}} · {{item.source==='student'?'师生上报':'计划巡检'}}</div>
+      </div>
+        <div class="panel" data-if="{{!pending.length}}"><div class="name">暂无待办</div><div class="hint">{{role==='student'?'发现隐患后可拍照上报。':'有新的任务时会在这里显示。可点击右上角头像切换演示身份。'}}</div></div>
+      </div>
+    </div>
+    <div data-if="{{tab===1}}" class="rise">
+      <div class="segment pair filters"><div class="slider good shift{{filter}}"></div>
+        <button data-idx="0" class="{{filter===0?'ok':''}}" data-tap="filter">全部</button><button data-idx="1" class="{{filter===1?'ok':''}}" data-tap="filter">处理中</button><button data-idx="2" class="{{filter===2?'ok':''}}" data-tap="filter">已关闭</button>
+      </div>
+      <div class="panel rise ticket" data-for="{{shown}}" wx:key="id" data-id="{{item.id}}" data-tap="order">
+        <div class="flex"><span class="muted">#{{item.id}} · {{item.time}}</span><span class="badge {{item.stage===3?'closed':''}}">{{item.status}}</span></div>
+        <div class="ticketTitle">{{item.title}}　›</div>
+        <div class="muted">{{item.place}} · {{item.source==='student'?'师生上报':'计划巡检'}}</div>
+      </div>
+      <div data-if="{{!shown.length}}" class="panel hint">此分类下暂无工单。</div>
+    </div>
+    <div data-if="{{tab===2}}" class="rise">
+      <div class="section flex">{{unread}} 条未读<span class="muted" data-tap="markAll">全部已读</span></div>
+      <div class="panel list" data-if="{{notices.length}}">
+        <div data-for="{{notices}}" wx:key="id" class="line message" data-id="{{item.oid}}" data-tap="order">
+          <div class="name">{{item.title}}<div class="muted">{{item.time}} · {{item.place}}</div></div><div class="pin" data-if="{{!item.read}}"></div>
+        </div>
+      </div>
+      <div data-else class="panel hint">当前没有工单消息。</div>
+    </div>
+    <div data-if="{{tab===3}}" class="rise">
+      <div class="panel flex"><div class="initial">{{person.name[0]}}</div><div class="name">{{person.name}}<div class="muted">{{person.title}} · 本地演示身份</div></div></div>
+      <div class="panel list">
+        <div class="line" data-tab="1" data-tap="switchTab">可见工单<span class="muted">{{total}} 单　›</span></div>
+        <div class="line" data-tab="2" data-tap="switchTab">未读消息<span class="muted">{{unread}} 条　›</span></div>
+      </div>
+      <button class="primary" data-tap="changeRole">切换演示身份</button>
+      <button data-tap="reset">重置演示数据</button>
+    </div>
+    <div class="dock">
+      <div class="lens shift{{tab}}"></div>
+      <button class="nav {{tab===0?'active':''}}" data-tab="0" data-tap="switchTab"><div class="icon i0"></div>首页</button>
+      <button class="nav {{tab===1?'active':''}}" data-tab="1" data-tap="switchTab"><div class="icon i1"></div>工单</button>
+      <button class="nav {{tab===2?'active':''}}" data-tab="2" data-tap="switchTab"><div class="icon i2"></div>消息</button>
+      <button class="nav {{tab===3?'active':''}}" data-tab="3" data-tap="switchTab"><div class="icon i3"></div>我的</button>
+    </div>
+  </div>
+</div>
+</template><template id="inspection"><div class="app">
+  <div class="muted">教学楼 A 栋　/　点位 0{{id+1}}</div>
+  <div class="title">{{point.name}}</div>
+  <div data-if="{{!verified}}" class="rise">
+    <div class="panel center">
+      <div class="scanner">
+        <div class="corner tl"></div><div class="corner tr"></div>
+        <div class="corner bl"></div><div class="corner br"></div>
+        <div class="beam"></div>
+      </div>
+      <div class="section">核验点位</div>
+      <div class="hint">请扫描现场张贴的点位二维码</div>
+      <button class="primary" data-tap="scan" hover-class="pressed">打开扫一扫</button>
+    </div>
+    <div class="section">模拟核验</div>
+    <div class="pair"><button data-tap="match">正确点位</button><button data-tap="wrong">其他点位</button></div>
+  </div>
+  <div data-else class="rise">
+    <div class="status"><div class="pin"></div>已核验</div>
+    <div class="panel">
+      <div class="name">{{point.items[0]}}</div>
+      <div class="pair segment">
+        <div class="slider {{a===2?'bad':a===1?'good':''}}"></div>
+        <button data-id="a" data-val="1" data-tap="choose" class="{{a===1?'ok':''}}">正常</button>
+        <button data-id="a" data-val="2" data-tap="choose" class="{{a===2?'warn':''}}">异常</button>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="name">{{point.items[1]}}</div>
+      <div class="pair segment">
+        <div class="slider {{b===2?'bad':b===1?'good':''}}"></div>
+        <button data-id="b" data-val="1" data-tap="choose" class="{{b===1?'ok':''}}">正常</button>
+        <button data-id="b" data-val="2" data-tap="choose" class="{{b===2?'warn':''}}">异常</button>
+      </div>
+    </div>
+    <div data-if="{{a===2||b===2}}"><div class="panel reveal">
+      <div class="name">现场记录</div>
+      <textarea class="{{focused?'focused':''}}" bindfocus="focusNote" bindblur="blurNote" value="{{note}}" maxlength="200" placeholder="请说明现场情况和具体位置" bindinput="input"></textarea>
+      <img data-if="{{photo}}" data-src="{{photo}}" data-tap="viewPhoto" src="{{photo}}" mode="aspectFill">
+      <div class="pair photoTools"><button data-tap="attach">{{photo?'更换照片':'添加照片'}}</button><button data-tap="example">使用示例图</button></div>
+    </div></div>
+    <button class="primary submit" data-tap="submit" hover-class="pressed">提交检查</button>
+  </div>
+  <div data-if="{{error}}" class="error rise">{{error}}</div>
+</div>
+</template><template id="result"><div class="app rise">
+  <div class="muted">教学楼 A 栋 · 晚间巡检</div>
+  <div class="title">{{count===3?'巡检已完成':'点位已提交'}}</div>
+  <div class="panel">
+    <div class="flex"><div class="number">{{count}}<span class="unit"> / 3 个点位</span></div><div class="check finish"><div class="draw"></div></div></div>
+    <div class="hint">本次巡检累计发现 {{issues}} 项隐患</div>
+  </div>
+  <div class="section">{{point.name}}</div>
+  <div class="muted gutter">{{record.time}} 提交</div>
+  <div class="panel list">
+    <div class="line">{{point.items[0]}}<span class="{{record.a===1?'ok':'warn'}}">{{record.a===1?'正常':'异常'}}</span></div>
+    <div class="line">{{point.items[1]}}<span class="{{record.b===1?'ok':'warn'}}">{{record.b===1?'正常':'异常'}}</span></div>
+  </div>
+  <div class="panel flex ticket" data-for="{{orders}}" wx:key="id" data-tap="order" data-id="{{item.id}}"><div class="name">#{{item.id}} · {{item.title}}</div><span class="muted">{{item.status}}　›</span></div>
+  <button class="primary" data-if="{{count!==3}}" data-tap="next">下一站 · {{next.name}}</button>
+  <button class="{{count===3?'primary':''}}" data-tap="back">返回今日巡检</button>
+</div>
+</template><template id="order"><div class="app">
+  <div class="muted">隐患工单 #{{order.id}} · {{order.source==='student'?'师生上报':'计划巡检'}}</div>
+  <div class="title">{{order.title}}</div>
+  <div class="panel rise">
+    <div class="flex"><div class="name">{{order.place}}</div><div class="badge {{stage===3?'closed':''}}">{{order.status}}</div></div>
+    <div class="steps">
+      <div class="step done">上报</div><div class="step {{stage>=1?'done':''}}">派单</div><div class="step {{stage>=2?'done':''}}">复查</div><div class="step {{stage===3?'done':''}}">关闭</div>
+    </div>
+    <div class="hint">{{order.note}}</div>
+    <div class="pair evidence">
+      <div><img data-src="{{order.photo}}" data-tap="viewPhoto" src="{{order.photo}}" mode="aspectFill"><div class="muted">发现时</div></div>
+      <div data-if="{{latest.photo}}"><img data-src="{{latest.photo}}" data-tap="viewPhoto" src="{{latest.photo}}" mode="aspectFill"><div class="muted">最近整改</div></div>
+    </div>
+    <div class="hint" data-if="{{latest.note}}">整改说明 · {{latest.note}}</div>
+    <div class="error" data-if="{{reason}}">退回原因 · {{reason}}</div>
+  </div>
+  <div data-if="{{role==='admin'&&stage===0}}" class="panel">
+    <div class="name">指派整改人员</div>
+    <div class="hint">陈航 · 后勤维修组</div>
+    <button class="primary" data-action="assign" data-tap="act">确认派单</button>
+  </div>
+  <div data-if="{{role==='repair'&&stage===1}}">
+    <div class="panel reveal">
+      <div class="name">整改反馈</div>
+      <textarea class="{{focused?'focused':''}}" bindfocus="focusNote" bindblur="blurNote" value="{{note}}" maxlength="200" placeholder="说明处理过程及结果" bindinput="input"></textarea>
+      <img data-if="{{photo}}" data-src="{{photo}}" data-tap="viewPhoto" src="{{photo}}" mode="aspectFill">
+      <div class="pair photoTools"><button data-tap="attach">{{photo?'更换照片':'添加照片'}}</button><button data-tap="example">使用示例图</button></div>
+    </div>
+    <button class="primary" data-action="repair" data-tap="act">提交复查</button>
+  </div>
+  <div data-if="{{role==='admin'&&stage===2}}" class="panel">
+    <div class="name">复查意见</div>
+    <textarea maxlength="200" placeholder="退回时请写明原因" value="{{note}}" bindinput="input"></textarea>
+    <div class="pair photoTools"><button data-action="reject" data-tap="act">退回整改</button><button class="primary" data-action="close" data-tap="act">复查通过</button></div>
+  </div>
+  <div class="error">{{error}}</div>
+  <div class="section">处理记录</div>
+  <div class="panel">
+    <div class="event" data-for="{{order.history}}" wx:key="index">
+      <div class="name">{{item.title}}</div>
+      <div class="muted">{{item.time}} · {{item.actor}}</div>
+      <div data-if="{{item.note}}" class="hint">{{item.note}}</div>
+      <img data-if="{{item.photo}}" src="{{item.photo}}" data-src="{{item.photo}}" mode="aspectFill" data-tap="viewPhoto">
+    </div>
+    <div class="event"><div class="name">隐患上报</div><div class="muted">{{order.time}}</div></div>
+  </div>
+  <button data-tap="list">返回工单列表</button>
+</div>
+</template><template id="report"><div class="app rise">
+  <div class="muted">师生上报 · 教学楼 A 栋</div>
+  <div class="title">上报隐患</div>
+  <div class="panel list">
+    <div class="line" data-for="{{points}}" wx:key="id" data-field="id" data-value="{{item.id}}" data-tap="select">
+      {{item.name}}<div class="radio {{id===item.id?'selected':''}}"></div>
+    </div>
+  </div>
+  <div class="pair segment filters">
+    <div data-if="{{kind!==-1}}" class="slider good shift{{kind}}"></div>
+    <button data-for="{{types}}" wx:key="*this" class="{{kind===index?'ok':''}}" data-field="kind" data-value="{{index}}" data-tap="select">{{item}}</button>
+  </div>
+  <div class="panel reveal">
+      <div class="name">现场记录</div>
+      <textarea class="{{focused?'focused':''}}" bindfocus="focusNote" bindblur="blurNote" value="{{note}}" maxlength="200" placeholder="请说明现场情况和具体位置" bindinput="input"></textarea>
+      <img data-if="{{photo}}" data-src="{{photo}}" data-tap="viewPhoto" src="{{photo}}" mode="aspectFill">
+      <div class="pair photoTools"><button data-tap="attach">{{photo?'更换照片':'添加照片'}}</button><button data-tap="example">使用示例图</button></div>
+    </div>
+  <div class="error">{{error}}</div>
+  <button class="primary" data-tap="submit">提交上报</button>
+</div>
+</template>
+<script>
+const assets={"/assets/before.svg":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI3MjAiIGhlaWdodD0iMzYwIiB2aWV3Qm94PSIwIDAgNzIwIDM2MCI+CjxyZWN0IHdpZHRoPSI3MjAiIGhlaWdodD0iMzYwIiBmaWxsPSIjZTJlNmViIi8+PHBhdGggZmlsbD0iI2I2YzFjYiIgZD0iTTAgMjEwSDcyMFYzNjBIMFoiLz4KPHBhdGggZmlsbD0iI2Y3ZjhmYSIgZD0iTTAgNTBIMTUwVjEwMEgyMjBWMTUwSDI5MFYyMDBIMzYwVjI1MEg0MzBWMzAwSDBaIi8+CjxwYXRoIGQ9Ik0wIDUwSDE1MFYxMDBIMjIwVjE1MEgyOTBWMjAwSDM2MFYyNTBINDMwIiBmaWxsPSJub25lIiBzdHJva2U9IiM3MTdiODUiIHN0cm9rZS13aWR0aD0iNiIvPgo8cGF0aCBkPSJNMTc3IDEwMFYyMkw0NTcgMjIyVjMwMCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNTY2NDcyIiBzdHJva2Utd2lkdGg9IjkiLz4KPHJlY3QgeD0iNTQwIiB5PSI0NCIgd2lkdGg9IjExNSIgaGVpZ2h0PSI2MiIgZmlsbD0iIzQ1NTY2MyIgcng9IjkiLz48cGF0aCBzdHJva2U9IiNmZmYiIGZpbGw9Im5vbmUiIHN0cm9rZS13aWR0aD0iNyIgZD0iTTYzMCA3NUg1NjdMNTg2IDU4TTU2NyA3NUw1ODYgOTIiLz4KPHBhdGggZmlsbD0iIzljYTRhYSIgZD0iTTI3OCAzMTRINjE2TDY2NSAyNjhIMzAwWiIvPjxwYXRoIGZpbGw9IiNiMjdmNGEiIGQ9Ik0yOTcgMTY0SDQ2M1YzMDdIMjk3WiIvPjxwYXRoIGZpbGw9IiNlMGI3N2YiIGQ9Ik0zNjMgMTY0SDM5N1YzMDdIMzYzWiIvPjxwYXRoIGZpbGw9IiNjZDk5NjQiIGQ9Ik00NjIgMjA0SDU4NVYzMDdINDYyWiIvPjxwYXRoIGZpbGw9IiNmMWNmOWIiIGQ9Ik01MTIgMjA0SDUzNVYzMDdINTEyWiIvPgo8L3N2Zz4K","/assets/after.svg":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI3MjAiIGhlaWdodD0iMzYwIiB2aWV3Qm94PSIwIDAgNzIwIDM2MCI+CjxyZWN0IHdpZHRoPSI3MjAiIGhlaWdodD0iMzYwIiBmaWxsPSIjZTJlNmViIi8+PHBhdGggZmlsbD0iI2I2YzFjYiIgZD0iTTAgMjEwSDcyMFYzNjBIMFoiLz4KPHBhdGggZmlsbD0iI2Y3ZjhmYSIgZD0iTTAgNTBIMTUwVjEwMEgyMjBWMTUwSDI5MFYyMDBIMzYwVjI1MEg0MzBWMzAwSDBaIi8+CjxwYXRoIGQ9Ik0wIDUwSDE1MFYxMDBIMjIwVjE1MEgyOTBWMjAwSDM2MFYyNTBINDMwIiBmaWxsPSJub25lIiBzdHJva2U9IiM3MTdiODUiIHN0cm9rZS13aWR0aD0iNiIvPgo8cGF0aCBkPSJNMTc3IDEwMFYyMkw0NTcgMjIyVjMwMCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNTY2NDcyIiBzdHJva2Utd2lkdGg9IjkiLz4KPHJlY3QgeD0iNTQwIiB5PSI0NCIgd2lkdGg9IjExNSIgaGVpZ2h0PSI2MiIgZmlsbD0iIzQ1NTY2MyIgcng9IjkiLz48cGF0aCBzdHJva2U9IiNmZmYiIGZpbGw9Im5vbmUiIHN0cm9rZS13aWR0aD0iNyIgZD0iTTYzMCA3NUg1NjdMNTg2IDU4TTU2NyA3NUw1ODYgOTIiLz4KCjwvc3ZnPgo="}
+const modules={}, require=k=>modules[k]
+modules["../utils/util"]=(function(module){const formatNumber = (n) => {
+  n = n.toString();
+  return n[1] ? n : `0${n}`;
+};
+
+const formatTime = (date) => {
+  const year = date.getFullYear();
+  const month = date.getMonth() + 1;
+  const day = date.getDate();
+  const hour = date.getHours();
+  const minute = date.getMinutes();
+  const second = date.getSeconds();
+
+  return `${[year, month, day].map(formatNumber).join('/')} ${[hour, minute, second].map(formatNumber).join(':')}`;
+};
+
+// 复制到本地临时路径，方便预览
+const getLocalUrl = (path, name) => {
+  const fs = wx.getFileSystemManager();
+  const tempFileName = `${wx.env.USER_DATA_PATH}/${name}`;
+  fs.copyFileSync(path, tempFileName);
+  return tempFileName;
+};
+
+module.exports = {
+  formatTime,
+  getLocalUrl,
+};
+
+return module.exports})({});
+modules["../../utils/ui"]=(function(module){function run(page,work){
+  try { page.setData({error:''}); return work() }
+  catch(e){ page.setData({error:e.message}); wx.showToast({title:e.message,icon:'none'}) }
+}
+function open(name,id='',replace=false){
+  const url='/pages/'+name+'/index?id='+encodeURIComponent(id)
+  if(replace) wx.redirectTo({url})
+  else wx.navigateTo({url})
+}
+function home(tab=0){ wx.reLaunch({url:'/pages/home/index?tab='+tab}) }
+function viewPhoto(e){
+  const src=e.currentTarget.dataset.src
+  if(src) wx.previewImage({current:src,urls:[src]})
+}
+function choosePhoto(set){
+  wx.chooseMedia({count:1,mediaType:['image'],sizeType:['compressed'],
+    success:r=>set(r.tempFiles[0].tempFilePath),
+    fail:e=>{ if(!String(e.errMsg).includes('cancel')) wx.showToast({title:'未能加载照片，请重试',icon:'none'}) }
+  })
+}
+const fields={
+  focusNote(){ this.setData({focused:true}) },
+  blurNote(){ this.setData({focused:false}) },
+  input(e){this.change({note:e.detail.value})},
+  attach(){choosePhoto(photo=>this.change({photo}))},
+  example(){this.change({photo:this.data.after?'/assets/after.svg':'/assets/before.svg'})},
+  viewPhoto
+}
+module.exports={run,open,home,fields,viewPhoto}
+
+return module.exports})({});
+modules["../../api/inspection"]=(function(module){const { formatTime } = require('../utils/util')
+const key = 'campusinspect:demo:v2'
+const roles = [
+  {id:'inspect', title:'巡检员', name:'林澈', desc:'扫码核验，逐项检查并记录异常'},
+  {id:'admin', title:'管理员', name:'周宁', desc:'分派工单，复查整改结果'},
+  {id:'repair', title:'整改员', name:'陈航', desc:'处理隐患，提交整改凭证'},
+  {id:'student', title:'师生', name:'许然', desc:'随手拍上报，跟踪处理进度'}
+]
+const points = [
+  {id:0,name:'一楼大厅',code:'CI:A:1:LOBBY',items:['出入口通行','消防设施外观']},
+  {id:1,name:'三楼走廊',code:'CI:A:3:HALL',items:['走廊照明','护栏完好情况']},
+  {id:2,name:'二楼东侧楼梯口',code:'CI:A:2:EAST',items:['疏散通道','应急照明']}
+]
+const states = ['待派单','待整改','待复查','已关闭']
+const stamp = () => formatTime(new Date()).slice(5,16)
+const fresh = () => ({role:'', records:{}, drafts:{}, orders:[], notices:[], seq:0})
+const read = () => wx.getStorageSync(key) || fresh()
+function save(db){
+  try { wx.setStorageSync(key,db) }
+  catch(e){ throw Error('本地存储空间不足，请更换较小的照片后重试') }
+}
+function select(id){
+  if(!roles.some(r=>r.id===id)) throw Error('请选择演示身份')
+  save({...read(),role:id})
+}
+function visible(order,role){
+  return role==='admin'||(role==='repair'&&order.stage>0)||role===order.source
+}
+function notify(db,order,action){
+  const receivers = new Set(['admin',order.source])
+  if(order.stage>0) receivers.add('repair')
+  receivers.delete(db.role)
+  for(const to of receivers){
+    db.notices.unshift({id:++db.seq,to,oid:order.id,title:action,place:order.place,time:stamp(),read:false})
+  }
+}
+function addOrder(db,place,title,note,photo){
+  const id='A'+(201+db.orders.length)
+  const order={id,place,title,note:note.trim(),photo,source:db.role,stage:0,history:[],time:stamp()}
+  db.orders.unshift(order)
+  notify(db,order,'新上报 · '+title)
+  return id
+}
+function checkEvidence(note,photo){
+  if(!note || !note.trim()) throw Error('请填写说明')
+  if(!photo) throw Error('请添加现场照片')
+}
+function draft(id,record){
+  const db=read()
+  if(db.role!=='inspect'||!points[id]||db.records[id]) throw Error('无法修改该点位')
+  db.drafts[id]=record
+  save(db)
+}
+function submit(id,record){
+  const db=read()
+  if(db.role!=='inspect'||!points[id]) throw Error('当前身份不能提交巡检')
+  if(db.records[id]) return
+  const {a,b,note,photo,verified}=record
+  if(!verified) throw Error('请先核对点位')
+  if(![1,2].includes(a)||![1,2].includes(b)) throw Error('请完成两项检查')
+  const ids=[]
+  if(a===2 || b===2){
+    checkEvidence(note,photo)
+    ;[a,b].forEach((v,i)=>{
+      if(v===2) ids.push(addOrder(db,points[id].name,points[id].items[i],note,photo))
+    })
+  }
+  db.records[id]={a,b,time:stamp(),ids}
+  delete db.drafts[id]
+  save(db)
+}
+function report(id,title,note,photo){
+  const db=read()
+  if(db.role!=='student'||!points[id]||!title) throw Error('请选择上报位置和类型')
+  checkEvidence(note,photo)
+  const oid=addOrder(db,points[id].name,title,note,photo)
+  save(db)
+  return oid
+}
+const transitions={
+  assign:{from:0,to:1,role:'admin',title:'已指派给陈航'},
+  repair:{from:1,to:2,role:'repair',title:'已提交整改'},
+  reject:{from:2,to:1,role:'admin',title:'退回整改'},
+  close:{from:2,to:3,role:'admin',title:'复查通过'}
+}
+function advance(id,action,note='',photo=''){
+  const db=read(), order=db.orders.find(o=>o.id===id), rule=transitions[action]
+  if(!order||!rule||db.role!==rule.role||order.stage!==rule.from) throw Error('当前身份或工单状态不允许此操作')
+  if(action==='repair') checkEvidence(note,photo)
+  if(action==='reject'&&!note.trim()) throw Error('请写明退回原因')
+  order.stage=rule.to
+  const event={action,title:rule.title,note:note.trim(),photo:action==='repair'?photo:'',time:stamp(),actor:roles.find(r=>r.id===db.role).name}
+  order.history.unshift(event)
+  notify(db,order,rule.title+' · '+order.title)
+  save(db)
+}
+function markRead(id){
+  const db=read()
+  db.notices.forEach(n=>{if(n.to===db.role&&(!id||n.oid===id)) n.read=true})
+  save(db)
+}
+function dashboard(){
+  const db=read(), role=db.role
+  const person=roles.find(r=>r.id===role)
+  const orders=db.orders.filter(o=>visible(o,role)).map(o=>({...o,status:states[o.stage]}))
+  const notices=db.notices.filter(n=>n.to===role)
+  const route=points.map(p=>{
+    const record=db.records[p.id]
+    return {...p,done:!!record,status:record?'已完成':db.drafts[p.id]?'检查中':'待检查'}
+  })
+  const count=Object.keys(db.records).length
+  const closed=orders.filter(o=>o.stage===3).length
+  const pending=orders.filter(o=>role==='admin'?o.stage===0||o.stage===2:role==='repair'?o.stage===1:o.stage!==3)
+  return {person,role,orders,route,count,closed,pending,notices,
+    totals:states.map((label,stage)=>({label,count:orders.filter(o=>o.stage===stage).length})),
+    unread:notices.filter(n=>!n.read).length, issues:db.orders.filter(o=>o.source==='inspect').length,
+    next:route.find(p=>!p.done),complete:count===points.length}
+}
+function sample(){
+  const db=read()
+  if(db.orders.length||Object.keys(db.records).length||Object.keys(db.drafts).length) throw Error('已有数据，请先重置演示')
+  db.role='inspect'
+  for(const id of [0,1]) db.records[id]={a:1,b:1,time:stamp(),ids:[]}
+  const oid=addOrder(db,points[2].name,'疏散通道','二楼东侧楼梯口堆有纸箱，影响通行。','/assets/before.svg')
+  db.records[2]={a:2,b:1,time:stamp(),ids:[oid]}
+  db.role='admin'
+  save(db)
+}
+module.exports={roles,points,states,select,read,draft,submit,report,advance,markRead,dashboard,sample,reset:()=>wx.removeStorageSync(key)}
+
+return module.exports})({})
+const factories={home:function(Page){const api=require('../../api/inspection')
+const ui=require('../../utils/ui')
+Page({
+  data:{roles:api.roles,tab:0,filter:0,ticks:Array.from({length:48},(_,i)=>i),choosing:false,error:''},
+  onLoad(q){this.setData({tab:Number(q.tab)||0})},
+  onShow(){this.refresh()},
+  refresh(enter=false){
+    const d=new Date()
+    const info=api.dashboard()
+    const total=info.orders.length
+    const percent=info.role==='inspect'?info.count/3:total?info.closed/total:0
+    this.setData({...info,person:info.person||{name:'',title:''},next:info.next||{},total,
+      choosing:!info.role||(!enter&&this.data.choosing),
+      tab:enter?0:this.data.tab,filter:enter?0:this.data.filter,
+      percent:Math.round(100*percent),lit:Math.round(48*percent),
+      date:(d.getMonth()+1)+' 月 '+d.getDate()+' 日 星期'+'日一二三四五六'[d.getDay()]})
+    this.filterOrders()
+  },
+  filterOrders(){
+    const {orders,filter}=this.data
+    this.setData({shown:orders.filter(o=>!filter||(filter===1?o.stage!==3:o.stage===3))})
+  },
+  filter(e){ this.setData({filter:Number(e.currentTarget.dataset.idx)});this.filterOrders() },
+  choose(e){
+    ui.run(this,()=>{
+      if(e.currentTarget.dataset.id==='sample') api.sample()
+      else api.select(e.currentTarget.dataset.id)
+      this.refresh(true)
+      wx.pageScrollTo({scrollTop:0,duration:0})
+    })
+  },
+  changeRole(){this.setData({choosing:true,error:''});wx.pageScrollTo({scrollTop:0,duration:0})},
+  switchTab(e){
+    const tab=Number(e.currentTarget.dataset.tab)
+    this.setData({tab,filter:0,error:''})
+    this.filterOrders()
+    wx.pageScrollTo({scrollTop:0,duration:0})
+  },
+  start(){if(this.data.complete) ui.open('result',2);else ui.open('inspection',this.data.next.id)},
+  point(e){
+    const id=Number(e.currentTarget.dataset.id)
+    ui.open(this.data.route[id].done?'result':'inspection',id)
+  },
+  order(e){ui.open('order',e.currentTarget.dataset.id)},
+  report(){ui.open('report')},
+  markAll(){api.markRead();this.refresh()},
+  reset(){
+    wx.showModal({title:'重置演示？',content:'删除本机这版演示的巡检记录、工单、消息和草稿。',success:r=>{
+      if(r.confirm){api.reset();ui.home()}
+    }})
+  }
+})
+
+},inspection:function(Page){const api=require('../../api/inspection')
+const ui=require('../../utils/ui')
+Page({
+  ...ui.fields,
+  data:{a:0,b:0,note:'',photo:'',verified:false,error:'',focused:false},
+  onLoad(q){
+    const id=Number(q.id)
+    const db=api.read()
+    if(db.role!=='inspect'||!api.points[id]||db.records[id]) return ui.home()
+    this.setData({id,point:api.points[id],...db.drafts[id]})
+  },
+  change(patch){
+    this.setData({...patch,error:''})
+    const {id,a,b,note,photo,verified}=this.data
+    ui.run(this,()=>api.draft(id,{a,b,note,photo,verified}))
+  },
+  wrong(){this.setData({error:'点位不匹配，请核对'+this.data.point.name})},
+  match(){this.change({verified:true})},
+  scan(){
+    wx.scanCode({scanType:['qrCode'],
+      success:({result})=>result===this.data.point.code?this.match():this.wrong(),
+      fail:()=>this.setData({error:'未完成扫码，请重试或使用模拟点位。'})})
+  },
+  choose(e){
+    const {id,val}=e.currentTarget.dataset
+    this.change({[id]:Number(val)})
+  },
+  submit(){
+    if(this.sending) return
+    ui.run(this,()=>{
+      api.submit(this.data.id,this.data)
+      this.sending=true
+      ui.open('result',this.data.id,true)
+    })
+  }
+})
+
+},result:function(Page){const api=require('../../api/inspection')
+const ui=require('../../utils/ui')
+Page({
+  onLoad(q){ this.id=Number(q.id) },
+  onShow(){
+    const db=api.read(), record=db.records[this.id]
+    if(!record||db.role!=='inspect')return ui.home()
+    const {count,orders,issues,next}=api.dashboard()
+    this.setData({record,point:api.points[this.id],count,issues,next:next||{},orders:orders.filter(o=>record.ids.includes(o.id))})
+  },
+  order(e){ui.open('order',e.currentTarget.dataset.id)},
+  next(){ui.open('inspection',this.data.next.id,true)},
+  back(){ui.home()}
+})
+
+},order:function(Page){const api=require('../../api/inspection')
+const ui=require('../../utils/ui')
+Page({
+  ...ui.fields,
+  data:{note:'',photo:'',after:true,error:'',focused:false},
+  onLoad(q){this.id=q.id;this.refresh()},
+  refresh(){
+    const {orders,role}=api.dashboard()
+    const order=orders.find(o=>o.id===this.id)
+    if(!order) return ui.home()
+    api.markRead(order.id)
+    const latest=order.history.find(h=>h.action==='repair')
+    const rejected=order.history[0]&&order.history[0].action==='reject'
+    this.setData({order,role,latest:latest||{},reason:rejected?order.history[0].note:'',
+      note:'',photo:'',error:'',stage:order.stage})
+  },
+  change(patch){this.setData({...patch,error:''})},
+  act(e){
+    ui.run(this,()=>{
+      const {note,photo}=this.data
+      api.advance(this.id,e.currentTarget.dataset.action,note,photo)
+      this.refresh()
+      wx.pageScrollTo({scrollTop:0,duration:200})
+    })
+  },
+  list(){ui.home(1)}
+})
+
+},report:function(Page){const api=require('../../api/inspection')
+const ui=require('../../utils/ui')
+Page({
+  ...ui.fields,
+  data:{points:api.points,types:['通道占用','设备损坏','其他隐患'],focused:false,id:-1,kind:-1,note:'',photo:'',error:''},
+  onLoad(){if(api.read().role!=='student')ui.home()},
+  change(patch){this.setData({...patch,error:''})},
+  select(e){const {field,value}=e.currentTarget.dataset;this.change({[field]:Number(value)})},
+  submit(){
+    if(this.done)return
+    ui.run(this,()=>{
+      const {id,types,kind,note,photo}=this.data
+      const oid=api.report(id,types[kind],note,photo)
+      this.done=true
+      ui.open('order',oid,true)
+    })
+  }
+})
+
+}}
+// 本地静态预览。只解释工程内置的 WXML 表达式，表单按纯文本渲染。
+const root=document.querySelector('main')
+const stack=[]
+let timer, current
+function toast(title){
+  const el=document.getElementById('toast')
+  el.textContent=title
+  el.hidden=false
+  clearTimeout(timer)
+  timer=setTimeout(()=>el.hidden=true,2200)
+}
+const wx={
+  getStorageSync:key=>JSON.parse(localStorage.getItem(key)||'null'),
+  setStorageSync:(key,v)=>localStorage.setItem(key,JSON.stringify(v)),
+  removeStorageSync:key=>localStorage.removeItem(key),
+  showModal:({title,content,success})=>success({confirm:confirm(title+'\n'+content)}),
+  showToast:({title})=>toast(title),
+  pageScrollTo:({scrollTop,duration})=>root.scrollTo({top:scrollTop,behavior:duration?'smooth':'instant'}),
+  navigateTo:({url})=>{stack.push(current);show(url)},
+  redirectTo:({url})=>show(url),
+  reLaunch:({url})=>{stack.length=0;show(url)},
+  scanCode:({success})=>{toast('浏览器模拟扫码');success({result:current.p.data.point.code})},
+  previewImage:({current})=>{
+    const d=document.querySelector('dialog')
+    d.querySelector('img').src=assets[current]||current
+    d.querySelector('button').onclick=()=>d.close()
+    d.showModal()
+  },
+  chooseMedia:({success})=>{
+    const el=document.createElement('input')
+    el.type='file';el.accept='image/*'
+    el.onchange=async()=>{
+      if(!el.files[0])return
+      try{
+        const img=await createImageBitmap(el.files[0])
+        const scale=Math.min(1,900/Math.max(img.width,img.height))
+        const canvas=document.createElement('canvas')
+        canvas.width=img.width*scale;canvas.height=img.height*scale
+        canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height)
+        img.close()
+        success({tempFiles:[{tempFilePath:canvas.toDataURL('image/jpeg',.75)}]})
+      }catch(e){toast('请选择可读取的图片')}
+    }
+    el.click()
+  }
+}
+function expression(s){
+  const parts=s.split(/(\{\{.*?\}\})/g).map(token=>token.startsWith('{{')?
+    Function('d','with(d){return ('+token.slice(2,-2)+')}'):()=>token)
+  if(parts.length===3&&!parts[0]()&&!parts[2]())return parts[1]
+  return d=>parts.map(f=>f(d)).join('')
+}
+function bind(el,p){
+  if(el.nodeType===3){
+    const text=expression(el.nodeValue)
+    return d=>{el.nodeValue=text(d)??''}
+  }
+  if(el.dataset.for){
+    const list=expression(el.dataset.for)
+    el.removeAttribute('data-for')
+    const anchor=document.createComment('rows')
+    el.replaceWith(anchor)
+    let rows=[]
+    return d=>{
+      const values=list(d)||[]
+      while(rows.length>values.length)rows.pop().node.remove()
+      values.forEach((item,index)=>{
+        if(!rows[index]){
+          const node=el.cloneNode(true)
+          anchor.before(node)
+          rows.push({node,render:bind(node,p)})
+        }
+        rows[index].render({...d,item,index})
+      })
+    }
+  }
+  const cond=el.dataset.if?expression(el.dataset.if):null
+  const otherwise=el.hasAttribute('data-else')
+  const attrs=Array.from(el.attributes).filter(a=>!a.name.startsWith('data-if')&&a.value.includes('{{')).map(a=>[a.name,expression(a.value)])
+  if(el.dataset.tap)el.onclick=e=>p[el.dataset.tap](e)
+  if(el.tagName==='TEXTAREA'){
+    el.onfocus=()=>p.focusNote()
+    el.onblur=()=>p.blurNote()
+    el.oninput=()=>p.input({detail:{value:el.value}})
+  }
+  const children=Array.from(el.childNodes).map(child=>bind(child,p))
+  return d=>{
+    el.hidden=cond?!cond(d):otherwise&&!el.previousElementSibling.hidden
+    if(el.hidden)return
+    for(const [k,fn] of attrs){
+      let val=fn(d)??''
+      if(k==='src')val=assets[val]||val
+      if(k==='value'&&el.value!==val)el.value=val
+      if(el.getAttribute(k)!==String(val))el.setAttribute(k,val)
+    }
+    children.forEach(render=>render(d))
+  }
+}
+function show(url,resume){
+  const [route,query]=url.split('?')
+  const name=route.split('/')[2]
+  let p
+  factories[name](page=>{p=page})
+  if(resume)p.data=resume.p.data
+  current={p,url}
+  root.replaceChildren(document.getElementById(name).content.cloneNode(true))
+  root.scrollTop=0
+  document.getElementById('toast').hidden=true
+  document.querySelector('header b').textContent=stack.length?'‹　返回':'校安巡检'
+  const render=bind(root.firstElementChild,p)
+  let ready=false
+  p.data=p.data||{}
+  p.setData=patch=>{
+    Object.assign(p.data,patch)
+    if(ready&&current.p===p)render(p.data)
+  }
+  if(!resume||name!=='home')p.onLoad?.(Object.fromEntries(new URLSearchParams(query)))
+  p.onShow?.()
+  ready=true
+  if(current.p===p)render(p.data)
+}
+document.querySelector('header b').onclick=()=>{
+  const previous=stack.pop()
+  if(previous)show(previous.url,previous)
+}
+show('/pages/home/index')
+
+</script></html>

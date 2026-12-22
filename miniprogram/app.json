@@ -1,0 +1,13 @@
+{
+  "pages": [
+    "pages/home/index",
+    "pages/inspection/index",
+    "pages/result/index",
+    "pages/order/index",
+    "pages/report/index"
+  ],
+  "window": {
+    "navigationBarTitleText": "校安巡检",
+    "navigationBarBackgroundColor": "#f3f4f6"
+  }
+}
