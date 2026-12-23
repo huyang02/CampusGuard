@@ -28,15 +28,19 @@ public class Verification {
 
     public Map<String,Object> present(Map<String,Object> point,boolean mine) {
         point.put("overdue",((Number)point.get("overdue")).intValue()!=0);
-        boolean active=((Number)point.remove("active")).intValue()!=0;
-        boolean allowed=((Number)point.remove("scannable")).intValue()!=0;
+        point.put("actions",PointChanges.actions(point,mine));
+        for(String key:List.of("active","scannable","unfinished","started","rawStatus","extra")) point.remove(key);
+        if(mine) {
+            point.remove("assigneeId");
+            point.remove("assigneeName");
+        }
         try {
+            Object files=point.remove("blockFiles");
+            if(files!=null) point.put("blockFileIds",json.readTree(files.toString()));
             var snapshot=json.readTree(point.remove("snapshot").toString());
             point.put("name",snapshot.get("name"));
             point.put("items",snapshot.get("items"));
         } catch(java.io.IOException e) {throw new IllegalStateException(e);}
-        point.put("actions",mine&&allowed?List.of("verify"):
-            mine&&active&&"verified".equals(point.get("status"))?List.of("fill"):List.of());
         return point;
     }
 
@@ -44,6 +48,10 @@ public class Verification {
 
     // Both operations lock account, shift, assigned stop and physical point in that order.
     LockedPoint lockPoint(long actor,long id) {
+        return lockPoint(actor,id,"inspector");
+    }
+
+    LockedPoint lockPoint(long actor,long id,String role) {
         catalog.lock(actor);
         var tasks=sql.queryForList("SELECT task_id FROM ci_task_point WHERE id=?",Long.class,id);
         if(tasks.isEmpty()) throw new Problem(404,"RESOURCE_MISSING","点位任务不存在");
@@ -52,9 +60,9 @@ public class Verification {
         var row=sql.queryForMap("SELECT point_id,version FROM ci_task_point WHERE id=? FOR UPDATE",id);
         long physical=((Number)row.get("point_id")).longValue();
         long qr=sql.queryForObject("SELECT qr_version FROM ci_point WHERE id=? FOR UPDATE",Long.class,physical);
-        var filter=new Filter(actor,"inspector",null,null,null,null,null,task,0,1);
+        var filter=new Filter(actor,role,null,null,null,null,null,task,0,1);
         var target=db.points(filter).stream().filter(p->String.valueOf(id).equals(p.get("id")))
-            .findFirst().orElseThrow(()->new Problem(403,"OUT_OF_SCOPE","该点位未分配给你"));
+            .findFirst().orElseThrow(()->new Problem(403,"OUT_OF_SCOPE","没有该点位的操作权限"));
         return new LockedPoint(task,physical,qr,((Number)row.get("version")).longValue(),filter,target);
     }
 

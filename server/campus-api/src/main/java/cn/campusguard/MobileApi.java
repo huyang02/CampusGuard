@@ -33,10 +33,12 @@ public class MobileApi {
     private final PlanQueries queries;
     private final Photos photos;
     private final Inspections inspections;
+    private final PointChanges changes;
     private final Verification verification;
-    public MobileApi(Inspections inspections, Photos photos, Verification verification, PlanQueries queries, Planning planning, PointCatalog catalog, Bindings bindings, CampusMapper db, RedisCache sessions, ObjectMapper json) {
+    public MobileApi(PointChanges changes, Inspections inspections, Photos photos, Verification verification, PlanQueries queries, Planning planning, PointCatalog catalog, Bindings bindings, CampusMapper db, RedisCache sessions, ObjectMapper json) {
         this.photos=photos;
         this.inspections=inspections;
+        this.changes=changes;
         this.verification=verification;
         this.queries=queries;
         this.planning=planning;
@@ -238,12 +240,60 @@ public class MobileApi {
         return inspections.detail(user(header),id);
     }
 
+    @PostMapping("/task-points/{id}/block")
+    public Object block(@RequestHeader(value="Authorization",required=false) String header,
+                        @PathVariable long id,@Valid @RequestBody PointChanges.Block body) throws Exception {
+        long inspector=user(header);
+        role(inspector,"mine");
+        return changes.block(inspector,id,body);
+    }
+
+    @PostMapping("/task-points/{id}/{action:makeup|transfer}")
+    public Object reassign(@RequestHeader(value="Authorization",required=false) String header,
+                           @PathVariable long id,@PathVariable String action,
+                           @Valid @RequestBody PointChanges.Assign body) throws Exception {
+        return changes.assign(administrator(header),id,action,body);
+    }
+
     @PostMapping("/task-points/{id}/submit")
     public Object submit(@RequestHeader(value="Authorization",required=false) String header,
                          @PathVariable long id, @Valid @RequestBody Inspections.Submission body) throws Exception {
         long inspector=user(header);
         role(inspector,"mine");
         return inspections.submit(inspector,id,body);
+    }
+
+    @Value("${campus.public-origin:http://127.0.0.1:${server.port}}")
+    private String publicOrigin;
+    @Value("${campus.preview-seconds:120}")
+    private int previewSeconds;
+
+    @GetMapping("/attachments/{id}")
+    public ResponseEntity<?> preview(@RequestHeader(value="Authorization",required=false) String header,
+                                     @PathVariable long id) {
+        long actor=user(header);
+        photos.readable(actor,id);
+        String ticket=UUID.randomUUID().toString();
+        Instant expires=Instant.now().plusSeconds(previewSeconds);
+        sessions.setCacheObject("cg:preview:"+id+":"+ticket,actor,previewSeconds,TimeUnit.SECONDS);
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+            .body(Map.of("url",publicOrigin+"/api/v1/attachments/"+id+"/image/"+ticket,"expiresAt",expires));
+    }
+
+    @GetMapping("/attachments/{id}/image/{ticket}")
+    public ResponseEntity<?> image(@RequestHeader(value="Authorization",required=false) String header,
+                                   @PathVariable long id,@PathVariable UUID ticket) throws Exception {
+        long actor=user(header);
+        Long owner=sessions.getCacheObject("cg:preview:"+id+":"+ticket);
+        if(owner==null || owner!=actor) throw denied();
+        byte[] bytes;
+        try {
+            bytes=java.nio.file.Files.readAllBytes(photos.readable(actor,id));
+        } catch(java.nio.file.NoSuchFileException e) {throw photos.missing();}
+        if(bytes.length<8) throw photos.missing();
+        var type=(bytes[0]&255)==137?org.springframework.http.MediaType.IMAGE_PNG:org.springframework.http.MediaType.IMAGE_JPEG;
+        return ResponseEntity.ok().contentType(type).cacheControl(org.springframework.http.CacheControl.noStore())
+            .header("X-Content-Type-Options","nosniff").body(bytes);
     }
 
     @PostMapping("/attachments")

@@ -42,13 +42,24 @@
   </select>
   <sql id="active">
     (t.status IN ('pending','in_progress') AND q.enabled=1 AND t.start_at &lt;= UTC_TIMESTAMP(3)
-      AND (UTC_TIMESTAMP(3) &lt; t.due_at OR p.status='makeup'
+      AND (UTC_TIMESTAMP(3) &lt;= t.due_at OR p.status='makeup'
            OR (p.status='verified' AND p.verified_at &gt;= t.due_at)))
   </sql>
   <select id="points" resultType="map">
     <include refid="visible"/>
     SELECT CAST(p.id AS CHAR) AS id,CAST(p.point_id AS CHAR) AS pointId,p.seq,p.version,
       IF(p.status='verified' AND (p.verified_qr_version!=q.qr_version OR q.enabled=0),'pending',p.status) AS status,
+      CAST(q.area_id AS CHAR) AS pointAreaId,CAST(p.assignee_id AS CHAR) AS assigneeId,
+      (SELECT display_name FROM ci_account WHERE id=p.assignee_id) AS assigneeName,
+      (t.status IN ('pending','in_progress') AND p.status!='inspected') AS unfinished,
+      (t.start_at &lt;= UTC_TIMESTAMP(3)) AS started,
+      p.status AS rawStatus,
+      (p.status='makeup' OR (p.status='verified' AND p.verified_at &gt;= t.due_at)) AS extra,
+      (SELECT e.reason FROM ci_task_event e WHERE e.task_point_id=p.id
+        AND e.action IN ('block','transfer','makeup') ORDER BY e.id DESC LIMIT 1) AS changeReason,
+      (SELECT JSON_ARRAYAGG(CAST(f.file_id AS CHAR)) FROM ci_attachment_ref f
+        WHERE f.owner_type='task_event' AND p.status='blocked' AND f.owner_id=(
+          SELECT MAX(e.id) FROM ci_task_event e WHERE e.task_point_id=p.id AND e.action='block')) AS blockFiles,
       <include refid="active"/> AS active,
       (<include refid="active"/> AND (p.status IN ('pending','makeup')
         OR (p.status='verified' AND p.verified_qr_version!=q.qr_version))) AS scannable,

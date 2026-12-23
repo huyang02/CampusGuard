@@ -174,3 +174,9 @@ button.circle{position:relative}
 .route-stop .hint.check-error{color:#a0331c}
 .record-row{border-top:1rpx solid #dedee2;margin-top:22rpx;padding-top:22rpx}
 .record-row .badge{flex:none;background:white;margin-left:12rpx}
+.record-photos{display:flex;flex-wrap:wrap;gap:12rpx;margin-top:16rpx}
+.record-photos button{width:auto;padding:0 25rpx;margin:0;font-size:26rpx;line-height:82rpx}
+.change-link{background:#f4f4f6;font-size:28rpx;line-height:88rpx}
+.change-people{display:flex;flex-wrap:wrap;gap:12rpx}
+.change-people button{width:auto;max-width:100%;padding:0 22rpx;line-height:84rpx;font-size:27rpx;margin:0;overflow-wrap:anywhere;white-space:normal;transition:background .18s,color .18s}
+.change-people .selected{background:#19191c;color:white}

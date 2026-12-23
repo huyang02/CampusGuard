@@ -16,7 +16,7 @@ for(const k of ['before','after']){
  assets[file]='data:image/svg+xml;base64,'+Buffer.from(read(file)).toString('base64')
 }
 const templates=pages.map(p=>'<template id="'+p+'">'+convert(p)+'</template>').join('')
-const modules={'../../api/live':'api/live.js','../../api/inspection':'api/inspection.js','../../utils/ui':'utils/ui.js','../utils/util':'utils/util.js'}
+const modules={'../../api/live':'api/live.js','./drafts':'api/drafts.js','./point-changes':'api/point-changes.js','../../api/inspection':'api/inspection.js','../../utils/ui':'utils/ui.js','../utils/util':'utils/util.js'}
 const code=Object.entries(modules).map(([k,file])=>'modules['+JSON.stringify(k)+']=(function(module){'+read(file)+'\nreturn module.exports})({})').reverse().join(';\n')
 const factories=pages.map(k=>k+':function(Page){'+read('pages/'+k+'/index.js')+'\n}').join(',')
 const html=`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>校安巡检 · 交互演示</title>

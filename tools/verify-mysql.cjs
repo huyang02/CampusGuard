@@ -140,6 +140,7 @@ async function checkCampus({work,password,port,start,run,delay}) {
   run(read('sql/07_verification_grants.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
   run(read('sql/08_attachment_grants.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
   run(read('sql/09_inspection_grants.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
+  run(read('sql/10_point_changes_grants.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
   const stub=http.createServer((req,res)=>{
     const code=new URL(req.url,'http://localhost').searchParams.get('js_code')
     res.end(JSON.stringify({openid:'fixture-'+code}))
@@ -153,7 +154,7 @@ async function checkCampus({work,password,port,start,run,delay}) {
     const app=start('java',['-Dfile.encoding=UTF-8','-jar',path.join(root,'server/campus-api/target/campus-api.jar'),
       '--server.port=38197','--spring.data.redis.port=36379','--spring.datasource.username=campus_guard',
       '--spring.datasource.url=jdbc:mysql://127.0.0.1:'+port+'/campuscheck?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true',
-      '--campus.photos=./photos','--campus.photos-cleanup-ms=500','--campus.dispatch.delay-ms=700','--campus.dispatch.initial-ms=500','--campus.integration-port='+stub.address().port,'--campus.wechat.appid=','--campus.wechat.secret='],
+      '--campus.public-origin='+url,'--campus.preview-seconds=4','--campus.photos=./photos','--campus.photos-cleanup-ms=500','--campus.missed.delay-ms=700','--campus.missed.initial-ms=500','--campus.dispatch.delay-ms=700','--campus.dispatch.initial-ms=500','--campus.integration-port='+stub.address().port,'--campus.wechat.appid=','--campus.wechat.secret='],
       {CAMPUS_QR_KEY:randomUUID(),CAMPUS_DB_PASSWORD:apiPassword,SPRING_DATASOURCE_PASSWORD:apiPassword})
     for(let i=0;i<180 && app.exitCode===null;i++){
       await delay(1000)
@@ -296,6 +297,29 @@ async function checkCampus({work,password,port,start,run,delay}) {
       const [first,second]=await Promise.all([upload(i,key,photo),upload(i,key,photo)])
       assert.deepEqual(first,second)
       await upload(i,key,Buffer.from('changed'),409)
+      const image=async(link,token,status)=>{
+        const response=await fetch(link,{headers:token?{Authorization:'Bearer '+token}:{}})
+        assert.equal(response.status,status)
+        if(status===200){
+          assert.equal(response.headers.get('content-type'),'image/png')
+          assert.match(response.headers.get('cache-control'),/no-store/)
+          assert.deepEqual(Buffer.from(await response.arrayBuffer()).subarray(0,8),photo.subarray(0,8))
+        }
+      }
+      const preview='/attachments/'+first.fileId
+      await request(preview,null,401)
+      await request(preview,other,403)
+      await request(preview,m,403)
+      const info=await request(preview,i)
+      assert.ok(info.url.startsWith(url+'/api/v1'+preview+'/image/'))
+      assert.ok(Date.parse(info.expiresAt)>Date.now())
+      await image(info.url,i,200)
+      await delay(4200)
+      await image(info.url,i,403)
+      const fresh=await request(preview,i)
+      await image(info.url,null,401)
+      await image(fresh.url,other,403)
+      await image(info.url.replace(/[^/]+$/,randomUUID()),i,403)
       const file=path.join(work,'photos',run('SELECT storage_key FROM ci_attachment WHERE id='+first.fileId))
       assert.ok(fs.existsSync(file))
       assert.ok(Date.parse(first.expiresAt)>Date.now())
@@ -303,11 +327,25 @@ async function checkCampus({work,password,port,start,run,delay}) {
       for(let n=0;n<25 && fs.existsSync(file);n++)await delay(200)
       assert.ok(!fs.existsSync(file))
       assert.equal(run('SELECT status FROM ci_attachment WHERE id='+first.fileId),'expired')
+      await image(fresh.url,i,404)
+      await request(preview,i,404)
       await request('/inspections/706',outside,403)
       await testInspections(request,run,i,other,m,async token=>(await upload(token,randomUUID(),photo)).fileId,first.fileId)
+      await testChangePage(url,run,i,m,other)
+      const bound='/attachments/'+run("SELECT file_id FROM ci_attachment_ref WHERE owner_type='item' ORDER BY id DESC LIMIT 1")
+      await request(bound,other,403)
+      await request(bound,outside,403)
+      await image((await request(bound,i)).url,i,200)
+      const adminPreview=await request(bound,m)
+      await image(adminPreview.url,m,200)
+      await image(adminPreview.url,i,403)
+      await testChanges(request,run,i,other,m,outside,async token=>(await upload(token,randomUUID(),photo)).fileId)
+      run('DELETE FROM ci_account_area WHERE account_role_id=15 AND area_id=2')
+      await image(adminPreview.url,m,403)
+      console.log('PASS preview: uploaded, expired, linked, session isolation, wrong ticket, jurisdiction revoked')
       console.log('PASS photo: authentication, scope, format, size, concurrent retry, conflict, expiration')
     }
-    if(validate){assert.equal(validated,27); console.log('PASS OpenAPI responses: '+validated+' endpoints')}
+    if(validate){assert.equal(validated,31); console.log('PASS OpenAPI responses: '+validated+' endpoints')}
     run("UPDATE ci_account SET binding='disabled' WHERE id=2")
     await request('/me',other,401)
     console.log('PASS CampusGuard M1 HTTP: simulated WeChat, grants, dates, ownership, snapshots, revocation')
@@ -483,12 +521,12 @@ async function testPlans(request,run,admin,inspector,outside,url) {
     run("UPDATE ci_task SET start_at=UTC_TIMESTAMP()-INTERVAL 1 HOUR,due_at=UTC_TIMESTAMP()+INTERVAL 1 HOUR WHERE id="+Number(autoId))
     await send(scan,403,outside)
     await send({...scan,qrContent:'CI:A:1:LOBBY'},422)
-    assert.deepEqual((await details()).points[0].actions,['verify'])
-    assert.deepEqual((await request('/tasks/'+autoId+'?scope=managed',admin)).points[0].actions,[])
+    assert.deepEqual((await details()).points[0].actions,['verify','block'])
+    assert.deepEqual((await request('/tasks/'+autoId+'?scope=managed',admin)).points[0].actions,['transfer'])
     const [a,b]=await Promise.all([send(scan),send(scan)])
     assert.deepEqual(a,b)
     assert.equal(a.status,'verified')
-    assert.deepEqual(a.actions,['fill'])
+    assert.deepEqual(a.actions,['fill','block'])
     assert.equal((await details()).status,'in_progress')
     assert.equal((await details()).checked,0)
     await send({...scan,requestId:randomUUID()},409)
@@ -496,7 +534,7 @@ async function testPlans(request,run,admin,inspector,outside,url) {
     await send(scan,422)
     const refreshed=(await details()).points[0]
     assert.equal(refreshed.status,'pending')
-    assert.deepEqual(refreshed.actions,['verify'])
+    assert.deepEqual(refreshed.actions,['verify','block'])
     await send({requestId:randomUUID(),version:refreshed.version,qrContent:next.qrContent})
     run("UPDATE ci_point SET enabled=0 WHERE id=101")
     await send({...scan,qrContent:next.qrContent},409)
@@ -586,6 +624,129 @@ async function testInspections(request,run,inspector,other,admin,upload,expired)
   await request(record,other,403)
   assert.equal((await request('/inspections/701',inspector)).receipt.remaining,2)
   console.log('PASS inspection: scope, stale QR, checklist, photo ownership, rollback, duplicate review, notices, concurrent replay, completion')
+}
+
+async function testChangePage(url,run,i,admin,other){
+  run(`INSERT INTO ci_task(id,plan_id,area_id,service_date,shift_key,start_at,due_at)
+        VALUES(701,1,2,CURDATE(),'PAGE',UTC_TIMESTAMP()-INTERVAL 1 HOUR,UTC_TIMESTAMP()+INTERVAL 2 HOUR);
+      INSERT INTO ci_task_point(id,task_id,point_id,assignee_id,seq,snapshot_json)
+        SELECT 7011,701,point_id,1,seq,snapshot_json FROM ci_task_point WHERE id=5001;`)
+  global.wx={
+    showToast(){},getStorageSync(){},
+    async request(opts){
+      const res=await fetch(opts.url.replace('http://127.0.0.1:8080',url),{
+        method:opts.method,headers:{...opts.header,'Content-Type':'application/json'},body:JSON.stringify(opts.data)
+      })
+      opts.success({statusCode:res.status,data:await res.json()})
+    }
+  }
+  try{
+    const open=async session=>{
+      const page={...require('../miniprogram/api/live'),session,data:{},setData(d){Object.assign(this.data,d)}}
+      await page.startLive()
+      if(page.data.dualRole)await page.switchScope({currentTarget:{dataset:{scope:'managed'}}})
+      await page.loadLive('701')
+      assert.ok(page.data.detail,page.data.liveError)
+      await page.toggleStop({currentTarget:{dataset:{id:'7011'}}})
+      return page
+    }
+    const first=await open(i)
+    await first.beginChange()
+    assert.equal(first.data.changeForm.action,'block')
+    first.editReason({detail:{value:'入口封闭'}})
+    await first.confirmChange()
+    assert.equal(first.data.detail.points[0].status,'blocked')
+    const supervisor=await open(admin)
+    assert.equal(supervisor.data.managed,true)
+    await supervisor.beginChange()
+    assert.equal(supervisor.data.changeForm.action,'makeup')
+    assert.ok(supervisor.data.changeForm.choices.find(c=>c.id==='2'))
+    supervisor.pickInspector({currentTarget:{dataset:{id:'2'}}})
+    supervisor.editReason({detail:{value:'重新开放'}})
+    await supervisor.confirmChange()
+    assert.equal(supervisor.data.detail.points[0].assigneeId,'2')
+    const next=await open(other)
+    assert.equal(next.data.detail.points[0].canScan,true)
+    assert.equal(next.data.detail.points[0].changeReason,'重新开放')
+    await first.retryLive()
+    assert.equal(first.data.detail,null)
+    console.log('PASS mobile change form -> HTTP block -> admin makeup -> new inspector only')
+  }finally{delete global.wx}
+}
+
+async function testChanges(request,run,i,j,admin,outside,upload) {
+  run(`INSERT INTO ci_task(id,plan_id,area_id,service_date,shift_key,start_at,due_at)
+        VALUES(700,1,2,CURDATE(),'EXCEPTIONS',UTC_TIMESTAMP()-INTERVAL 1 HOUR,UTC_TIMESTAMP()+INTERVAL 2 HOUR);
+      INSERT INTO ci_task_point(id,task_id,point_id,assignee_id,seq,snapshot_json)
+        SELECT id+2000,700,point_id,1,seq,snapshot_json FROM ci_task_point WHERE task_id=500;`)
+  const task=()=>request('/tasks/700?scope=managed',admin)
+  const point=async id=>(await task()).points.find(p=>p.id===id)
+  const post=(id,action,body,token,status=200)=>request('/task-points/'+id+'/'+action,token,status,body)
+  const normal=[{key:'passage',verdict:'normal'},{key:'light',verdict:'normal'}]
+  const submit=(p,token,status=200)=>post(p.id,'submit',{requestId:randomUUID(),version:p.version,items:normal},token,status)
+  const scan=async(id,token)=>{
+    const p=await point(id)
+    const version=Number(run('SELECT version FROM ci_point WHERE id='+Number(p.pointId)))
+    const code=await request('/points/'+p.pointId+'/reissue',admin,200,{requestId:randomUUID(),version,reason:'模拟发码'})
+    return post(id,'verify',{requestId:randomUUID(),version:p.version,qrContent:code.qrContent},token)
+  }
+  const assign={requestId:randomUUID(),version:0,reason:'接班',assigneeId:'2'}
+  const a=await scan('7001',i)
+  await submit(a,i)
+  await post('7001','transfer',{...assign,version:2},admin,409)
+  const b=await scan('7002',i)
+  const transfer={...assign,version:b.version}
+  await post('7002','transfer',transfer,outside,403)
+  await post('7002','transfer',transfer,i,403)
+  for(const assigneeId of ['1','3','5'])await post('7002','transfer',{...transfer,assigneeId},admin,422)
+  const send=()=>post('7002','transfer',transfer,admin)
+  const [first,second]=await Promise.all([send(),send()])
+  assert.deepEqual(first,second)
+  assert.equal(first.status,'pending')
+  assert.equal((await point('7002')).assigneeId,'2')
+  await submit(b,i,403)
+  await submit(first,j,409)
+  await submit(await scan('7002',j),j)
+  const file=await upload(i)
+  const blocked={version:0,requestId:randomUUID(),reason:'防火门封闭',fileIds:[file]}
+  const block=(data=blocked,status=200,actor=i)=>post('7003','block',data,actor,status)
+  await block(blocked,403,j)
+  await block({...blocked,reason:' '},422)
+  await block({...blocked,fileIds:[file,file]},422)
+  await block({...blocked,fileIds:[await upload(j)]},422)
+  const result=await block()
+  assert.equal(result.status,'blocked')
+  assert.deepEqual(await block(),result)
+  assert.equal((await task()).checked,2)
+  const last=await point('7003')
+  assert.equal(last.changeReason,blocked.reason)
+  assert.deepEqual(last.blockFileIds,[file])
+  assert.deepEqual(last.actions,['makeup'])
+  await request('/attachments/'+file,admin)
+  await request('/attachments/'+file,j,403)
+  const makeup={...assign,version:result.version,reason:'恢复开放'}
+  await post('7003','makeup',makeup,outside,403)
+  await post('7003','makeup',{...makeup,assigneeId:'3'},admin,422)
+  run("UPDATE ci_task SET due_at=UTC_TIMESTAMP(3)-INTERVAL 10000 MICROSECOND WHERE id=700")
+  const due=run('SELECT due_at FROM ci_task WHERE id=700')
+  const reassigned=await post('7003','makeup',makeup,admin)
+  assert.equal(reassigned.status,'makeup')
+  assert.deepEqual(await post('7003','makeup',makeup,admin),reassigned)
+  await submit(reassigned,j,409)
+  await submit(await scan('7003',j),j)
+  assert.equal((await task()).status,'completed')
+  assert.equal((await task()).checked,3)
+  assert.equal(run('SELECT due_at FROM ci_task WHERE id=700'),due)
+  assert.equal(run('SELECT completed_at>due_at FROM ci_task WHERE id=700'),'1')
+  assert.equal(run("SELECT COUNT(*) FROM ci_task_event WHERE task_point_id=7003 AND action='missed' AND old_owner=1"),'1')
+  assert.equal(run('SELECT GROUP_CONCAT(inspector_id ORDER BY task_point_id) FROM ci_inspection WHERE task_point_id BETWEEN 7001 AND 7003'),'1,2,2')
+  assert.equal(run("SELECT COUNT(*) FROM ci_notice WHERE event_key='task-event:"+first.eventId+"'"),'2')
+  run("DELETE FROM ci_task_event WHERE task_point_id=7003 AND action='missed'")
+  const missed=()=>run("SELECT COUNT(*) FROM ci_task_event WHERE task_point_id=7003 AND action='missed'")
+  for(let n=0;n<20&&missed()==='0';n++)await delay(300)
+  assert.equal(missed(),'1')
+  assert.equal(run("SELECT old_owner FROM ci_task_event WHERE task_point_id=7003 AND action='missed'"),'1')
+  console.log('PASS T10/T11: scoped transfer, re-scan, block evidence, late makeup, event recovery, original inspectors')
 }
 
 async function contractCheck() {

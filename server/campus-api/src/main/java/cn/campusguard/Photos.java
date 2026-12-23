@@ -24,9 +24,11 @@ public class Photos {
     private final PointCatalog catalog;
     private final ObjectMapper json;
     private final Path root;
+    private final Inspections inspections;
 
-    public Photos(JdbcTemplate sql, PointCatalog catalog, ObjectMapper json,
+    public Photos(Inspections inspections, JdbcTemplate sql, PointCatalog catalog, ObjectMapper json,
                   @Value("${campus.photos:${user.home}/.campusguard/photos}") String root) {
+        this.inspections=inspections;
         this.sql=sql;
         this.catalog=catalog;
         this.json=json;
@@ -91,6 +93,44 @@ public class Photos {
             VALUES(?,'uploadAttachment',?,SHA2(?,256),?,JSON_OBJECT('response',CAST(? AS JSON)))
             """,actor,request,digest,id,json.writeValueAsString(result));
         return result;
+    }
+
+    // Ready files are private to the uploader. Bound evidence follows its inspection.
+    @Transactional(readOnly=true)
+    public Path readable(long actor,long id) {
+        var rows=sql.queryForList("""
+            SELECT f.storage_key,f.status,f.uploader_id,COALESCE(i.inspector_id,e.actor_id) AS inspector_id,q.area_id
+              FROM ci_attachment f
+              LEFT JOIN ci_attachment_ref link ON link.file_id=f.id AND link.owner_type IN ('item','task_event')
+              LEFT JOIN ci_task_event e ON link.owner_type='task_event' AND e.id=link.owner_id AND e.action='block'
+              LEFT JOIN ci_item_result r ON link.owner_type='item' AND r.id=link.owner_id
+              LEFT JOIN ci_inspection i ON i.id=r.inspection_id
+              LEFT JOIN ci_task_point p ON p.id=COALESCE(i.task_point_id,e.task_point_id)
+              LEFT JOIN ci_point q ON q.id=p.point_id
+            WHERE f.id=? AND (f.status='bound' OR (f.status='ready' AND f.expires_at>UTC_TIMESTAMP(3)))
+            """,id);
+        if(rows.size()!=1) throw missing();
+        var row=rows.get(0);
+        if("ready".equals(row.get("status"))) {
+            if(((Number)row.get("uploader_id")).longValue()!=actor ||
+               sql.queryForObject("""
+                    SELECT COUNT(*) FROM ci_account a JOIN ci_account_role r ON r.user_id=a.id
+                    WHERE a.id=? AND a.binding='approved' AND r.role_code='inspector'
+                    """,Integer.class,actor)==0)
+                throw new Problem(403,"OUT_OF_SCOPE","无权查看该照片");
+        } else {
+            if(row.get("inspector_id")==null) throw missing();
+            inspections.requireReader(actor,row.get("area_id"),row.get("inspector_id"));
+        }
+        String key=row.get("storage_key").toString();
+        if(!key.matches("[0-9a-f-]{36}")) throw missing();
+        Path path=root.resolve(key);
+        if(!Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS)) throw missing();
+        return path;
+    }
+
+    Problem missing() {
+        return new Problem(404,"RESOURCE_MISSING","照片不存在或已过期");
     }
 
     private boolean remove(Path path) {

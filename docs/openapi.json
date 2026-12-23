@@ -1918,6 +1918,7 @@
         ],
         "operationId": "getAttachment",
         "summary": "按关联业务权限获取预览信息",
+        "description": "当前支持本人未过期的巡检暂存照片和有权查看的实查照片。返回临时 URL，默认有效 120 秒。下载时仍须携带原账号有效的 Bearer 会话，服务端再次核对业务权限。",
         "parameters": [
           {
             "name": "id",
@@ -2170,7 +2171,8 @@
               }
             }
           }
-        }
+        },
+        "description": "本人班次开始后可登记阻碍，说明必填，可选本人暂存照片。登记不增加实查数。"
       }
     },
     "/task-points/{id}/makeup": {
@@ -2232,7 +2234,8 @@
               }
             }
           }
-        }
+        },
+        "description": "辖区管理员为无法进入或到期未查点位安排补巡，保留原截止时间与漏巡事实。"
       }
     },
     "/task-points/{id}/transfer": {
@@ -2294,7 +2297,8 @@
               }
             }
           }
-        }
+        },
+        "description": "辖区管理员将未查点位转给另一名具有该点位权限的巡检员，原核验失效。"
       }
     },
     "/reports": {
@@ -4325,6 +4329,36 @@
             "minLength": 1,
             "maxLength": 20,
             "pattern": "^[1-9][0-9]{0,19}$"
+          },
+          "pointAreaId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20,
+            "pattern": "^[1-9][0-9]{0,19}$"
+          },
+          "assigneeId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20,
+            "pattern": "^[1-9][0-9]{0,19}$"
+          },
+          "assigneeName": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "changeReason": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "blockFileIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20,
+              "pattern": "^[1-9][0-9]{0,19}$"
+            },
+            "maxItems": 6
           }
         },
         "required": [

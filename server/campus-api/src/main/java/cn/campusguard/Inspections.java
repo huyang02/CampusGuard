@@ -25,8 +25,10 @@ public class Inspections {
     private final ObjectMapper json;
     private final PointCatalog catalog;
     private final Verification verification;
+    private final MissedStops missed;
 
-    public Inspections(JdbcTemplate sql,ObjectMapper json,PointCatalog catalog,Verification verification) {
+    public Inspections(MissedStops missed,JdbcTemplate sql,ObjectMapper json,PointCatalog catalog,Verification verification) {
+        this.missed=missed;
         this.sql=sql;
         this.json=json;
         this.catalog=catalog;
@@ -71,6 +73,7 @@ public class Inspections {
             }
         }
         sql.update("UPDATE ci_task_point SET status='inspected',version=version+1 WHERE id=?",id);
+        missed.record(point.task());
         int remaining=sql.queryForObject("""
             SELECT COUNT(*) FROM ci_task_point p LEFT JOIN ci_inspection i ON i.task_point_id=p.id
             WHERE p.task_id=? AND i.id IS NULL
@@ -113,6 +116,10 @@ public class Inspections {
             for(String file:item.fileIds())
                 if(!ids.add(Long.valueOf(file))) throw invalid("每张照片只能用于一个检查项");
         }
+        claim(actor,ids);
+    }
+
+    void claim(long actor,Collection<Long> ids) {
         for(long id:ids) {
             int count=sql.update("""
                 UPDATE ci_attachment SET status='bound',version=version+1
@@ -150,18 +157,7 @@ public class Inspections {
             sql.update("INSERT INTO ci_attachment_ref(file_id,owner_type,owner_id) VALUES(?,'item',?),(?,'report',?)",
                 Long.valueOf(file),item,Long.valueOf(file),report);
 
-        // A manager can cover the same point through several ancestor grants.
-        var managers=sql.queryForList("""
-            WITH RECURSIVE areas(id) AS (
-              SELECT area_id FROM ci_point WHERE id=?
-              UNION DISTINCT SELECT a.parent_id FROM ci_area a JOIN areas b ON b.id=a.id WHERE a.parent_id IS NOT NULL
-            )
-            SELECT DISTINCT r.user_id FROM areas a JOIN ci_account_area g ON g.area_id=a.id
-              JOIN ci_account_role r ON r.id=g.account_role_id AND r.role_code='admin'
-              JOIN ci_account u ON u.id=r.user_id AND u.binding='approved'
-            ORDER BY r.user_id
-            """,Long.class,point);
-        for(long user:managers)
+        for(long user:managers(point))
             sql.update("INSERT INTO ci_notice(recipient_id,event_key,title,target_type,target_id) VALUES(?,?,?,?,?)",
                 user,"inspection-report:"+report,order==null?"巡检异常待核实":"巡检工单待派发",
                 order==null?"report":"order",order==null?report:order);
@@ -178,17 +174,7 @@ public class Inspections {
             """,id);
         if(rows.isEmpty()) throw new Problem(404,"RESOURCE_MISSING","实查记录不存在");
         var row=rows.get(0);
-        int grants=sql.queryForObject("""
-            WITH RECURSIVE areas(id) AS (
-              SELECT CAST(? AS SIGNED)
-              UNION DISTINCT SELECT a.parent_id FROM ci_area a JOIN areas b ON b.id=a.id WHERE a.parent_id IS NOT NULL
-            )
-            SELECT COUNT(*) FROM areas a JOIN ci_account_area g ON g.area_id=a.id
-              JOIN ci_account_role r ON r.id=g.account_role_id
-              JOIN ci_account u ON u.id=r.user_id AND u.binding='approved'
-            WHERE r.user_id=? AND (r.role_code='admin' OR (r.role_code='inspector' AND r.user_id=?))
-            """,Integer.class,row.get("area_id"),actor,row.get("inspector_id"));
-        if(grants==0) throw new Problem(403,"OUT_OF_SCOPE","无权查看这条实查记录");
+        requireReader(actor,row.get("area_id"),row.get("inspector_id"));
         var items=new LinkedHashMap<Long,Map<String,Object>>();
         var reports=new ArrayList<Map<String,String>>();
         var evidence=new HashMap<Long,List<String>>();
@@ -236,6 +222,33 @@ public class Inspections {
                 "submittedAt",row.get("submitted"),"reports",reports,"remaining",remaining);
         }
         return Map.of("receipt",receipt,"items",items.values());
+    }
+
+    List<Long> managers(long point) {
+        return sql.queryForList("""
+            WITH RECURSIVE areas(id) AS (
+              SELECT area_id FROM ci_point WHERE id=?
+              UNION DISTINCT SELECT a.parent_id FROM ci_area a JOIN areas b ON b.id=a.id WHERE a.parent_id IS NOT NULL
+            )
+            SELECT DISTINCT r.user_id FROM areas a JOIN ci_account_area g ON g.area_id=a.id
+              JOIN ci_account_role r ON r.id=g.account_role_id AND r.role_code='admin'
+              JOIN ci_account u ON u.id=r.user_id AND u.binding='approved'
+            ORDER BY r.user_id
+            """,Long.class,point);
+    }
+
+    void requireReader(long actor,Object area,Object inspector) {
+        int grants=sql.queryForObject("""
+            WITH RECURSIVE areas(id) AS (
+              SELECT CAST(? AS SIGNED)
+              UNION DISTINCT SELECT a.parent_id FROM ci_area a JOIN areas b ON b.id=a.id WHERE a.parent_id IS NOT NULL
+            )
+            SELECT COUNT(*) FROM areas a JOIN ci_account_area g ON g.area_id=a.id
+              JOIN ci_account_role r ON r.id=g.account_role_id
+              JOIN ci_account u ON u.id=r.user_id AND u.binding='approved'
+            WHERE r.user_id=? AND (r.role_code='admin' OR (r.role_code='inspector' AND r.user_id=?))
+            """,Integer.class,area,actor,inspector);
+        if(grants==0) throw new Problem(403,"OUT_OF_SCOPE","无权查看这条实查记录");
     }
 
     private Problem invalid(String message) {return new Problem(422,"INVALID_INPUT",message);}

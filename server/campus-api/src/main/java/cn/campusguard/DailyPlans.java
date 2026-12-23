@@ -12,10 +12,21 @@ public class DailyPlans {
     private static final Logger log=LoggerFactory.getLogger(DailyPlans.class);
     private final JdbcTemplate sql;
     private final Dispatch dispatch;
+    private final MissedStops missed;
 
-    public DailyPlans(JdbcTemplate sql, Dispatch dispatch) {
+    public DailyPlans(JdbcTemplate sql, Dispatch dispatch, MissedStops missed) {
+        this.missed=missed;
         this.sql=sql;
         this.dispatch=dispatch;
+    }
+
+    @Scheduled(fixedDelayString="${campus.missed.delay-ms:60000}",initialDelayString="${campus.missed.initial-ms:10000}")
+    public void recoverMissed() {
+        var tasks=sql.queryForList("SELECT DISTINCT t.id "+MissedStops.MISSING+" ORDER BY t.id LIMIT 100",Long.class);
+        for(long task:tasks) {
+            try {missed.record(task);}
+            catch(RuntimeException e) {log.warn("Missed stop reconciliation failed for task {}",task,e);}
+        }
     }
 
     // Recover today's missing shifts after restart. Each plan commits independently.

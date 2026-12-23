@@ -180,6 +180,12 @@ button.circle{position:relative}
 .route-stop .hint.check-error{color:#a0331c}
 .record-row{border-top:calc(1 * var(--u)) solid #dedee2;margin-top:calc(22 * var(--u));padding-top:calc(22 * var(--u))}
 .record-row .badge{flex:none;background:white;margin-left:calc(12 * var(--u))}
+.record-photos{display:flex;flex-wrap:wrap;gap:calc(12 * var(--u));margin-top:calc(16 * var(--u))}
+.record-photos button{width:auto;padding:0 calc(25 * var(--u));margin:0;font-size:calc(26 * var(--u));line-height:calc(82 * var(--u))}
+.change-link{background:#f4f4f6;font-size:calc(28 * var(--u));line-height:calc(88 * var(--u))}
+.change-people{display:flex;flex-wrap:wrap;gap:calc(12 * var(--u))}
+.change-people button{width:auto;max-width:100%;padding:0 calc(22 * var(--u));line-height:calc(84 * var(--u));font-size:calc(27 * var(--u));margin:0;overflow-wrap:anywhere;white-space:normal;transition:background .18s,color .18s}
+.change-people .selected{background:#19191c;color:white}
 
 .app{min-height:100%;padding-bottom:118px}
 #toast{position:absolute;z-index:20;bottom:108px;left:50%;transform:translateX(-50%);background:#111114ed;color:white;white-space:nowrap;max-width:95%;font-size:14px;padding:12px 18px;border-radius:24px}
@@ -210,7 +216,11 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
       <button data-tap="refreshBinding" disabled="{{busy}}">刷新审核状态</button>
     </div>
     <div data-else>
-    <div class="title">{{detail ? '班次详情' : '我的班次'}}</div>
+    <div class="title">{{detail ? '班次详情' : managed?'辖区班次':'我的班次'}}</div>
+    <div data-if="{{dualRole && !detail}}" class="pair segment">
+      <div class="slider {{managed?'bad':'good'}}"></div>
+      <button class="{{managed?'':'ok'}}" data-scope="mine" data-tap="switchScope">本人巡检</button>
+      <button class="{{managed?'warn':''}}" data-scope="managed" data-tap="switchScope">辖区调度</button></div>
     <picker disabled="{{submitting}}" mode="date" value="{{liveDate}}" bindchange="changeDate">
       <div class="panel flex">{{liveDate}}<span class="muted">更改日期 ›</span></div>
     </picker>
@@ -224,7 +234,7 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
       <div class="panel shift-card">
         <div class="flex"><div class="place">{{detail.place}}</div><span class="shift-tag">{{detail.label}}</span></div>
         <div class="shift-hours">{{detail.hours}}</div>
-        <div class="shift-count">本人已查 {{detail.checked}} / {{detail.total}}</div>
+        <div class="shift-count">{{managed?"辖区已查":"本人已查"}} {{detail.checked}} / {{detail.total}}</div>
         <div class="track"><div class="fill" style="width:{{detail.progress}}%"></div></div>
       </div>
       <div class="section">巡检路线</div>
@@ -232,56 +242,95 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
         <div data-for="{{detail.points}}" wx:key="id" class="route-stop">
           <div class="line" data-tap="toggleStop" data-id="{{item.id}}">
             <div class="initial">{{index+1}}</div>
-            <div class="name">{{item.name}}<div class="muted">{{item.items.length}} 项检查 · {{item.label}}</div></div>
+            <div class="name">{{item.name}}<div class="muted">{{item.items.length}} 项检查 · {{item.label}}{{item.overdue?" · 已逾期":""}}</div></div>
             <span class="muted">{{expanded===item.id?'收起':'展开'}}</span>
           </div>
           <div data-if="{{expanded===item.id}}" class="reveal">
-            <button data-if="{{item.canScan}}" class="primary" data-tap="scanLive" data-id="{{item.id}}" loading="{{scanning}}" disabled="{{busy || scanning}}">扫码核验点位</button>
-            <div data-if="{{scanError}}" class="hint">{{scanError}}</div>
-            <div data-if="{{item.status==='verified'}}" class="hint">点位已核验，尚未提交检查结果</div>
-            <div data-if="{{item.editable}}" class="hint">草稿仅在本页保留，照片暂存 24 小时。</div>
-            <div data-if="{{item.inspectionId}}" class="check-standard">
-              <div>实查记录 #{{item.inspectionId}}</div>
-              <div data-if="{{item.reading}}" class="muted">正在读取检查结果…</div>
-              <div data-if="{{item.readError}}" class="hint">{{item.readError}}<button data-tap="readRecord">重新读取</button></div>
-              <div data-if="{{item.record}}">
-                <div class="hint">{{item.record.summary}} · {{item.record.remaining?'提交时班次还剩 '+item.record.remaining+' 处':'本班次已全部检查'}}</div>
-                <div data-for="{{item.record.entries}}" wx:key="key" class="record-row">
-                  <div class="flex"><div>{{item.name}}</div><span class="badge">{{item.result}}</span></div>
-                  <div data-if="{{item.note}}" class="hint">{{item.note}}</div>
-                  <div data-if="{{item.evidence}}" class="muted">{{item.evidence}}</div>
-                </div>
+            <div data-if="{{item.assigneeName}}" class="hint">巡检员 · {{item.assigneeName}}</div>
+            <div data-if="{{item.changeReason}}" class="check-standard">
+              <div>{{item.status==='blocked'?'无法进入 · 等待调度':'调度说明'}}</div>
+              <div class="hint">{{item.changeReason}}</div>
+              <div data-if="{{item.blockFileIds}}" class="record-photos">
+                <button data-for="{{item.blockFileIds}}" wx:key="*this" data-tap="previewPhoto" data-file="{{item}}" loading="{{previewing===item}}">现场照片 {{index+1}}</button>
               </div>
             </div>
-            <div data-if="{{!item.inspectionId}}">
-              <div data-for="{{item.items}}" wx:key="key" class="check-standard" id="check-{{expanded}}-{{index}}">
-                <div>{{item.name}}</div>
-                <div class="hint">{{item.standard}}</div>
-                <div class="muted">异常时至少拍摄 {{item.minAbnormalPhotos}} 张照片</div>
-                <div data-if="{{item.editable}}">
-                  <div class="pair segment">
-                    <div class="slider {{item.verdict==='normal'?'good':item.verdict==='abnormal'?'bad':''}}"></div>
-                    <button data-idx="{{index}}" data-verdict="normal" disabled="{{submitting}}" data-tap="editCheck" class="{{item.verdict==='normal'?'ok':''}}">正常</button>
-                    <button data-idx="{{index}}" data-verdict="abnormal" disabled="{{submitting}}" data-tap="editCheck" class="{{item.verdict==='abnormal'?'warn':''}}">异常</button>
-                  </div>
-                  <div data-if="{{item.verdict==='abnormal'}}" class="reveal">
-                    <textarea disabled="{{submitting}}" data-idx="{{index}}" maxlength="500" bindinput="editCheck" value="{{item.note}}" placeholder="说明异常位置和现场情况"></textarea>
-                    <div data-for="{{item.photos}}" wx:key="requestId" class="check-photo">
-                      <img src="{{item.path}}" mode="aspectFill">
-                      <div class="muted">{{item.fileId?'已暂存':item.error||'上传中…'}}</div>
-                      <button data-if="{{item.error}}" data-tap="evidence" data-photoid="{{item.requestId}}" data-idx="{{item.idx}}">重试</button>
-                      <button data-tap="evidence" data-remove="yes" data-photoid="{{item.requestId}}" data-idx="{{item.idx}}">移除</button>
+            <div data-if="{{changeForm && changeForm.id===item.id}}" class="check-standard reveal">
+              <div>{{changeForm.title}}</div>
+              <div class="hint">{{changeForm.action==='block'?'登记后等待管理员安排补巡，不计入实查。原核验和未提交的检查草稿将失效。':'接手人需要重新扫码，原截止时间保持不变。'}}</div>
+              <div data-if="{{changeForm.action!=='block'}}">
+                <div class="hint">{{changeForm.loading?'正在查询巡检员…':'选择巡检员'}}</div>
+                <div class="change-people">
+                  <button data-for="{{changeForm.choices}}" wx:key="id" data-tap="pickInspector" data-id="{{item.id}}" class="{{changeForm.assigneeId===item.id?'selected':''}}">{{item.name}} · {{item.id}}</button>
+                </div>
+              </div>
+              <textarea value="{{changeForm.reason}}" bindinput="editReason" disabled="{{submitting}}" maxlength="500" placeholder="{{changeForm.action==='block'?'例如，防火门上锁，无法进入':'请说明调度原因'}}"></textarea>
+              <div data-if="{{changeForm.action==='block'}}">
+                <div data-for="{{changeForm.photos}}" wx:key="requestId" class="check-photo">
+                  <img src="{{item.path}}" mode="aspectFill" data-tap="previewPhoto" data-file="{{item.fileId}}">
+                  <div class="muted">{{item.fileId?'已暂存':item.error||'上传中…'}}</div>
+                  <button data-if="{{item.error}}" data-photoid="{{item.requestId}}" data-tap="changePhoto">重试</button>
+                  <button data-photoid="{{item.requestId}}" data-remove="yes" data-tap="changePhoto">移除</button>
+                </div>
+                <button data-if="{{changeForm.photos.length!==6}}" loading="{{changeForm.uploading}}" disabled="{{changeForm.uploading || submitting}}" data-tap="changePhoto">拍摄现场照片 · 选填</button>
+              </div>
+              <div data-if="{{changeForm.error}}" class="hint check-error">{{changeForm.error}}</div>
+              <button class="primary" data-tap="confirmChange" disabled="{{submitting || changeForm.loading || changeForm.uploading}}" loading="{{submitting}}">{{changeForm.title}}</button>
+              <button data-tap="cancelChange" disabled="{{submitting}}">取消</button>
+            </div>
+            <div data-if="{{!changeForm}}">
+              <button data-if="{{item.operation}}" data-tap="beginChange" disabled="{{busy || submitting || scanning}}" class="{{managed?'primary':'change-link'}}">{{item.operation==='block'?'无法进入':item.operation==='makeup'?'安排补巡':'交接点位'}}</button>
+              <button data-if="{{item.canScan}}" class="primary" data-tap="scanLive" data-id="{{item.id}}" loading="{{scanning}}" disabled="{{busy || scanning}}">扫码核验点位</button>
+              <div data-if="{{scanError}}" class="hint">{{scanError}}</div>
+              <div data-if="{{item.status==='verified'}}" class="hint">点位已核验，尚未提交检查结果</div>
+              <div data-if="{{item.editable}}" class="hint">{{item.draftHint||'草稿保存在本机，照片暂存 24 小时。'}}</div>
+              <div data-if="{{item.inspectionId}}" class="check-standard">
+                <div>实查记录 #{{item.inspectionId}}</div>
+                <div data-if="{{item.reading}}" class="muted">正在读取检查结果…</div>
+                <div data-if="{{item.readError}}" class="hint">{{item.readError}}<button data-tap="readRecord">重新读取</button></div>
+                <div data-if="{{item.record}}">
+                  <div class="hint">{{item.record.summary}}</div>
+                  <div class="muted">{{item.record.remaining?'提交时班次还剩 '+item.record.remaining+' 处':'本班次已全部检查'}}</div>
+                  <div data-for="{{item.record.entries}}" wx:key="key" class="record-row">
+                    <div class="flex"><div>{{item.name}}</div><span class="badge">{{item.result}}</span></div>
+                    <div data-if="{{item.note}}" class="hint">{{item.note}}</div>
+                    <div data-if="{{item.evidence}}" class="muted">{{item.evidence}}</div>
+                    <div data-if="{{item.fileIds.length}}" class="record-photos">
+                      <button data-for="{{item.fileIds}}" wx:key="*this" data-file="{{item}}" data-tap="previewPhoto" disabled="{{!!previewing}}" loading="{{previewing===item}}">查看照片 {{index+1}}</button>
                     </div>
-                    <div data-if="{{item.error}}" class="hint">{{item.error}}</div>
-                    <button data-if="{{item.photos.length!==6}}" data-tap="evidence" data-idx="{{index}}" disabled="{{item.uploading || submitting}}" loading="{{item.uploading}}">拍摄现场照片 · {{item.photos.length}}/6</button>
                   </div>
-                  <div data-if="{{item.validation}}" class="hint check-error">{{item.validation}}</div>
                 </div>
               </div>
-            </div>
-            <div data-if="{{item.editable}}">
-              <div data-if="{{item.submitError}}" class="hint check-error">{{item.submitError}}</div>
-              <button class="primary" data-tap="submitPoint" disabled="{{submitting || busy}}" loading="{{submitting}}">{{submitting?'正在提交':item.missing?'还有 '+item.missing+' 项待填写':item.submitError?'重试提交':'提交检查结果'}}</button>
+              <div data-if="{{!item.inspectionId}}">
+                <div data-for="{{item.items}}" wx:key="key" class="check-standard" id="check-{{expanded}}-{{index}}">
+                  <div>{{item.name}}</div>
+                  <div class="hint">{{item.standard}}</div>
+                  <div class="muted">异常时至少拍摄 {{item.minAbnormalPhotos}} 张照片</div>
+                  <div data-if="{{item.editable}}">
+                    <div class="pair segment">
+                      <div class="slider {{item.verdict==='normal'?'good':item.verdict==='abnormal'?'bad':''}}"></div>
+                      <button data-idx="{{index}}" data-verdict="normal" disabled="{{submitting}}" data-tap="editCheck" class="{{item.verdict==='normal'?'ok':''}}">正常</button>
+                      <button data-idx="{{index}}" data-verdict="abnormal" disabled="{{submitting}}" data-tap="editCheck" class="{{item.verdict==='abnormal'?'warn':''}}">异常</button>
+                    </div>
+                    <div data-if="{{item.verdict==='abnormal'}}" class="reveal">
+                      <textarea disabled="{{submitting}}" data-idx="{{index}}" maxlength="500" bindinput="editCheck" value="{{item.note}}" placeholder="说明异常位置和现场情况"></textarea>
+                      <div data-for="{{item.photos}}" wx:key="requestId" class="check-photo">
+                        <img data-if="{{item.path}}" src="{{item.path}}" mode="aspectFill" data-tap="previewPhoto" data-file="{{item.fileId}}">
+                        <button data-if="{{!item.path && item.fileId}}" data-file="{{item.fileId}}" data-tap="previewPhoto" loading="{{previewing===item.fileId}}">查看照片</button>
+                        <div class="muted">{{item.fileId?'已暂存':item.error||'上传中…'}}</div>
+                        <button data-if="{{item.error}}" data-tap="evidence" data-photoid="{{item.requestId}}" data-idx="{{item.idx}}">重试</button>
+                        <button data-tap="evidence" data-remove="yes" data-photoid="{{item.requestId}}" data-idx="{{item.idx}}">移除</button>
+                      </div>
+                      <div data-if="{{item.error}}" class="hint">{{item.error}}</div>
+                      <button data-if="{{item.photos.length!==6}}" data-tap="evidence" data-idx="{{index}}" disabled="{{item.uploading || submitting}}" loading="{{item.uploading}}">拍摄现场照片 · {{item.photos.length}}/6</button>
+                    </div>
+                    <div data-if="{{item.validation}}" class="hint check-error">{{item.validation}}</div>
+                  </div>
+                </div>
+              </div>
+              <div data-if="{{item.editable}}">
+                <div data-if="{{item.submitError}}" class="hint check-error">{{item.submitError}}</div>
+                <button class="primary" data-tap="submitPoint" disabled="{{submitting || busy}}" loading="{{submitting}}">{{submitting?'正在提交':item.missing?'还有 '+item.missing+' 项待填写':item.submitError?'重试提交':'提交检查结果'}}</button>
+              </div>
             </div>
           </div>
         </div>
@@ -295,7 +344,7 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
         <div class="flex"><div class="place">{{item.shift}} · {{item.place}}</div><span class="shift-tag">{{item.label}}</span></div>
         <div class="shift-hours">{{item.hours}}</div>
         <div class="track"><div class="fill" style="width:{{item.progress}}%"></div></div>
-        <div class="flex muted">本人已查 {{item.checked}} / {{item.total}}<span>查看路线 ›</span></div>
+        <div class="flex muted">{{managed?"辖区已查":"本人已查"}} {{item.checked}} / {{item.total}}<span>查看路线 ›</span></div>
       </div>
     </div>
   </div>
@@ -736,7 +785,211 @@ function sample(){
 module.exports={roles,points,states,select,read,draft,submit,report,advance,markRead,dashboard,sample,reset:()=>wx.removeStorageSync(key)}
 
 return module.exports})({});
+modules["./point-changes"]=(function(module){const titles={block:'登记无法进入',transfer:'交接点位',makeup:'安排补巡'}
+
+function current(page,form){
+  return !page.unloaded&&page.data.changeForm?.key===form.key
+}
+
+module.exports=(request,upload)=>({
+  switchScope(e){
+    const managed=e.currentTarget.dataset.scope==='managed'
+    if(!this.data.dualRole||this.data.busy||this.data.submitting||this.data.managed===managed)return
+    this.setData({managed,tasks:[],detail:null})
+    return this.loadLive()
+  },
+  async beginChange(){
+    const {detail,expanded,busy,submitting,scanning}=this.data
+    const point=detail?.points.find(p=>p.id===expanded)
+    const action=point?.operation
+    if(!titles[action]||busy||submitting||scanning||point.items.some(i=>i.uploading))return
+    const form={key:++this.changeSequence,action,title:titles[action],id:point.id,
+      reason:'',photos:[],error:'',choices:[],assigneeId:'',loading:action!=='block'}
+    this.setData({changeForm:form})
+    if(action==='block')return
+    try{
+      for(let page=1;;page++){
+        const result=await request('/assignees?role=inspector&areaId='+point.pointAreaId+'&page='+page+'&size=100',this.session)
+        if(!current(this,form))return
+        form.choices.push(...result.items.filter(c=>action==='makeup'||c.id!==point.assigneeId))
+        if(!result.items.length||page*100>=result.total)break
+      }
+      if(!form.choices.length)form.error='该区域没有其他可选巡检员'
+    }catch(err){
+      form.error=err.message
+    }finally{
+      form.loading=false
+      if(current(this,form))this.setData({changeForm:form})
+    }
+  },
+  cancelChange(){
+    if(!this.data.submitting)this.setData({changeForm:null})
+  },
+  editReason(e){
+    const form=this.data.changeForm
+    if(!form||this.data.submitting)return
+    form.reason=e.detail.value
+    this.setData({changeForm:form})
+  },
+  pickInspector(e){
+    const form=this.data.changeForm
+    if(!form||this.data.submitting)return
+    form.assigneeId=e.currentTarget.dataset.id
+    form.error=''
+    this.setData({changeForm:form})
+  },
+  async changePhoto(e){
+    const form=this.data.changeForm
+    if(!form||form.uploading||this.data.submitting||form.action!=='block')return
+    const {remove,photoid}=e.currentTarget.dataset
+    let photo=form.photos.find(p=>p.requestId===photoid)
+    if(remove){
+      form.photos=form.photos.filter(p=>p!==photo)
+      form.error=''
+      this.setData({changeForm:form})
+      return
+    }
+    form.uploading=true
+    form.error=''
+    this.setData({changeForm:form})
+    try{
+      if(!photo){
+        if(form.photos.length>=6)return
+        const file=await new Promise((resolve,reject)=>wx.chooseMedia({
+          count:1,mediaType:['image'],sourceType:['camera'],sizeType:['compressed'],
+          success:r=>resolve(r.tempFiles[0]),
+          fail:r=>/cancel/i.test(r.errMsg||'')?resolve(null):reject(new Error('请检查相机权限'))
+        }))
+        if(!file||!current(this,form))return
+        if(file.size>5242880)throw new Error('照片超过 5 MB，请重新拍摄')
+        photo={path:file.tempFilePath,requestId:'block-photo-'+Date.now()+'-'+Math.random()}
+        form.photos.push(photo)
+      }
+      photo.error=''
+      Object.assign(photo,await upload(this.session,photo))
+    }catch(err){
+      if(photo)photo.error=err.message
+      else form.error=err.message
+    }finally{
+      form.uploading=false
+      if(current(this,form))this.setData({changeForm:form})
+    }
+  },
+  async confirmChange(){
+    const {changeForm:form,detail,submitting,busy}=this.data
+    if(!form||form.loading||form.uploading||submitting||busy)return
+    const point=detail.points.find(p=>p.id===form.id)
+    if(!point||point.operation!==form.action)return
+    const block=form.action==='block'
+    const reason=form.reason.trim()
+    if(!reason)form.error='请填写现场情况或调度原因'
+    else if(!block&&!form.assigneeId)form.error='请选择负责巡检的人员'
+    else if(form.photos.some(p=>!p.fileId||Date.parse(p.expiresAt)<=Date.now()))form.error='请重试上传或移除失效照片'
+    else form.error=''
+    if(form.error){this.setData({changeForm:form});return}
+    const args={version:point.version,reason,...(block?{fileIds:form.photos.map(p=>p.fileId)}:{assigneeId:form.assigneeId})}
+    const payload=JSON.stringify(args)
+    if(form.payload!==payload){
+      form.payload=payload
+      form.requestId=form.action+'-'+Date.now()+'-'+Math.random()
+    }
+    this.setData({submitting:true,changeForm:form})
+    try{
+      await request('/task-points/'+point.id+'/'+form.action,this.session,{...args,requestId:form.requestId})
+      if(!current(this,form))return
+      this.setData({changeForm:null,detail:null})
+      await this.loadLive(detail.id)
+      if(this.data.detail?.id===detail.id)this.setData({expanded:point.id})
+      wx.showToast({title:block?'已登记，等待调度':form.action==='makeup'?'已安排补巡':'已交接',icon:'success'})
+    }catch(err){
+      if(!current(this,form))return
+      if([401,403,404,409].includes(err.statusCode)){
+        if(err.statusCode===401)this.session=null
+        this.setData({detail:null,changeForm:null})
+        await this.loadLive(detail.id)
+        wx.showToast({title:err.message,icon:'none'})
+      }else{
+        form.error=err.message
+        this.setData({changeForm:form})
+      }
+    }finally{
+      if(!this.unloaded)this.setData({submitting:false})
+    }
+  }
+})
+
+return module.exports})({});
+modules["./drafts"]=(function(module){// Only persist answers and server references. Never store login credentials, local
+// camera paths or preview links. Access is gated by /me and a fresh task response.
+function storageKey(page,point){
+  return page.draftOwner && page.draftOwner+':'+point.id
+}
+const unavailable='本机储存不可用，草稿仅在当前页面保留'
+function save(page,point){
+  const key=storageKey(page,point)
+  if(!key||!point.editable)return
+  try{
+    const items=point.items.map(i=>({
+      key:i.key,note:i.note,verdict:i.verdict,
+      photos:i.photos.filter(p=>p.fileId).map(p=>({fileId:p.fileId,expiresAt:p.expiresAt})),
+      interrupted:i.photos.some(p=>!p.fileId)
+    }))
+    const attempt=page.attempts?.[point.id+':'+point.version]
+    wx.setStorageSync(key,{version:point.version,items,attempt:attempt||null})
+    point.draftHint='草稿已存到本机 · 照片暂存 24 小时'
+  }catch{
+    point.draftHint=unavailable
+  }
+}
+function clear(page,point){
+  const key=storageKey(page,point)
+  if(!key)return
+  try{wx.removeStorageSync(key)}catch{point.draftHint='本机草稿清理失败'}
+}
+function restore(page,point){
+  const key=storageKey(page,point)
+  if(!key)return
+  try{
+    const data=wx.getStorageSync(key)
+    if(!data)return
+    if(data.version!==point.version||point.status==='inspected'){
+      clear(page,point)
+      return
+    }
+    if(!point.editable)return
+    const cacheKey=point.id+':'+point.version
+    if(page.checks[cacheKey]){
+      point.draftHint='本机草稿 · 照片暂存 24 小时'
+      return
+    }
+    if(data.items.length!==point.items.length||!data.items.every((i,n)=>i.key===point.items[n].key))return
+    let missing=false
+    const restored=point.items.map((definition,idx)=>{
+      const i=data.items[idx]
+      if(typeof i.note!=='string'||!['','normal','abnormal'].includes(i.verdict))throw Error('Invalid draft')
+      const photos=i.photos.filter(p=>/^[1-9][0-9]*$/.test(p.fileId)&&Date.parse(p.expiresAt)>Date.now())
+        .map(p=>({fileId:p.fileId,expiresAt:p.expiresAt,idx,requestId:'restored-'+p.fileId,error:''}))
+      const retry=i.interrupted||photos.length!==i.photos.length
+      if(retry)missing=true
+      return {...definition,editable:true,note:i.note,verdict:i.verdict,photos,
+        error:retry?'部分照片已过期或未上传，请重新拍摄':''}
+    })
+    page.checks[cacheKey]=restored
+    if(data.attempt&&!missing){
+      page.attempts=page.attempts||{}
+      page.attempts[cacheKey]=data.attempt
+    }
+    point.draftHint=missing?'已恢复本机草稿，请检查照片':'已恢复本机草稿'
+  }catch{
+    point.draftHint='无法读取本机草稿，请检查填写内容'
+  }
+}
+module.exports={save,clear,restore}
+
+return module.exports})({});
 modules["../../api/live"]=(function(module){// Only the WeChat runtime uses this transport. No local demo fallback.
+const drafts=require('./drafts')
+const changes=require('./point-changes')
 const base = 'http://127.0.0.1:8080/api/v1'
 function request(route, token, data) {
   return new Promise((resolve,reject)=>wx.request({
@@ -787,16 +1040,27 @@ function presentRecord(point,{receipt,items}){
       const report=receipt.reports.find(r=>r.itemKey===i.key)
       return {key:i.key,name:definition?.name||i.key,note:i.note||'',
         result:i.verdict==='abnormal'?'异常':'正常',
+        fileIds:i.fileIds||[],
         evidence:report?'上报 #'+report.reportId+' · '+i.fileIds.length+' 张照片':''}
     })
   }
 }
-function preparePoint(p,cache){
+function preparePoint(p,page){
+  const cache=page.checks
   const editable=(p.actions||[]).includes('fill')
+  p.editable=editable
+  drafts.restore(page,p)
   const key=p.id+':'+p.version
   const items=p.items.map((item,index)=>{
     const old=editable&&cache[key]?.[index]
     if(old&&old.key===item.key){
+      old.photos=old.photos.filter(photo=>{
+        if(!photo.path&&photo.fileId&&Date.parse(photo.expiresAt)<=Date.now()){
+          old.error='照片暂存已过期，请重新拍摄'
+          return false
+        }
+        return true
+      })
       for(const photo of old.photos){
         if(photo.fileId&&Date.parse(photo.expiresAt)<=Date.now()){
           delete photo.fileId
@@ -809,7 +1073,8 @@ function preparePoint(p,cache){
     return {...item,editable,photos:[],note:'',verdict:'',error:''}
   })
   if(editable)cache[key]=items
-  const point={...p,editable,items,label:labels[p.status],canScan:(p.actions||[]).includes('verify')}
+  const operation=(p.actions||[]).find(a=>['block','transfer','makeup'].includes(a))||''
+  const point={...p,operation,editable,items,label:labels[p.status],canScan:(p.actions||[]).includes('verify')}
   if(editable)updateChecks(point)
   return point
 }
@@ -832,6 +1097,8 @@ function decorate(t){
     hours:start.slice(11,16)+' – '+(tomorrow?'次日 ':'')+end.slice(11,16)}
 }
 module.exports={
+  ...changes(request,upload),
+  changeSequence:0,
   startLive(){
     this.setData({live:true,liveDate:new Date(Date.now()+28800000).toISOString().slice(0,10)})
     return this.loadLive()
@@ -893,11 +1160,13 @@ module.exports={
     if(this.attempts[key]?.payload!==payload)
       this.attempts[key]={payload,requestId:'submit-'+Date.now()+'-'+Math.random()}
     const seq=this.seq
+    drafts.save(this,point)
     this.setData({submitting:true,detail})
     try{
       const receipt=await request('/task-points/'+point.id+'/submit',this.session,
         {requestId:this.attempts[key].requestId,version:point.version,items})
       if(seq!==this.seq)return
+      drafts.clear(this,point)
       delete this.checks[key]
       delete this.attempts[key]
       const record=presentRecord(point,{receipt,items})
@@ -948,6 +1217,7 @@ module.exports={
     else item.verdict=e.currentTarget.dataset.verdict
     item.validation=''
     updateChecks(point)
+    drafts.save(this,point)
     this.setData({detail})
   },
   async evidence(e){
@@ -961,6 +1231,7 @@ module.exports={
     item.validation=''
     if(remove){
       item.photos=item.photos.filter(p=>p!==photo)
+      drafts.save(this,point)
       updateChecks(point)
       this.setData({detail})
       return
@@ -982,6 +1253,7 @@ module.exports={
         if(file.size>5242880)throw new Error('照片超过 5 MB，请重新拍摄')
         photo={path:file.tempFilePath,idx,requestId:'photo-'+Date.now()+'-'+Math.random(),error:''}
         item.photos.push(photo)
+        drafts.save(this,point)
       }
       photo.error=''
       this.setData({detail})
@@ -997,6 +1269,7 @@ module.exports={
       }
     }finally{
       item.uploading=false
+      if(this.session===token&&this.checks?.[point.id+':'+point.version]?.includes(item))drafts.save(this,point)
       if(this.data.detail&&token===this.session){
         const current=this.data.detail
         const active=current.points.find(p=>p.items.includes(item))
@@ -1045,8 +1318,40 @@ module.exports={
     if(this.data.submitting)return
     const id=e.currentTarget.dataset.id
     const expanded=this.data.expanded===id?null:id
-    this.setData({scanError:'',expanded})
+    this.setData({scanError:'',expanded,changeForm:null})
     if(expanded)return this.readRecord()
+  },
+  async previewPhoto(e){
+    const id=String(e.currentTarget.dataset.file)
+    if(!/^[1-9][0-9]*$/.test(id)||this.data.previewing||this.data.submitting)return
+    const token=this.session,seq=this.seq,stop=this.data.expanded
+    const visible=()=>this.seq===seq&&this.session===token&&this.data.expanded===stop
+    this.setData({previewing:id})
+    try{
+      const {url}=await request('/attachments/'+id,token)
+      if(!visible())return
+      // Never forward a session to a different host supplied by a response.
+      const prefix=base+'/attachments/'+id+'/image/'
+      if(!url.startsWith(prefix)||!/^[-a-f0-9]{36}$/.test(url.slice(prefix.length)))
+        throw new Error('照片服务地址与接口不一致')
+      const path=await new Promise((resolve,reject)=>wx.downloadFile({
+        url,header:{Authorization:'Bearer '+token},timeout:15000,
+        success:r=>r.statusCode===200?resolve(r.tempFilePath):
+          reject(Object.assign(new Error('预览已失效，请重试'),{statusCode:r.statusCode,download:true})),
+        fail:()=>reject(new Error('下载失败，请重试'))
+      }))
+      if(visible())wx.previewImage({current:path,urls:[path],fail:()=>wx.showToast({title:'无法打开照片',icon:'none'})})
+    }catch(err){
+      if(!visible())return
+      if(err.statusCode===401||(err.statusCode===403&&!err.download)){
+        this.session=null
+        this.checks={}
+        this.attempts={}
+        this.setData({detail:null,tasks:[],liveError:err.message})
+      }else wx.showToast({title:err.message,icon:'none'})
+    }finally{
+      if(!this.unloaded)this.setData({previewing:''})
+    }
   },
   async readRecord(){
     const {detail,expanded}=this.data
@@ -1080,13 +1385,21 @@ module.exports={
   async loadLive(taskId){
     this.liveTaskId=taskId
     const seq=this.seq=(this.seq||0)+1
-    this.setData({busy:true,liveError:'',scanError:''})
+    this.setData({busy:true,liveError:'',scanError:'',changeForm:null})
     try {
       const token=this.session||await login()
       if(seq!==this.seq)return
       this.session=token
       const me=await request('/me',token)
       if(seq!==this.seq)return
+      const owner=me.id?'campus:live:v1:'+base+':'+me.id:null
+      if(this.draftOwner!==owner){
+        this.draftOwner=owner
+        this.checks={}
+        this.attempts={}
+        this.pendingScan=null
+        this.setData({tasks:[],detail:null,liveName:''})
+      }
       if(me.binding!=='approved'){
         this.checks={}
         this.attempts={}
@@ -1094,25 +1407,28 @@ module.exports={
         if(seq===this.seq)this.setData({binding:me.binding,organizations,liveName:'',tasks:[],detail:null,busy:false})
         return
       }
-      if(!me.grants.some(g=>g.role==='inspector')){
+      const inspector=me.grants.some(g=>g.role==='inspector')
+      const admin=me.grants.some(g=>g.role==='admin')
+      if(!inspector&&!admin){
         this.checks={}
         this.attempts={}
         this.setData({binding:'noTasks',liveName:me.name,tasks:[],detail:null,busy:false})
         return
       }
-      this.setData({binding:'approved'})
+      const managed=admin&&(!inspector||!!this.data.managed)
+      this.setData({binding:'approved',managed,dualRole:admin&&inspector})
       const date=this.data.liveDate
       let update
       if(taskId){
-        const detail=decorate(await request('/tasks/'+taskId,token))
+        const detail=decorate(await request('/tasks/'+taskId+(managed?'?scope=managed':''),token))
         if(seq!==this.seq)return
         this.checks=this.checks||{}
-        detail.points=detail.points.map(p=>preparePoint(p,this.checks))
+        detail.points=detail.points.map(p=>preparePoint(p,this))
         update={detail,expanded:null}
       } else {
         const tasks=[]
         for(let page=1;;page++){
-          const result=await request('/tasks?size=100&page='+page+'&from='+date+'&to='+date,token)
+          const result=await request('/tasks?size=100&page='+page+'&from='+date+'&to='+date+(managed?'&scope=managed':''),token)
           tasks.push(...result.items.map(decorate))
           if(!result.items.length||tasks.length>=result.total)break
         }
@@ -1135,7 +1451,7 @@ const ui=require('../../utils/ui')
 const live=require('../../api/live')
 Page({
   ...live,
-  data:{submitting:false,live:false,scanning:false,scanError:'',busy:false,liveError:'',liveName:'',expanded:null,binding:'',personNo:'',organization:null,organizations:[],tasks:[],detail:null,roles:api.roles,tab:0,filter:0,ticks:Array.from({length:48},(_,i)=>i),choosing:false,error:''},
+  data:{managed:false,dualRole:false,changeForm:null,previewing:'',submitting:false,live:false,scanning:false,scanError:'',busy:false,liveError:'',liveName:'',expanded:null,binding:'',personNo:'',organization:null,organizations:[],tasks:[],detail:null,roles:api.roles,tab:0,filter:0,ticks:Array.from({length:48},(_,i)=>i),choosing:false,error:''},
   onLoad(q){if(q.mode==='live')return this.startLive();this.setData({tab:Number(q.tab)||0})},
   onShow(){if(!this.data.live)this.refresh()},
   refresh(enter=false){

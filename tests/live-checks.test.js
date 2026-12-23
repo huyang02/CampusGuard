@@ -90,3 +90,104 @@ test('提交防连点，正常项不带异常材料，刷新失败保留回执�
   assert.equal(page.checks['200:1'],undefined)
   assert.equal(page.checks['201:1'][0].note,'灯不亮')
 })
+
+test('重新打开页面后按账号和点位版本恢复，保留上传引用和原提交号',async t=>{
+  let owner='1',version=1,allow=true,offline=true
+  const storage=new Map(),submitted=[]
+  global.wx={
+    getStorageSync:key=>structuredClone(storage.get(key)),
+    setStorageSync:(key,data)=>storage.set(key,structuredClone(data)),
+    removeStorageSync:key=>storage.delete(key),
+    chooseMedia:({success})=>success({tempFiles:[{tempFilePath:'local-private.jpg',size:82}]}),
+    uploadFile:({success})=>success({statusCode:200,data:JSON.stringify({fileId:'99',expiresAt:'2099-01-01T00:00:00Z'})}),
+    request({url,data,success,fail}){
+      if(url.endsWith('/submit')){
+        submitted.push(data)
+        if(offline)return fail()
+        allow=false
+        return success({statusCode:200,data:{inspectionId:'78',taskPointId:'200',remaining:0,
+          reports:[{itemKey:'door',reportId:'75',orderId:'101'}]}})
+      }
+      if(url.endsWith('/me'))return success({statusCode:200,data:{id:owner,binding:'approved',grants:[{role:'inspector'}]}})
+      success({statusCode:200,data:{
+        id:'100',startAt:'2030-01-01T00:00:00Z',dueAt:'2030-01-01T03:00:00Z',
+        points:[{id:'200',version,status:allow?'verified':'inspected',inspectionId:allow?undefined:'78',
+          actions:allow?['fill']:[],items:[{key:'door',minAbnormalPhotos:1}]}]
+      }})
+    }
+  }
+  t.after(()=>{delete global.wx})
+  async function open(){
+    const page={...live,session:'private-token',data:{},setData(d){Object.assign(this.data,d)}}
+    await page.loadLive('100')
+    page.setData({expanded:'200'})
+    return page
+  }
+  const item=p=>p.data.detail.points[0].items[0]
+  const event={currentTarget:{dataset:{idx:0,verdict:'abnormal'}}}
+  const first=await open()
+  first.editCheck(event)
+  first.editCheck({...event,detail:{value:'出口被挡'}})
+  await first.evidence(event)
+  await first.submitPoint()
+  first.onUnload()
+  assert.equal(storage.size,1)
+  const saved=[...storage.values()][0]
+  assert.doesNotMatch(JSON.stringify(saved),/private-token|local-private/)
+  owner='2'
+  const second=await open()
+  assert.equal(item(second).note,'')
+  assert.deepEqual(item(second).photos,[])
+  owner='1'
+  const resumed=await open()
+  assert.equal(item(resumed).note,'出口被挡')
+  assert.equal(item(resumed).photos[0].fileId,'99')
+  offline=false
+  await resumed.submitPoint()
+  assert.equal(submitted.length,2)
+  assert.deepEqual(submitted[1],submitted[0])
+  assert.equal(storage.size,0)
+  allow=true
+  const key=resumed.draftOwner+':200'
+  saved.items[0].photos[0].expiresAt='2000-01-01T00:00:00Z'
+  storage.set(key,saved)
+  const expired=await open()
+  assert.equal(item(expired).note,'出口被挡')
+  assert.equal(item(expired).photos.length,0)
+  assert.match(item(expired).error,/重新拍摄/)
+  version++
+  assert.equal(item(await open()).note,'')
+  assert.equal(storage.size,0)
+  wx.setStorageSync=()=>{throw Error('quota')}
+  const full=await open()
+  full.editCheck(event)
+  assert.match(full.data.detail.points[0].draftHint,/当前页面/)
+})
+
+test('预览只向当前服务发送会话，切换点位后丢弃迟到的照片',async t=>{
+  const page={...live,session:'session',seq:1,data:{expanded:'200'},setData(d){Object.assign(this.data,d)}}
+  const event={currentTarget:{dataset:{file:'90'}}}
+  let downloads=0,previews=0,redirect=true
+  global.wx={
+    request({url,success}){
+      const path=redirect?'https://invalid.example':url
+      success({statusCode:200,data:{url:path+'/image/'+'a'.repeat(36)}})
+    },
+    showToast(){},
+    downloadFile({header,success}){
+      assert.equal(header.Authorization,'Bearer session')
+      downloads++
+      page.setData({expanded:'201'})
+      success({statusCode:200,tempFilePath:'preview'})
+    },
+    previewImage(){previews++}
+  }
+  t.after(()=>{delete global.wx})
+  await page.previewPhoto(event)
+  assert.equal(downloads,0)
+  redirect=false
+  await page.previewPhoto(event)
+  assert.equal(downloads,1)
+  assert.equal(previews,0)
+  assert.equal(page.data.previewing,'')
+})

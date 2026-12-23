@@ -1,4 +1,6 @@
 // Only the WeChat runtime uses this transport. No local demo fallback.
+const drafts=require('./drafts')
+const changes=require('./point-changes')
 const base = 'http://127.0.0.1:8080/api/v1'
 function request(route, token, data) {
   return new Promise((resolve,reject)=>wx.request({
@@ -49,16 +51,27 @@ function presentRecord(point,{receipt,items}){
       const report=receipt.reports.find(r=>r.itemKey===i.key)
       return {key:i.key,name:definition?.name||i.key,note:i.note||'',
         result:i.verdict==='abnormal'?'异常':'正常',
+        fileIds:i.fileIds||[],
         evidence:report?'上报 #'+report.reportId+' · '+i.fileIds.length+' 张照片':''}
     })
   }
 }
-function preparePoint(p,cache){
+function preparePoint(p,page){
+  const cache=page.checks
   const editable=(p.actions||[]).includes('fill')
+  p.editable=editable
+  drafts.restore(page,p)
   const key=p.id+':'+p.version
   const items=p.items.map((item,index)=>{
     const old=editable&&cache[key]?.[index]
     if(old&&old.key===item.key){
+      old.photos=old.photos.filter(photo=>{
+        if(!photo.path&&photo.fileId&&Date.parse(photo.expiresAt)<=Date.now()){
+          old.error='照片暂存已过期，请重新拍摄'
+          return false
+        }
+        return true
+      })
       for(const photo of old.photos){
         if(photo.fileId&&Date.parse(photo.expiresAt)<=Date.now()){
           delete photo.fileId
@@ -71,7 +84,8 @@ function preparePoint(p,cache){
     return {...item,editable,photos:[],note:'',verdict:'',error:''}
   })
   if(editable)cache[key]=items
-  const point={...p,editable,items,label:labels[p.status],canScan:(p.actions||[]).includes('verify')}
+  const operation=(p.actions||[]).find(a=>['block','transfer','makeup'].includes(a))||''
+  const point={...p,operation,editable,items,label:labels[p.status],canScan:(p.actions||[]).includes('verify')}
   if(editable)updateChecks(point)
   return point
 }
@@ -94,6 +108,8 @@ function decorate(t){
     hours:start.slice(11,16)+' – '+(tomorrow?'次日 ':'')+end.slice(11,16)}
 }
 module.exports={
+  ...changes(request,upload),
+  changeSequence:0,
   startLive(){
     this.setData({live:true,liveDate:new Date(Date.now()+28800000).toISOString().slice(0,10)})
     return this.loadLive()
@@ -155,11 +171,13 @@ module.exports={
     if(this.attempts[key]?.payload!==payload)
       this.attempts[key]={payload,requestId:'submit-'+Date.now()+'-'+Math.random()}
     const seq=this.seq
+    drafts.save(this,point)
     this.setData({submitting:true,detail})
     try{
       const receipt=await request('/task-points/'+point.id+'/submit',this.session,
         {requestId:this.attempts[key].requestId,version:point.version,items})
       if(seq!==this.seq)return
+      drafts.clear(this,point)
       delete this.checks[key]
       delete this.attempts[key]
       const record=presentRecord(point,{receipt,items})
@@ -210,6 +228,7 @@ module.exports={
     else item.verdict=e.currentTarget.dataset.verdict
     item.validation=''
     updateChecks(point)
+    drafts.save(this,point)
     this.setData({detail})
   },
   async evidence(e){
@@ -223,6 +242,7 @@ module.exports={
     item.validation=''
     if(remove){
       item.photos=item.photos.filter(p=>p!==photo)
+      drafts.save(this,point)
       updateChecks(point)
       this.setData({detail})
       return
@@ -244,6 +264,7 @@ module.exports={
         if(file.size>5242880)throw new Error('照片超过 5 MB，请重新拍摄')
         photo={path:file.tempFilePath,idx,requestId:'photo-'+Date.now()+'-'+Math.random(),error:''}
         item.photos.push(photo)
+        drafts.save(this,point)
       }
       photo.error=''
       this.setData({detail})
@@ -259,6 +280,7 @@ module.exports={
       }
     }finally{
       item.uploading=false
+      if(this.session===token&&this.checks?.[point.id+':'+point.version]?.includes(item))drafts.save(this,point)
       if(this.data.detail&&token===this.session){
         const current=this.data.detail
         const active=current.points.find(p=>p.items.includes(item))
@@ -307,8 +329,40 @@ module.exports={
     if(this.data.submitting)return
     const id=e.currentTarget.dataset.id
     const expanded=this.data.expanded===id?null:id
-    this.setData({scanError:'',expanded})
+    this.setData({scanError:'',expanded,changeForm:null})
     if(expanded)return this.readRecord()
+  },
+  async previewPhoto(e){
+    const id=String(e.currentTarget.dataset.file)
+    if(!/^[1-9][0-9]*$/.test(id)||this.data.previewing||this.data.submitting)return
+    const token=this.session,seq=this.seq,stop=this.data.expanded
+    const visible=()=>this.seq===seq&&this.session===token&&this.data.expanded===stop
+    this.setData({previewing:id})
+    try{
+      const {url}=await request('/attachments/'+id,token)
+      if(!visible())return
+      // Never forward a session to a different host supplied by a response.
+      const prefix=base+'/attachments/'+id+'/image/'
+      if(!url.startsWith(prefix)||!/^[-a-f0-9]{36}$/.test(url.slice(prefix.length)))
+        throw new Error('照片服务地址与接口不一致')
+      const path=await new Promise((resolve,reject)=>wx.downloadFile({
+        url,header:{Authorization:'Bearer '+token},timeout:15000,
+        success:r=>r.statusCode===200?resolve(r.tempFilePath):
+          reject(Object.assign(new Error('预览已失效，请重试'),{statusCode:r.statusCode,download:true})),
+        fail:()=>reject(new Error('下载失败，请重试'))
+      }))
+      if(visible())wx.previewImage({current:path,urls:[path],fail:()=>wx.showToast({title:'无法打开照片',icon:'none'})})
+    }catch(err){
+      if(!visible())return
+      if(err.statusCode===401||(err.statusCode===403&&!err.download)){
+        this.session=null
+        this.checks={}
+        this.attempts={}
+        this.setData({detail:null,tasks:[],liveError:err.message})
+      }else wx.showToast({title:err.message,icon:'none'})
+    }finally{
+      if(!this.unloaded)this.setData({previewing:''})
+    }
   },
   async readRecord(){
     const {detail,expanded}=this.data
@@ -342,13 +396,21 @@ module.exports={
   async loadLive(taskId){
     this.liveTaskId=taskId
     const seq=this.seq=(this.seq||0)+1
-    this.setData({busy:true,liveError:'',scanError:''})
+    this.setData({busy:true,liveError:'',scanError:'',changeForm:null})
     try {
       const token=this.session||await login()
       if(seq!==this.seq)return
       this.session=token
       const me=await request('/me',token)
       if(seq!==this.seq)return
+      const owner=me.id?'campus:live:v1:'+base+':'+me.id:null
+      if(this.draftOwner!==owner){
+        this.draftOwner=owner
+        this.checks={}
+        this.attempts={}
+        this.pendingScan=null
+        this.setData({tasks:[],detail:null,liveName:''})
+      }
       if(me.binding!=='approved'){
         this.checks={}
         this.attempts={}
@@ -356,25 +418,28 @@ module.exports={
         if(seq===this.seq)this.setData({binding:me.binding,organizations,liveName:'',tasks:[],detail:null,busy:false})
         return
       }
-      if(!me.grants.some(g=>g.role==='inspector')){
+      const inspector=me.grants.some(g=>g.role==='inspector')
+      const admin=me.grants.some(g=>g.role==='admin')
+      if(!inspector&&!admin){
         this.checks={}
         this.attempts={}
         this.setData({binding:'noTasks',liveName:me.name,tasks:[],detail:null,busy:false})
         return
       }
-      this.setData({binding:'approved'})
+      const managed=admin&&(!inspector||!!this.data.managed)
+      this.setData({binding:'approved',managed,dualRole:admin&&inspector})
       const date=this.data.liveDate
       let update
       if(taskId){
-        const detail=decorate(await request('/tasks/'+taskId,token))
+        const detail=decorate(await request('/tasks/'+taskId+(managed?'?scope=managed':''),token))
         if(seq!==this.seq)return
         this.checks=this.checks||{}
-        detail.points=detail.points.map(p=>preparePoint(p,this.checks))
+        detail.points=detail.points.map(p=>preparePoint(p,this))
         update={detail,expanded:null}
       } else {
         const tasks=[]
         for(let page=1;;page++){
-          const result=await request('/tasks?size=100&page='+page+'&from='+date+'&to='+date,token)
+          const result=await request('/tasks?size=100&page='+page+'&from='+date+'&to='+date+(managed?'&scope=managed':''),token)
           tasks.push(...result.items.map(decorate))
           if(!result.items.length||tasks.length>=result.total)break
         }

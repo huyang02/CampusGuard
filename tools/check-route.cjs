@@ -12,6 +12,93 @@ async function checkWidth(page,width,stage) {
   console.log('PASS '+stage+' '+layout.width+' CSS px')
 }
 
+async function testChanges(page,width){
+  await page.reload()
+  await page.evaluate(()=>{
+    const task={id:'41',areaName:'教学楼 A 栋',shiftKey:'AM',checked:0,total:1,
+      startAt:'2030-01-07T00:00:00Z',dueAt:'2030-01-07T01:00:00Z',status:'in_progress'}
+    const point={id:'72',name:'一楼防火门',pointAreaId:'11',version:0,status:'pending',
+      items:[{key:'exit',name:'通道',standard:'保持通畅',minAbnormalPhotos:1}]}
+    wx.login=opts=>opts.success({code:'test'})
+    wx.chooseMedia=opts=>opts.success({tempFiles:[{tempFilePath:'/assets/before.svg',size:100}]})
+    wx.uploadFile=opts=>opts.success({statusCode:200,data:JSON.stringify({fileId:'91',expiresAt:'2099-01-01T00:00:00Z'})})
+    let retry
+    wx.request=opts=>{
+      const managed=opts.url.includes('scope=managed')
+      const route=opts.url.split('/api/v1')[1].split('?')[0]
+      const ok=data=>opts.success({statusCode:200,data})
+      if(route==='/sessions/wechat')return ok({sessionToken:'test'})
+      if(route==='/me')return ok({id:'7',binding:'approved',name:'林澈',grants:[{role:'inspector'},{role:'admin'}]})
+      if(route==='/tasks')return ok({items:[task],total:1})
+      if(route==='/tasks/41'){
+        const actions=managed?[point.status==='blocked'?'makeup':'transfer']:point.status==='blocked'?[]:['verify','block']
+        const owner=point.version===2?'2':'7'
+        return ok({...task,points:[{...point,actions,...(managed?{assigneeId:owner,assigneeName:owner==='7'?'林澈':'贺明'}:{})}]})
+      }
+      if(route==='/assignees'){
+        if(!opts.url.includes('areaId=11'))throw Error('Wrong area')
+        return ok({items:[{id:'7',name:'林澈'},{id:'2',name:'贺明'}],total:2})
+      }
+      const body=opts.data
+      if(body.version!==point.version||!body.reason)throw Error('Bad change request')
+      if(route==='/task-points/72/block'){
+        if(body.fileIds[0]!=='91')throw Error('Missing evidence')
+        if(!retry){retry=body.requestId;return opts.fail()}
+        if(retry!==body.requestId)throw Error('Wrong retry')
+        point.status='blocked'
+        point.blockFileIds=body.fileIds
+      }else{
+        if(body.assigneeId!==(point.version===1?'2':'7'))throw Error('Wrong inspector')
+        if(!route.endsWith(point.version===1?'/makeup':'/transfer'))throw Error('Wrong action')
+        point.status='makeup'
+        delete point.blockFileIds
+      }
+      point.changeReason=body.reason
+      point.version++
+      return ok({id:'72',version:point.version,status:point.status,eventId:String(point.version)})
+    }
+    show('/pages/home/index?mode=live')
+  })
+  const button=name=>page.locator('[data-tap='+name+']:visible')
+  const click=name=>button(name).click()
+  const visible=text=>page.getByText(text,{exact:true}).filter({visible:true}).waitFor()
+  await click('openTask')
+  await click('toggleStop')
+  await click('beginChange')
+  await click('confirmChange')
+  await visible('请填写现场情况或调度原因')
+  await page.locator('textarea:visible').fill('防火门上锁，无法进入')
+  await click('changePhoto')
+  await visible('已暂存')
+  await page.waitForTimeout(410)
+  await checkWidth(page,width,'block')
+  await page.screenshot({path:'.vendor/block-'+width+'.png'})
+  await click('confirmChange')
+  await visible('无法连接服务器，请检查网络后重试')
+  await click('confirmChange')
+  await visible('无法进入 · 等待调度')
+  await click('backToTasks')
+  await page.locator('[data-scope=managed]:visible').click()
+  await visible('辖区班次')
+  await click('openTask')
+  await click('toggleStop')
+  await visible('安排补巡')
+  await click('beginChange')
+  await page.locator('[data-tap=pickInspector][data-id="2"]:visible').click()
+  await page.locator('textarea:visible').fill('现场已开放')
+  await page.waitForTimeout(450)
+  await checkWidth(page,width,'makeup')
+  await page.screenshot({path:'.vendor/makeup-'+width+'.png'})
+  await click('confirmChange')
+  await visible('巡检员 · 贺明')
+  await click('beginChange')
+  assert.equal(await button('pickInspector').count(),1)
+  await click('pickInspector')
+  await page.locator('textarea:visible').fill('交接晚班')
+  await click('confirmChange')
+  await visible('巡检员 · 林澈')
+}
+
 async function run() {
   const browser=await chromium.launch({channel:'chrome'})
   try {
@@ -22,13 +109,14 @@ async function run() {
     for(const width of [320,375,430]){
       await p.setViewportSize({width,height:810})
       await p.goto(pathToFileURL(path.resolve('design/玻璃导航预览.html')).href)
-      await p.evaluate(()=>{
+      const simulate=restoring=>{
         const task={id:'1000',areaName:'教学楼 A 栋',shiftKey:'NIGHT',checked:1,total:3,
           startAt:'2030-01-07T15:30:00Z',dueAt:'2030-01-07T16:30:00Z',status:'in_progress'}
         const points=['一楼大厅','三楼走廊','二楼东侧楼梯口'].map((name,index)=>({
           id:String(index+1),name,status:index?'pending':'inspected',version:0,actions:index?['verify']:[],
           items:[{key:'passage',name:'消防通道',standard:'通道保持畅通，疏散标识清晰可见。',minAbnormalPhotos:1}]
         }))
+        if(restoring)Object.assign(points[1],{status:'verified',actions:['fill'],version:1})
         wx.login=opts=>opts.success({code:'test'})
         wx.scanCode=opts=>opts.success({result:'test-qr'})
         wx.chooseMedia=opts=>opts.success({tempFiles:[{tempFilePath:'/assets/before.svg',size:100}]})
@@ -39,6 +127,10 @@ async function run() {
           opts.success({statusCode:200,data:JSON.stringify({fileId:'22',expiresAt:'2030-01-08T00:00:00Z'})})
         }
         let submitted
+        wx.downloadFile=opts=>{
+          if(opts.header.Authorization!=='Bearer test')throw Error('Missing authorization')
+          opts.success({statusCode:200,tempFilePath:'/assets/before.svg'})
+        }
         wx.request=opts=>{
           const route=opts.url.split('/api/v1')[1].split('?')[0]
           if(route==='/task-points/2/verify'){
@@ -56,12 +148,13 @@ async function run() {
             return opts.success({statusCode:200,data:{inspectionId:'731',taskPointId:'2',remaining:1,
               reports:[{reportId:'12',itemKey:'passage'}]}})
           }
+          if(route==='/attachments/22')return opts.success({statusCode:200,data:{url:opts.url+'/image/'+'a'.repeat(36)}})
           if(route==='/inspections/731')return opts.success({statusCode:200,data:{
             receipt:{inspectionId:'731',taskPointId:'2',remaining:1,reports:[{reportId:'12',itemKey:'passage'}]},
             items:[{key:'passage',verdict:'abnormal',note:'楼梯口堆放纸箱',fileIds:['22']}]}})
           const data={
             '/sessions/wechat':{sessionToken:'test'},
-            '/me':{name:'林澈',grants:[{role:'inspector'}],binding:'approved'},
+            '/me':{id:'1',name:'林澈',grants:[{role:'inspector'}],binding:'approved'},
             '/tasks':{items:[task],total:1},
             '/tasks/1000':{...task,points}
           }[route]
@@ -69,7 +162,8 @@ async function run() {
         }
         show('/pages/home/index?mode=live')
         current.p.setData({liveDate:'2030-01-07'})
-      })
+      }
+      await p.evaluate(simulate,false)
       await p.getByText('23:30 – 次日 00:30').first().waitFor()
       await p.locator('[data-tap=openTask]:visible').click()
       const row=p.locator('[data-tap=toggleStop]:visible').nth(1)
@@ -94,6 +188,16 @@ async function run() {
       await p.waitForTimeout(420)
       await p.screenshot({path:'.vendor/checks-'+width+'.png'})
       await checkWidth(p,width,'checklist')
+      await p.reload()
+      await p.evaluate(simulate,true)
+      await p.locator('[data-tap=openTask]:visible').click()
+      await row.click()
+      await p.getByText('已恢复本机草稿').filter({visible:true}).waitFor()
+      assert.equal(await p.locator('textarea:visible').inputValue(),'楼梯口堆放纸箱')
+      await p.locator('button[data-tap=previewPhoto]:visible').click()
+      await p.locator('dialog[open] img').waitFor()
+      await p.locator('dialog button').click()
+      await checkWidth(p,width,'restored draft')
       await p.locator('[data-remove=yes]:visible').click()
       await submit.click()
       await p.getByText('请至少拍摄 1 张照片').filter({visible:true}).waitFor()
@@ -109,6 +213,7 @@ async function run() {
       await p.getByText('上报已收到，待核实',{exact:false}).filter({visible:true}).waitFor()
       await p.getByText('本人已查 2 / 3').filter({visible:true}).waitFor()
       assert.equal(await submit.count(),0)
+      assert.ok(await p.evaluate(()=>!Object.keys(localStorage).some(k=>k.startsWith('campus:live:'))))
       await p.waitForTimeout(410)
       await checkWidth(p,width,'receipt')
       await p.screenshot({path:'.vendor/receipt-'+width+'.png'})
@@ -118,8 +223,12 @@ async function run() {
       await p.locator('[data-tap=openTask]:visible').click()
       await row.click()
       await p.getByText('上报 #12 · 1 张照片').filter({visible:true}).waitFor()
+      await p.locator('button[data-tap=previewPhoto]:visible').click()
+      await p.locator('dialog[open] img').waitFor()
+      await p.locator('dialog button').click()
       await p.getByText('楼梯口堆放纸箱',{exact:true}).filter({visible:true}).waitFor()
       assert.equal(await check.count(),0)
+      await testChanges(p,width)
       assert.deepEqual(errors,[])
     }
     console.log('PASS live route: small, standard and large screens, overnight, expand/collapse, back')
