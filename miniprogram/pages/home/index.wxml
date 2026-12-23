@@ -51,10 +51,29 @@
             <button wx:if="{{item.canScan}}" class="primary" bindtap="scanLive" data-id="{{item.id}}" loading="{{scanning}}" disabled="{{busy || scanning}}">扫码核验点位</button>
             <view wx:if="{{scanError}}" class="hint">{{scanError}}</view>
             <view wx:if="{{item.status==='verified'}}" class="hint">点位已核验，尚未提交检查结果</view>
+            <view wx:if="{{item.editable}}" class="hint">草稿仅在本页保留，照片暂存 24 小时。</view>
             <view wx:for="{{item.items}}" wx:key="key" class="check-standard">
               <view>{{item.name}}</view>
               <view class="hint">{{item.standard}}</view>
               <view class="muted">异常时至少拍摄 {{item.minAbnormalPhotos}} 张照片</view>
+              <view wx:if="{{item.editable}}">
+                <view class="pair segment">
+                  <view class="slider {{item.verdict==='normal'?'good':item.verdict==='abnormal'?'bad':''}}"></view>
+                  <button data-idx="{{index}}" data-verdict="normal" bindtap="editCheck" class="{{item.verdict==='normal'?'ok':''}}">正常</button>
+                  <button data-idx="{{index}}" data-verdict="abnormal" bindtap="editCheck" class="{{item.verdict==='abnormal'?'warn':''}}">异常</button>
+                </view>
+                <view wx:if="{{item.verdict==='abnormal'}}" class="reveal">
+                  <textarea data-idx="{{index}}" maxlength="500" bindinput="editCheck" value="{{item.note}}" placeholder="说明异常位置和现场情况"></textarea>
+                  <view wx:for="{{item.photos}}" wx:key="requestId" class="evidence">
+                    <image src="{{item.path}}" mode="aspectFill"></image>
+                    <view class="muted">{{item.fileId?'已暂存':item.error||'上传中…'}}</view>
+                    <button wx:if="{{item.error}}" bindtap="evidence" data-photoid="{{item.requestId}}" data-idx="{{item.idx}}">重试</button>
+                    <button bindtap="evidence" data-remove="yes" data-photoid="{{item.requestId}}" data-idx="{{item.idx}}">移除</button>
+                  </view>
+                  <view wx:if="{{item.error}}" class="hint">{{item.error}}</view>
+                  <button wx:if="{{item.photos.length!==6}}" bindtap="evidence" data-idx="{{index}}" disabled="{{item.uploading}}" loading="{{item.uploading}}">拍摄现场照片 · {{item.photos.length}}/6</button>
+                </view>
+              </view>
             </view>
           </view>
         </view>

@@ -1816,7 +1816,7 @@
             }
           }
         },
-        "description": "使用任务点位 id 与其 version。本人班次可核验时 actions 包含 verify。换码后旧码失效，核验不增加实查进度。"
+        "description": "使用任务点位 id 与其 version。本人班次可核验时 actions 包含 verify，核验后可填写时包含 fill。换码后旧码失效，核验不增加实查进度。"
       }
     },
     "/attachments": {
@@ -1826,6 +1826,7 @@
         ],
         "operationId": "uploadAttachment",
         "summary": "上传单个暂存附件",
+        "description": "当前开放巡检员照片暂存。单张 JPEG 或 PNG，原图与处理后均不超过 5 MiB，最多 1600 万像素。24 小时过期。重试保留原 requestId 和相同文件。",
         "parameters": [],
         "responses": {
           "200": {

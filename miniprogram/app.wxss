@@ -165,3 +165,9 @@ button.circle{position:relative}
 .route-stop .line{min-height:132rpx}
 .check-standard{background:#f4f4f6;padding:24rpx;margin:12rpx 0;border-radius:24rpx;font-weight:600}
 .check-standard .hint{color:#37373c;margin:10rpx 0}
+.check-standard .segment{background:#fff}
+.check-standard textarea{background:#fff;font-weight:400}
+.evidence{display:flex;align-items:center;gap:12rpx;margin-top:18rpx}
+.evidence image{width:88rpx;height:88rpx;border-radius:18rpx;margin:0;flex:none}
+.evidence .muted{flex:1;min-width:0}
+.evidence button{width:auto;margin:0;background:transparent;padding:0 8rpx;font-size:26rpx;flex:none}

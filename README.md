@@ -1,6 +1,6 @@
 # CampusGuard · 校园安全巡检系统
 
-软件工程毕业设计《基于小程序的校园安全巡检系统设计与实现》。微信小程序支持扫码巡检、师生上报、工单派发、整改和复查。当前版本使用本地演示数据，早期文档中的 CampusInspect 是项目原名。
+软件工程毕业设计《基于小程序的校园安全巡检系统设计与实现》。微信小程序支持扫码巡检、师生上报、工单派发、整改和复查。默认入口使用本地演示数据，早期文档中的 CampusInspect 是项目原名。
 
 ![校安巡检四屏预览](design/校安巡检四屏.png)
 
@@ -10,7 +10,7 @@
 
 [巡检计划联调、Apifox 示例与验收步骤](docs/20-巡检计划联调与验收.md)
 
-[启动 CampusGuard 后端与 M1 联调](server/README.md) · 默认小程序仍为本地演示，启动参数 `mode=live` 进入身份绑定与任务联调。
+[启动 CampusGuard 后端与 M1 联调](server/README.md) · 默认小程序仍为本地演示，启动参数 `mode=live` 进入身份绑定、任务、扫码和异常照片暂存联调。启动页为 `pages/home/index`，需启动后端并配置微信登录。检查表目前只保留页面草稿，整点提交待开发。
 
 [协作与提交规则](AGENTS.md) · [交接与开工准备](HANDOFF.md) · [界面基准与设计参考](docs/19-设计系统规范.md)
 
@@ -27,7 +27,7 @@
 5. [关键业务时序与联调约定](docs/09-关键业务时序与接口.md) · [OpenAPI 3.0.3 接口文件](docs/openapi.json)
 6. [数据库实施、统计对账与若依选型验证](docs/10-数据库实施与若依选型验证.md)
 
-05–09 为设计稿。数据库脚本和若依后端已在独立环境验证，尚未接入微信小程序。
+05–09 描述目标系统。小程序已对接部分 CampusGuard 接口，具体范围见[项目交接](HANDOFF.md)。
 
 ## 数据库验证
 
@@ -41,12 +41,14 @@
 
 首次进入选择巡检员可从零巡检，也可用「载入示例工单」直接体验派单、整改和复查。首页右上角的姓氏按钮可切换演示身份。在「我的」中重置本地演示。
 
-微信开发者工具导入 miniprogram 目录。预设游客 AppID，真机调试需要自己的测试 AppID。微信端照片暂用临时文件，重启可能失效。演示数据保存在本机，浏览器与微信端各自独立。真实微信登录待验证，Web 管理后台尚未接入。
+微信开发者工具导入 miniprogram 目录。预设游客 AppID，真机调试需要自己的测试 AppID。本地演示中的微信端照片暂用临时文件，重启可能失效。演示数据保存在本机，浏览器与微信端各自独立。真实微信登录待验证，Web 管理端页面尚未开发。
 
 ## 开发与测试
 
 使用 Node.js 22。修改页面后运行 `node tools/build-preview.cjs` 重新生成离线预览，仅用于当前页面使用的 WXML 子集。浏览器验收使用本机 Chrome 和 `npm install --prefix .vendor/browser playwright-core`，运行 `node tools/workflow.cjs`。
 
-在项目根目录运行 `node --test tests/inspection.test.js`。组件库已预留，需恢复依赖时在 miniprogram 内运行 `npm ci`。
+运行 `node tools/check-route.cjs` 可在 Chrome 中复测联调入口的路线与检查表。脚本使用模拟班次和微信接口，检查 320、375、430 CSS 像素下的实际内容宽度、横向溢出和表单操作。微信真机上的相机、键盘及安全区需单独验收。
+
+在项目根目录运行 `node --test tests/inspection.test.js tests/live-checks.test.js`。组件库已预留，需恢复依赖时在 miniprogram 内运行 `npm ci`。
 
 工程参考 [TDesign Starter](https://github.com/TDesignOteam/tdesign-miniprogram-starter/tree/80142f36468c0499a8d0f69b1e7f0c8c695b8662)，原样保留 utils/util.js 用于时间格式化，见 [MIT 许可](docs/TDesign-Starter-LICENSE)。业务页面与本地数据逻辑独立实现。原始模板和独立编译工具保存在本地 .vendor 目录，不参与小程序打包。

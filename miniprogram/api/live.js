@@ -11,6 +11,39 @@ function request(route, token, data) {
     fail:()=>reject(new Error('无法连接服务器，请检查网络后重试'))
   }))
 }
+function upload(token,photo){
+  return new Promise((resolve,reject)=>wx.uploadFile({
+    url:base+'/attachments',name:'file',filePath:photo.path,timeout:30000,
+    header:{Authorization:'Bearer '+token},formData:{requestId:photo.requestId},
+    success({statusCode,data}){
+      let body
+      try{body=JSON.parse(data)}catch{}
+      if(statusCode===200&&body&&body.fileId)return resolve(body)
+      reject(Object.assign(new Error(body?.message||'上传失败，请重试'),{statusCode}))
+    },
+    fail:()=>reject(new Error('网络异常，请重试'))
+  }))
+}
+function preparePoint(p,cache){
+  const editable=(p.actions||[]).includes('fill')
+  const key=p.id+':'+p.version
+  const items=p.items.map((item,index)=>{
+    const old=editable&&cache[key]?.[index]
+    if(old&&old.key===item.key){
+      for(const photo of old.photos){
+        if(photo.fileId&&Date.parse(photo.expiresAt)<=Date.now()){
+          delete photo.fileId
+          photo.requestId='photo-'+Date.now()+'-'+index+'-'+Math.random()
+          photo.error='暂存已过期'
+        }
+      }
+      return old
+    }
+    return {...item,editable,photos:[],note:'',verdict:'',error:''}
+  })
+  if(editable)cache[key]=items
+  return {...p,editable,items,label:labels[p.status],canScan:(p.actions||[]).includes('verify')}
+}
 async function login() {
   const code=await new Promise((resolve,reject)=>wx.login({
     success:r=>r.code?resolve(r.code):reject(new Error('未取得登录凭证')),
@@ -71,6 +104,64 @@ module.exports={
     this.setData({liveDate:e.detail.value,tasks:[],detail:null})
     return this.loadLive()
   },
+  editCheck(e){
+    const {detail,expanded}=this.data
+    const point=detail&&detail.points.find(p=>p.id===expanded)
+    const item=point?.items[Number(e.currentTarget.dataset.idx)]
+    if(!item?.editable)return
+    if(e.detail?.value!==undefined)item.note=e.detail.value
+    else item.verdict=e.currentTarget.dataset.verdict
+    this.setData({detail})
+  },
+  async evidence(e){
+    const {detail,expanded}=this.data
+    const point=detail&&detail.points.find(p=>p.id===expanded)
+    const {idx,photoid,remove}=e.currentTarget.dataset
+    const item=point?.items[Number(idx)]
+    if(!item?.editable||item.verdict!=='abnormal'||item.uploading)return
+    let photo=item.photos.find(p=>p.requestId===photoid)
+    if(remove){
+      item.photos=item.photos.filter(p=>p!==photo)
+      this.setData({detail})
+      return
+    }
+    const token=this.session
+    const seq=this.seq
+    item.uploading=true
+    item.error=''
+    this.setData({detail})
+    try{
+      if(!photo){
+        if(item.photos.length>=6)return
+        const file=await new Promise((resolve,reject)=>wx.chooseMedia({
+          count:1,mediaType:['image'],sourceType:['camera'],sizeType:['compressed'],
+          success:r=>resolve(r.tempFiles[0]),
+          fail:r=>/cancel/i.test(r.errMsg||'')?resolve(null):reject(new Error('请检查相机权限'))
+        }))
+        if(!file||seq!==this.seq||this.session!==token)return
+        if(file.size>5242880)throw new Error('照片超过 5 MB，请重新拍摄')
+        photo={path:file.tempFilePath,idx,requestId:'photo-'+Date.now()+'-'+Math.random(),error:''}
+        item.photos.push(photo)
+      }
+      photo.error=''
+      this.setData({detail})
+      Object.assign(photo,await upload(this.session,photo))
+    }catch(err){
+      if(photo)photo.error=err.message
+      else item.error=err.message
+      if([401,403].includes(err.statusCode)&&seq===this.seq){
+        this.session=null
+        this.checks={}
+        this.setData({detail:null,tasks:[],liveError:err.message})
+      }
+    }finally{
+      item.uploading=false
+      if(this.data.detail&&token===this.session){
+        const current=this.data.detail
+        if(current.points.some(p=>p.items.includes(item)))this.setData({detail:current})
+      }
+    }
+  },
   async scanLive(e){
     if(this.data.busy||this.data.scanning||!this.data.detail)return
     const task=this.data.detail.id
@@ -101,7 +192,7 @@ module.exports={
       if(seq!==this.seq)return
       if([401,403,404,409].includes(err.statusCode)){
         this.pendingScan=null
-        if(err.statusCode===401)this.session=null
+        if(err.statusCode===401){this.session=null;this.checks={}}
         await this.loadLive(task)
         wx.showToast({title:err.message,icon:'none'})
       }else this.setData({scanError:err.message})
@@ -125,11 +216,13 @@ module.exports={
       const me=await request('/me',token)
       if(seq!==this.seq)return
       if(me.binding!=='approved'){
+        this.checks={}
         const organizations=me.binding==='pending'?[]:await request('/bindings/organizations',token)
         if(seq===this.seq)this.setData({binding:me.binding,organizations,liveName:'',tasks:[],detail:null,busy:false})
         return
       }
       if(!me.grants.some(g=>g.role==='inspector')){
+        this.checks={}
         this.setData({binding:'noTasks',liveName:me.name,tasks:[],detail:null,busy:false})
         return
       }
@@ -138,7 +231,9 @@ module.exports={
       let update
       if(taskId){
         const detail=decorate(await request('/tasks/'+taskId,token))
-        detail.points=detail.points.map(p=>({...p,label:labels[p.status],canScan:(p.actions||[]).includes('verify')}))
+        if(seq!==this.seq)return
+        this.checks=this.checks||{}
+        detail.points=detail.points.map(p=>preparePoint(p,this.checks))
         update={detail,expanded:null}
       } else {
         const tasks=[]
@@ -153,7 +248,7 @@ module.exports={
     }catch(e){
       if(seq!==this.seq)return
       const clear=[401,403,404].includes(e.statusCode)
-      if(clear){this.session=null;this.liveTaskId=null}
+      if(clear){this.checks={};this.session=null;this.liveTaskId=null}
       this.setData({busy:false,liveError:e.message,...(clear?{detail:null,tasks:[],liveName:''}:{})})
     }
   },

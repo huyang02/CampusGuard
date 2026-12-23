@@ -28,14 +28,15 @@ public class Verification {
 
     public Map<String,Object> present(Map<String,Object> point,boolean mine) {
         point.put("overdue",((Number)point.get("overdue")).intValue()!=0);
-        point.remove("active");
+        boolean active=((Number)point.remove("active")).intValue()!=0;
         boolean allowed=((Number)point.remove("scannable")).intValue()!=0;
         try {
             var snapshot=json.readTree(point.remove("snapshot").toString());
             point.put("name",snapshot.get("name"));
             point.put("items",snapshot.get("items"));
         } catch(java.io.IOException e) {throw new IllegalStateException(e);}
-        point.put("actions",mine&&allowed?List.of("verify"):List.of());
+        point.put("actions",mine&&allowed?List.of("verify"):
+            mine&&active&&"verified".equals(point.get("status"))?List.of("fill"):List.of());
         return point;
     }
 

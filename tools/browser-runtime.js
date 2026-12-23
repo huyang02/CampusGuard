@@ -79,9 +79,9 @@ function bind(el,p){
   const attrs=Array.from(el.attributes).filter(a=>!a.name.startsWith('data-if')&&a.value.includes('{{')).map(a=>[a.name,expression(a.value)])
   if(el.dataset.tap)el.onclick=e=>p[el.dataset.tap](e)
   if(el.tagName==='TEXTAREA'){
-    el.onfocus=()=>p.focusNote()
-    el.onblur=()=>p.blurNote()
-    el.oninput=()=>p.input({detail:{value:el.value}})
+    el.onfocus=()=>p.focusNote?.()
+    el.onblur=()=>p.blurNote?.()
+    el.oninput=()=>p[el.getAttribute('bindinput')||'input']({currentTarget:el,detail:{value:el.value}})
   }
   const children=Array.from(el.childNodes).map(child=>bind(child,p))
   return d=>{

@@ -3,6 +3,15 @@ const assert=require('node:assert/strict')
 const path=require('node:path')
 const {pathToFileURL}=require('node:url')
 
+async function checkWidth(page,width,stage) {
+  const layout=await page.locator('main').evaluate(el=>({
+    width:el.clientWidth,content:el.scrollWidth
+  }))
+  assert.equal(layout.width,width,stage+' 页面实际宽度')
+  assert.equal(layout.content,width,stage+' 内容横向溢出')
+  console.log('PASS '+stage+' '+layout.width+' CSS px')
+}
+
 async function run() {
   const browser=await chromium.launch({channel:'chrome'})
   try {
@@ -22,11 +31,18 @@ async function run() {
         }))
         wx.login=opts=>opts.success({code:'test'})
         wx.scanCode=opts=>opts.success({result:'test-qr'})
+        wx.chooseMedia=opts=>opts.success({tempFiles:[{tempFilePath:'/assets/before.svg',size:100}]})
+        let retry
+        wx.uploadFile=opts=>{
+          if(!retry){retry=opts.formData.requestId;return opts.fail()}
+          if(retry!==opts.formData.requestId||opts.header.Authorization!=='Bearer test')throw Error('Bad retry')
+          opts.success({statusCode:200,data:JSON.stringify({fileId:'22',expiresAt:'2030-01-08T00:00:00Z'})})
+        }
         wx.request=opts=>{
           const route=opts.url.split('/api/v1')[1].split('?')[0]
           if(route==='/task-points/2/verify'){
             if(opts.data.qrContent!=='test-qr'||opts.data.version!==0)throw Error('Bad verification input')
-            Object.assign(points[1],{status:'verified',actions:[],version:1})
+            Object.assign(points[1],{status:'verified',actions:['fill'],version:1})
             return opts.success({statusCode:200,data:points[1]})
           }
           const data={
@@ -47,11 +63,24 @@ async function run() {
       const check=p.getByText('通道保持畅通',{exact:false}).filter({visible:true})
       await check.waitFor()
       await p.waitForTimeout(410)
-      assert.ok(await p.evaluate(()=>document.querySelector('main').scrollWidth<=document.querySelector('main').clientWidth))
+      await checkWidth(p,width,'route')
       await p.screenshot({path:'.vendor/route-'+width+'.png'})
       await p.locator('[data-tap=scanLive]:visible').click()
       await p.getByText('点位已核验，尚未提交检查结果').filter({visible:true}).waitFor()
       assert.equal(await p.locator('[data-tap=scanLive]:visible').count(),0)
+      await p.locator('[data-verdict=normal]:visible').click()
+      await p.locator('[data-verdict=abnormal]:visible').click()
+      await p.locator('textarea:visible').fill('楼梯口堆放纸箱')
+      await p.getByText('拍摄现场照片').filter({visible:true}).click()
+      await p.locator('[data-tap=evidence]:visible').filter({hasText:'重试'}).click()
+      await p.getByText('已暂存',{exact:true}).filter({visible:true}).waitFor()
+      await p.waitForTimeout(420)
+      await p.screenshot({path:'.vendor/checks-'+width+'.png'})
+      await checkWidth(p,width,'checklist')
+      await p.locator('[data-remove=yes]:visible').click()
+      await row.click()
+      await row.click()
+      assert.equal(await p.locator('textarea:visible').inputValue(),'楼梯口堆放纸箱')
       await row.click()
       assert.equal(await check.count(),0)
       await p.locator('[data-tap=backToTasks]:visible').click()

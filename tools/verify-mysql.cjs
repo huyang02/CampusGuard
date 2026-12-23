@@ -138,6 +138,7 @@ async function checkCampus({work,password,port,start,run,delay}) {
   run(read('sql/05_point_grants.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
   run(read('sql/06_planning_grants.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
   run(read('sql/07_verification_grants.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
+  run(read('sql/08_attachment_grants.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
   const stub=http.createServer((req,res)=>{
     const code=new URL(req.url,'http://localhost').searchParams.get('js_code')
     res.end(JSON.stringify({openid:'fixture-'+code}))
@@ -151,7 +152,7 @@ async function checkCampus({work,password,port,start,run,delay}) {
     const app=start('java',['-Dfile.encoding=UTF-8','-jar',path.join(root,'server/campus-api/target/campus-api.jar'),
       '--server.port=38197','--spring.data.redis.port=36379','--spring.datasource.username=campus_guard',
       '--spring.datasource.url=jdbc:mysql://127.0.0.1:'+port+'/campuscheck?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true',
-      '--campus.dispatch.delay-ms=700','--campus.dispatch.initial-ms=500','--campus.integration-port='+stub.address().port,'--campus.wechat.appid=','--campus.wechat.secret='],
+      '--campus.photos=./photos','--campus.photos-cleanup-ms=500','--campus.dispatch.delay-ms=700','--campus.dispatch.initial-ms=500','--campus.integration-port='+stub.address().port,'--campus.wechat.appid=','--campus.wechat.secret='],
       {CAMPUS_QR_KEY:randomUUID(),CAMPUS_DB_PASSWORD:apiPassword,SPRING_DATASOURCE_PASSWORD:apiPassword})
     for(let i=0;i<180 && app.exitCode===null;i++){
       await delay(1000)
@@ -274,7 +275,36 @@ async function checkCampus({work,password,port,start,run,delay}) {
     assert.equal((await request(day+'&scope=managed',m)).total,1)
     await testMobile(url)
     await testPlans(request,run,m,i,outside,url)
-    if(validate){assert.equal(validated,24); console.log('PASS OpenAPI responses: '+validated+' endpoints')}
+    {
+      const photo=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')
+      const upload=async(token,key,bytes,status=200)=>{
+        const form=new FormData()
+        form.append('requestId',key)
+        form.append('file',new Blob([bytes],{type:'image/png'}),'test.png')
+        const response=await fetch(url+'/api/v1/attachments',{method:'POST',headers:{Authorization:'Bearer '+token},body:form})
+        const data=await response.json()
+        assert.equal(response.status,status,JSON.stringify(data))
+        if(validate)validated=validate('/attachments','post',status,data)
+        return data
+      }
+      await upload('',randomUUID(),photo,401)
+      await upload(outside,randomUUID(),photo,403)
+      await upload(i,randomUUID(),Buffer.from('fake'),422)
+      await upload(i,randomUUID(),Buffer.alloc(5242881),422)
+      const key=randomUUID()
+      const [first,second]=await Promise.all([upload(i,key,photo),upload(i,key,photo)])
+      assert.deepEqual(first,second)
+      await upload(i,key,Buffer.from('changed'),409)
+      const file=path.join(work,'photos',run('SELECT storage_key FROM ci_attachment WHERE id='+first.fileId))
+      assert.ok(fs.existsSync(file))
+      assert.ok(Date.parse(first.expiresAt)>Date.now())
+      run("UPDATE ci_attachment SET expires_at=UTC_TIMESTAMP(3) WHERE id="+first.fileId)
+      for(let n=0;n<25 && fs.existsSync(file);n++)await delay(200)
+      assert.ok(!fs.existsSync(file))
+      assert.equal(run('SELECT status FROM ci_attachment WHERE id='+first.fileId),'expired')
+      console.log('PASS photo: authentication, scope, format, size, concurrent retry, conflict, expiration')
+    }
+    if(validate){assert.equal(validated,25); console.log('PASS OpenAPI responses: '+validated+' endpoints')}
     run("UPDATE ci_account SET binding='disabled' WHERE id=2")
     await request('/me',other,401)
     console.log('PASS CampusGuard M1 HTTP: simulated WeChat, grants, dates, ownership, snapshots, revocation')
@@ -455,7 +485,7 @@ async function testPlans(request,run,admin,inspector,outside,url) {
     const [a,b]=await Promise.all([send(scan),send(scan)])
     assert.deepEqual(a,b)
     assert.equal(a.status,'verified')
-    assert.deepEqual(a.actions,[])
+    assert.deepEqual(a.actions,['fill'])
     assert.equal((await details()).status,'in_progress')
     assert.equal((await details()).checked,0)
     await send({...scan,requestId:randomUUID()},409)

@@ -54,3 +54,11 @@ node tools/verify-mysql.cjs --campus
 开发库附加 [核验权限](../sql/07_verification_grants.sql)，班次状态权限沿用 06。POST /api/v1/task-points/{id}/verify 使用任务点位编号。请求体包含 requestId、任务点位的 version 和扫码得到的 qrContent。二维码使用点位创建或换发时的原始内容，演示打印页的旧码不能用于真实联调。
 
 本人任务在开放时间内返回 verify 操作。核验成功后状态变成 verified，班次进入 in_progress，实查数不变。重复请求需使用原请求号和原始内容。二维码换发后，未提交点位重新核验。扫码只能验证点位码，不能证明本人到场。正式提交时仍需复核人员、点位状态和码版本。
+
+## M3 检查草稿与照片暂存
+
+开发库应用 [08 附件授权](../sql/08_attachment_grants.sql)。确认服务账号可写用户目录下的 .campusguard/photos，可通过 CAMPUS_PHOTOS 指定独立的非公开目录。每个环境单独存储，运行期间不要更换目录。
+
+用巡检员会话在 Apifox 请求 POST /api/v1/attachments。选择 multipart/form-data，添加文本 requestId 和单个文件 file。测试 JPEG 或 PNG，原始和处理后的文件均限 5 MiB，最多 1600 万像素。服务端重新编码并返回 fileId、ready 和 expiresAt。网络失败时原样重试，同一请求号换文件返回 409。暂存 24 小时，默认每 15 分钟清理一批过期且未绑定的照片，每批最多 100 张。
+
+小程序 mode=live 中，核验后点位 actions 含 fill 可填写。异常项最多拍 6 张。移除仅解除本页关联，照片到期清理。检查表仅在本页内存中保留，重新登录、点位版本变化或退出页面后需重新填写。尚未开放整点提交和已绑定附件预览。

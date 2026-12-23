@@ -31,8 +31,10 @@ public class MobileApi {
     private final PointCatalog catalog;
     private final Planning planning;
     private final PlanQueries queries;
+    private final Photos photos;
     private final Verification verification;
-    public MobileApi(Verification verification, PlanQueries queries, Planning planning, PointCatalog catalog, Bindings bindings, CampusMapper db, RedisCache sessions, ObjectMapper json) {
+    public MobileApi(Photos photos, Verification verification, PlanQueries queries, Planning planning, PointCatalog catalog, Bindings bindings, CampusMapper db, RedisCache sessions, ObjectMapper json) {
+        this.photos=photos;
         this.verification=verification;
         this.queries=queries;
         this.planning=planning;
@@ -227,6 +229,19 @@ public class MobileApi {
 
     record Scan(@NotBlank @Size(max=80) String requestId, @NotNull @PositiveOrZero Long version,
                 @NotBlank @Size(max=512) String qrContent) {}
+
+    @PostMapping("/attachments")
+    public Object upload(@RequestHeader(value="Authorization",required=false) String header,
+                         org.springframework.web.multipart.MultipartHttpServletRequest request) throws Exception {
+        long actor=user(header);
+        role(actor,"mine");
+        String key=request.getParameter("requestId");
+        if(key==null || key.isBlank() || key.length()>80 || request.getParameterMap().size()!=1
+            || request.getParameterValues("requestId").length!=1 || request.getFileMap().size()!=1
+            || request.getFiles("file").size()!=1)
+            throw new Problem(422,"INVALID_INPUT","请选择一张照片并提供请求编号");
+        return photos.upload(actor,key,request.getFile("file"));
+    }
 
     @PostMapping("/task-points/{id}/verify")
     public Object verify(@RequestHeader(value="Authorization",required=false) String header,
