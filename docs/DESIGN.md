@@ -9,6 +9,8 @@
 
 ## UI 组件库与动效
 
+- [Anime.js](https://animejs.com/) — JavaScript 动画库，提供[缓动曲线编辑器](https://animejs.com/documentation/easings)、弹簧效果和动画编排示例。
+
 - [Liquid Glass UI](https://liquidglass.onemorethink.dev/docs) — 玻璃拟态组件库，包含输入框、开关、滑块、标签栏和弹窗等交互动效。
 - [Panelo UI](https://www.paneloui.com/) — 面向 Web 管理后台的仪表盘、数据表格、图表和筛选组件。
 - [Looseleaf](https://kevintngo.github.io/looseleaf/) — 手绘纸感的 shadcn 风格组件，带有手写字、印章和不规则描边。

@@ -150,3 +150,18 @@ button.circle{position:relative}
 .event:last-child{padding-bottom:0;border-color:transparent}
 .event image{width:150rpx;height:96rpx}
 @media(prefers-reduced-motion:reduce){.ticket,.line,.radio,.done,.active .i1::before,.active .i2{animation:none;transition:none}}
+
+.person-no{width:340rpx;text-align:right;font-size:30rpx;height:90rpx}
+
+.shift-card .place{font-size:32rpx;font-weight:600;min-width:0;overflow-wrap:anywhere}
+.shift-card .flex{gap:16rpx}
+.shift-tag{flex:none;padding:8rpx 18rpx;border-radius:40rpx;background:#f3f4f6;color:#45454a;font-size:24rpx}
+.shift-hours{font-size:42rpx;font-weight:600;font-variant-numeric:tabular-nums;margin:22rpx 0;letter-spacing:-1rpx}
+.shift-count{font-size:26rpx;color:#63636a}
+.shift-card .track{height:10rpx;background:#ececf0;border-radius:12rpx;overflow:hidden;margin:24rpx 0}
+.shift-card .fill{height:100%;background:#19191c;border-radius:12rpx}
+.route-stop .name,.check-standard{overflow-wrap:anywhere;min-width:0}
+.route-stop .initial{margin-right:0;width:64rpx;height:64rpx;border-radius:22rpx}
+.route-stop .line{min-height:132rpx}
+.check-standard{background:#f4f4f6;padding:24rpx;margin:12rpx 0;border-radius:24rpx;font-weight:600}
+.check-standard .hint{color:#37373c;margin:10rpx 0}

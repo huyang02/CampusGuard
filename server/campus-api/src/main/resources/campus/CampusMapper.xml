@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.campusguard.CampusMapper">
+  <!-- Deduplicate overlapping grants before joining any task or calculating totals. -->
+  <sql id="visible">
+    WITH RECURSIVE allowed(id) AS (
+      SELECT a.area_id FROM ci_account_area a
+      JOIN ci_account_role r ON r.id=a.account_role_id
+      WHERE r.user_id=#{user} AND r.role_code=#{role}
+      UNION DISTINCT
+      SELECT a.id FROM ci_area a JOIN allowed x ON a.parent_id=x.id
+    ), visible AS (
+      SELECT p.id FROM ci_task_point p
+      JOIN ci_task t ON t.id=p.task_id
+      JOIN ci_point q ON q.id=p.point_id
+      JOIN allowed a ON a.id=q.area_id
+      WHERE 1=1
+      <if test="role == 'inspector'">AND p.assignee_id=#{user}</if>
+      <if test="id != null">AND t.id=#{id}</if>
+      <if test="from != null">AND t.service_date &gt;= #{from}</if>
+      <if test="to != null">AND t.service_date &lt;= #{to}</if>
+      <if test="areaId != null">AND t.area_id=#{areaId}</if>
+      <if test="status != null">AND t.status=#{status}</if>
+      <if test="overdue != null">AND (<include refid="late"/>)=#{overdue}</if>
+    )
+  </sql>
+  <sql id="late">t.status IN ('pending','in_progress') AND t.due_at &lt; UTC_TIMESTAMP(3)</sql>
+  <select id="count" resultType="long">
+    <include refid="visible"/>
+    SELECT COUNT(DISTINCT p.task_id) FROM visible v JOIN ci_task_point p ON p.id=v.id
+  </select>
+  <select id="tasks" resultType="map">
+    <include refid="visible"/>
+    SELECT CAST(t.id AS CHAR) AS id,t.version,DATE_FORMAT(t.service_date,'%Y-%m-%d') AS serviceDate,
+      t.shift_key AS shiftKey,CAST(t.area_id AS CHAR) AS areaId,
+      (SELECT a.name FROM ci_area a WHERE a.id=t.area_id) AS areaName,
+      DATE_FORMAT(t.start_at,'%Y-%m-%dT%H:%i:%sZ') AS startAt,
+      DATE_FORMAT(t.due_at,'%Y-%m-%dT%H:%i:%sZ') AS dueAt,t.status,
+      SUM(p.status='inspected') AS checked,COUNT(*) AS total,(<include refid="late"/>) AS overdue
+    FROM visible v JOIN ci_task_point p ON p.id=v.id JOIN ci_task t ON t.id=p.task_id
+    GROUP BY t.id ORDER BY t.start_at DESC,t.id DESC LIMIT #{size} OFFSET #{offset}
+  </select>
+  <select id="points" resultType="map">
+    <include refid="visible"/>
+    SELECT CAST(p.id AS CHAR) AS id,CAST(p.point_id AS CHAR) AS pointId,p.seq,p.version,p.status,
+      p.snapshot_json AS snapshot, CAST(i.id AS CHAR) AS inspectionId,
+      (p.status!='inspected' AND <include refid="late"/>) AS overdue
+    FROM visible v JOIN ci_task_point p ON p.id=v.id JOIN ci_task t ON t.id=p.task_id
+    LEFT JOIN ci_inspection i ON i.task_point_id=p.id ORDER BY p.seq
+  </select>
+</mapper>

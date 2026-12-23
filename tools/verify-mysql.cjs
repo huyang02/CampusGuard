@@ -49,6 +49,7 @@ async function main(){
   assert.equal(scopes,'admin:2,inspector:3')
   console.log('PASS paired role and area grants')
   verify(run,read)
+  if(process.argv.includes('--campus')) await checkCampus({work,password,port,start,run,delay})
 }
 async function finish(){
   for(const c of children.reverse()){
@@ -126,4 +127,333 @@ async function boot({root,work,password,port,start,run,read,delay,query}){
     }catch{}
   }
   throw Error('RuoYi failed: '+fs.readFileSync(path.join(work,'java.log'),'utf8').split('\n').filter(l=>/ERROR|Caused by:/.test(l)).slice(-4).join('\n'))
+}
+
+async function checkCampus({work,password,port,start,run,delay}) {
+  const http=require('node:http')
+  run("UPDATE ci_account SET binding_key=CONCAT('fixture-',person_no)")
+  const apiPassword=randomUUID()
+  run("CREATE USER 'campus_guard'@'127.0.0.1' IDENTIFIED BY '"+apiPassword+"'; GRANT SELECT ON campuscheck.* TO 'campus_guard'@'127.0.0.1';")
+  run(read('sql/04_binding_grants.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
+  run(read('sql/05_point_grants.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
+  run(read('sql/06_planning_grants.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
+  const stub=http.createServer((req,res)=>{
+    const code=new URL(req.url,'http://localhost').searchParams.get('js_code')
+    res.end(JSON.stringify({openid:'fixture-'+code}))
+  })
+  await new Promise(resolve=>stub.listen(0,'127.0.0.1',resolve))
+  try {
+    const redis=start(path.join(root,'.vendor/redis-server-5.0.14.1-windows-amd64.exe'),['--bind','127.0.0.1','--port','36379','--save',''])
+    await delay(1000)
+    assert.equal(redis.exitCode,null)
+    const url='http://127.0.0.1:38197'
+    const app=start('java',['-Dfile.encoding=UTF-8','-jar',path.join(root,'server/campus-api/target/campus-api.jar'),
+      '--server.port=38197','--spring.data.redis.port=36379','--spring.datasource.username=campus_guard',
+      '--spring.datasource.url=jdbc:mysql://127.0.0.1:'+port+'/campuscheck?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true',
+      '--campus.dispatch.delay-ms=700','--campus.dispatch.initial-ms=500','--campus.integration-port='+stub.address().port,'--campus.wechat.appid=','--campus.wechat.secret='],
+      {CAMPUS_QR_KEY:randomUUID(),CAMPUS_DB_PASSWORD:apiPassword,SPRING_DATASOURCE_PASSWORD:apiPassword})
+    for(let i=0;i<180 && app.exitCode===null;i++){
+      await delay(1000)
+      try{if(await (await fetch(url)).text()==='CampusGuard')break}catch{}
+    }
+    assert.equal(app.exitCode,null,'CampusGuard startup failed')
+    const validate=process.argv.includes('--contract')?await contractCheck():null
+    let validated=0
+    async function request(route,token,status=200,body){
+      const response=await fetch(url+'/api/v1'+route,{method:body?'POST':'GET',
+        headers:{Authorization:'Bearer '+(token||''),'Content-Type':'application/json'},body:JSON.stringify(body)})
+      const data=await response.json()
+      assert.equal(response.status,status,route+' '+(data.code||response.status))
+      if(validate)validated=validate(route,body?'post':'get',status,data)
+      return data
+    }
+    const login=async(code,status)=> (await request('/sessions/wechat',null,status,{code,requestId:randomUUID()})).sessionToken
+    await request('/me',null,401)
+    const applicant=await login('unknown')
+    assert.equal((await request('/me',applicant)).binding,'unbound')
+    await request('/tasks',applicant,403)
+    assert.ok((await request('/bindings/organizations',applicant)).find(a=>a.id==='2'))
+    const admin=await login('M1'), outside=await login('M3')
+    const apply={requestId:randomUUID(),organizationId:'2',personNo:'NEW'}
+    const pending=await request('/bindings',applicant,200,apply)
+    assert.equal(pending.status,'pending')
+    assert.deepEqual(await request('/bindings',applicant,200,apply),pending)
+    await request('/bindings',applicant,409,{...apply,personNo:'OTHER'})
+    await request('/bindings',applicant,409,{...apply,requestId:randomUUID()})
+    assert.equal((await request('/bindings',outside)).total,0)
+    assert.equal((await request('/bindings',admin)).items[0].id,pending.id)
+    const decision={requestId:randomUUID(),version:0,decision:'reject',reason:'核对编号'}
+    const route='/bindings/'+pending.id+'/review'
+    await request(route,outside,403,decision)
+    await request(route,applicant,403,decision)
+    await request(route,admin,422,{...decision,reason:''})
+    await request(route,admin,200,decision)
+    await request(route,admin,409,{...decision,requestId:randomUUID()})
+    assert.equal((await request('/me',applicant)).binding,'rejected')
+    run(`INSERT INTO ci_account(id,person_no,display_name) VALUES(99,'NEW','新巡检员');
+      INSERT INTO ci_account_role(id,user_id,role_code) VALUES(99,99,'inspector');
+      INSERT INTO ci_account_area(account_role_id,area_id) VALUES(99,2);`)
+    const retry=await request('/bindings',applicant,200,{...apply,requestId:randomUUID()})
+    const approve={...decision,decision:'approve',reason:'已现场核验',requestId:randomUUID()}
+    const second='/bindings/'+retry.id+'/review'
+    await request(second,admin,409,{...approve,version:1})
+    const done=await request(second,admin,200,approve)
+    assert.deepEqual(await request(second,admin,200,approve),done)
+    await request('/me',applicant,401)
+    const approved=await login('unknown')
+    assert.equal((await request('/me',approved)).id,'99')
+    assert.equal((await request('/tasks',approved)).total,0)
+    console.log('PASS binding application, scope, rejection, retry, approval, session renewal')
+    const i=await login('I1'),other=await login('I2'),m=await login('M1')
+    assert.deepEqual((await request('/me',m)).grants,[{role:'admin',areaId:'2'},{role:'inspector',areaId:'3'}])
+    const day='/tasks?from=2026-12-22&to=2026-12-22'
+    assert.equal((await request(day,i)).items[0].id,'500')
+    assert.equal((await request(day,other)).total,0)
+    await request('/tasks/500',other,403)
+    await request('/tasks/500',m,403)
+    await request('/tasks?scope=managed',i,403)
+    await request('/tasks?from=2026-12-22&to=2026-12-21',i,422)
+    await request('/tasks/9999',i,404)
+    const task=await request('/tasks/500',i)
+    assert.deepEqual(task.points.map(p=>p.id),['5001','5002','5003'])
+    assert.equal(task.points[0].items.length,2)
+    assert.equal(task.checked,0)
+    assert.equal((await request('/tasks/300',other)).points[0].id,'3003')
+    assert.equal((await request('/tasks/300',other)).total,1)
+    assert.equal((await request('/tasks/300?scope=managed',m)).checked,3)
+    const areas=await request('/areas',m)
+    assert.deepEqual(areas.items.map(a=>a.id),['2','11','12','13'])
+    assert.equal(areas.items[0].parentId,undefined)
+    assert.equal((await request('/areas?parentId=2',m)).total,3)
+    await request('/areas?parentId=3',m,403)
+    await request('/points',i,403)
+    await request('/points?areaId=3',m,403)
+    await request('/points?size=101',m,422)
+    const point={requestId:randomUUID(),areaId:'11',code:'CG:TEST:01',name:'东侧楼梯'}
+    await request('/points',outside,403,point)
+    await request('/points',m,422,{...point,code:'x'.repeat(81)})
+    const created=await request('/points',m,200,point)
+    assert.equal(created.qrVersion,1)
+    assert.equal(created.version,0)
+    assert.deepEqual(await request('/points',m,200,point),created)
+    await request('/points',m,409,{...point,name:'其他位置'})
+    await request('/points',m,409,{...point,requestId:randomUUID()})
+    const list=await request('/points?areaId=11&enabled=true',m)
+    const selected=list.items.find(p=>p.id===created.id)
+    assert.equal(selected.name,point.name)
+    assert.equal(selected.enabled,true)
+    assert.equal(selected.version,0)
+    assert.equal((await request('/points?size=1&page=2',m)).items.length,1)
+    const pathQr='/points/'+created.id+'/reissue'
+    const reissue={requestId:randomUUID(),version:0,reason:'原标牌损坏'}
+    await request(pathQr,outside,403,reissue)
+    await request(pathQr,m,422,{...reissue,reason:' '})
+    const updated=await request(pathQr,m,200,reissue)
+    assert.equal(updated.qrVersion,2)
+    assert.equal(updated.version,1)
+    assert.notEqual(updated.qrContent,created.qrContent)
+    assert.deepEqual(await request(pathQr,m,200,reissue),updated)
+    await request(pathQr,m,409,{...reissue,requestId:randomUUID()})
+    run('UPDATE ci_point SET enabled=0 WHERE id='+Number(created.id))
+    await request(pathQr,m,409,{...reissue,version:1,requestId:randomUUID()})
+    assert.equal((await request('/points?enabled=false',m)).total,1)
+    console.log('PASS scoped area and point catalog, issuance, duplicate, stale and disabled requests')
+    // T23: same person administers A and inspects only one of B's two points.
+    run(`INSERT INTO ci_point(id,area_id,code,label) VALUES (201,3,'B1','B1'),(202,3,'B2','B2');
+      INSERT INTO ci_plan(id,area_id,owner_id,shift_key,schedule_kind,start_date,end_date,start_local,end_local,status)
+        VALUES (4,3,5,'B','once','2026-12-22','2026-12-22','08:00','09:00','active');
+      INSERT INTO ci_task(id,plan_id,area_id,service_date,shift_key,start_at,due_at)
+        VALUES (600,4,3,'2026-12-22','B','2026-12-22 00:00','2026-12-22 01:00');
+      INSERT INTO ci_task_point(task_id,point_id,assignee_id,seq,snapshot_json)
+        SELECT 600,201,5,1,snapshot_json FROM ci_task_point WHERE id=5001;
+      INSERT INTO ci_task_point(task_id,point_id,assignee_id,seq,snapshot_json)
+        SELECT 600,202,2,2,snapshot_json FROM ci_task_point WHERE id=5002;`)
+    assert.equal((await request('/tasks/600',m)).total,1)
+    await request('/tasks/600?scope=managed',m,403)
+    assert.equal((await request(day+'&scope=managed',m)).total,1)
+    await testMobile(url)
+    await testPlans(request,run,m,i,outside,url)
+    if(validate){assert.equal(validated,23); console.log('PASS OpenAPI responses: '+validated+' endpoints')}
+    run("UPDATE ci_account SET binding='disabled' WHERE id=2")
+    await request('/me',other,401)
+    console.log('PASS CampusGuard M1 HTTP: simulated WeChat, grants, dates, ownership, snapshots, revocation')
+  } finally {stub.close()}
+}
+
+async function testMobile(url) {
+  let offline=false
+  global.wx={
+    login:({success})=>success({code:'I1'}),
+    async request(opts){
+      if(offline)return opts.fail()
+      const response=await fetch(opts.url.replace('http://127.0.0.1:8080',url),{
+        method:opts.method,headers:{...opts.header,'Content-Type':'application/json'},
+        body:JSON.stringify(opts.data)
+      })
+      opts.success({statusCode:response.status,data:await response.json()})
+    }
+  }
+  try {
+    const page={...require('../miniprogram/api/live'),data:{},setData(d){Object.assign(this.data,d)}}
+    await page.startLive()
+    assert.equal(page.data.liveName,'林澈')
+    const select=value=>page.changeDate({detail:{value}})
+    await select('2026-12-22')
+    assert.equal(page.data.tasks.length,1)
+    await page.loadLive('500')
+    assert.equal(page.data.detail.points.length,3)
+    offline=true
+    await page.retryLive()
+    assert.ok(page.data.liveError)
+    assert.equal(page.data.detail.id,'500')
+    offline=false
+    await select('2026-12-23')
+    assert.equal(page.data.tasks.length,0)
+    assert.equal(page.data.liveError,'')
+    page.onUnload()
+    assert.equal(page.session,null)
+    global.wx.login=({success})=>success({code:'first-visit'})
+    const first={...require('../miniprogram/api/live'),data:{},setData(d){Object.assign(this.data,d)}}
+    await first.startLive()
+    assert.equal(first.data.binding,'unbound')
+    await first.submitBinding()
+    assert.ok(first.data.liveError)
+    first.pickOrganization({detail:{value:1}})
+    first.editNumber({detail:{value:' I1 '}})
+    await first.submitBinding()
+    assert.equal(first.data.binding,'pending')
+    await first.refreshBinding()
+    assert.equal(first.data.binding,'pending')
+    first.onUnload()
+    console.log('PASS mobile transport: login, date switch, points, offline, retry, empty')
+  } finally {delete global.wx}
+}
+
+// Publish and read through the HTTP contract with real MySQL and Redis.
+async function testPlans(request,run,admin,inspector,outside,url) {
+  const write=(route,data,status=200,token=admin)=>request(route,token,status,{requestId:randomUUID(),...data})
+  const selected=await request('/assignees?role=inspector&areaId=2',admin)
+  assert.ok(selected.items.some(user=>user.id==='1'))
+  assert.ok(!selected.items.some(user=>user.id==='5'))
+  await request('/assignees?areaId=3',admin,403)
+  const draft={areaId:'2',name:'楼道检查',requestId:randomUUID()}
+  await write('/templates',draft,403,outside)
+  const template=await write('/templates',draft)
+  assert.deepEqual(await write('/templates',draft),template)
+  const checks=[{key:'exit',name:'安全出口',standard:'保持畅通',category:'fire',minAbnormalPhotos:1}]
+  const versions='/templates/'+template.id+'/versions'
+  await write(versions,{version:0,items:checks.concat(checks)},422)
+  const one=await write(versions,{version:0,items:checks})
+  await write(versions,{version:0,items:checks},409)
+  const day='2030-01-07'
+  const route=[{pointId:'103',seq:2,templateVersionId:one.id},{pointId:'101',seq:1,templateVersionId:one.id}]
+  const weekly={areaId:'2',ownerId:'1',shiftKey:'NIGHT',startLocal:'23:30',endLocal:'00:30',
+    schedule:{type:'weekly',from:day,to:'2030-01-20',weekdays:[1,3]},points:route}
+  await write('/plans',{...weekly,ownerId:'3'},422)
+  await write('/plans',{...weekly,points:route.concat(route)},422)
+  const before=run('SELECT COUNT(*) FROM ci_plan')
+  await write('/plans',{...weekly,points:[route[0],{...route[1],pointId:'201'}]},422)
+  assert.equal(run('SELECT COUNT(*) FROM ci_plan'),before)
+  const plan=await write('/plans',weekly)
+  const publish='/plans/'+plan.id+'/publish'
+  const window={version:0,from:day,to:'2030-01-13',requestId:randomUUID()}
+  await write(publish,window,403,outside)
+  await write(publish,{...window,from:'2030-01-06'},422)
+  const [first,retry]=await Promise.all([write(publish,window),write(publish,window)])
+  assert.deepEqual(first,retry)
+  assert.equal(first.taskIds.length,2)
+  const again=await write(publish,{version:1,from:day,to:'2030-01-13'})
+  assert.deepEqual(again.taskIds,first.taskIds)
+  const id=first.taskIds[0]
+  const task=await request('/tasks/'+id,inspector)
+  assert.equal(task.serviceDate,day)
+  assert.equal(task.startAt,'2030-01-07T15:30:00Z')
+  assert.equal(task.dueAt,'2030-01-07T16:30:00Z')
+  assert.deepEqual(task.points.map(p=>p.pointId),['101','103'])
+  assert.equal(task.points[0].items[0].standard,'保持畅通')
+  assert.equal((await request('/tasks/'+first.taskIds[1],inspector)).serviceDate,'2030-01-09')
+  const two=await write(versions,{version:one.version,items:[{...checks[0],standard:'新标准'}]})
+  const single=await write('/plans',{...weekly,shiftKey:'AM',startLocal:'08:00',endLocal:'09:00',
+    schedule:{type:'once',serviceDate:day},points:[{...route[0],templateVersionId:two.id}]})
+  const detail=await request('/plans/'+plan.id,admin)
+  assert.deepEqual(detail.schedule,weekly.schedule)
+  assert.deepEqual(detail.points,[route[1],route[0]])
+  await request('/plans/'+plan.id,outside,404)
+  await request('/plans',inspector,403)
+  const templates=await request('/templates?areaId=2',admin)
+  assert.equal(templates.items.find(t=>t.id===template.id).latestVersionId,two.id)
+  const versionsList=await request(versions,admin)
+  assert.equal(versionsList.total,2)
+  assert.equal(versionsList.items[1].items[0].standard,'保持畅通')
+  assert.equal((await request(versions,outside)).total,0)
+  const summaries=await request('/plans?size=1&areaId=2',admin)
+  assert.deepEqual(summaries.items[0].schedule,{type:'once',serviceDate:day})
+  assert.equal(summaries.items[0].pointCount,1)
+  assert.ok(task.areaName.includes('A'))
+  console.log('PASS template history, plan summary and ordered route detail')
+  const morning=await write('/plans/'+single.id+'/publish',{version:0,from:day,to:day})
+  assert.equal((await request('/tasks/'+morning.taskIds[0],inspector)).points[0].items[0].standard,'新标准')
+  assert.deepEqual(await request('/tasks/'+id,inspector),task)
+  assert.equal((await request('/tasks?from='+day+'&to='+day,inspector)).total,2)
+  global.wx={
+    login:({success})=>success({code:'I1'}),
+    async request(opts){
+      const reply=await fetch(opts.url.replace('http://127.0.0.1:8080',url),{
+        method:opts.method,headers:{...opts.header,'Content-Type':'application/json'},body:JSON.stringify(opts.data)
+      })
+      opts.success({statusCode:reply.status,data:await reply.json()})
+    }
+  }
+  try {
+    const page={...require('../miniprogram/api/live'),data:{},setData(d){Object.assign(this.data,d)}}
+    await page.startLive()
+    await page.changeDate({detail:{value:day}})
+    assert.equal(page.data.tasks.length,2)
+    await page.openTask({currentTarget:{dataset:{id}}})
+    assert.equal(page.data.detail.hours,'23:30 – 次日 00:30')
+    const firstPoint=page.data.detail.points[0]
+    page.toggleStop({currentTarget:{dataset:{id:firstPoint.id}}})
+    assert.equal(page.data.expanded,firstPoint.id)
+    assert.equal(firstPoint.items[0].standard,'保持畅通')
+    page.onUnload()
+  } finally {delete global.wx}
+  console.log('PASS admin publish -> mobile list -> overnight task -> original standard')
+  const stop={version:again.version,reason:'停课'}
+  await write('/plans/'+plan.id+'/pause',stop)
+  await write(publish,{version:3,from:day,to:'2030-01-20'},409)
+  assert.deepEqual(await request('/tasks/'+id,inspector),task)
+  await write('/tasks/'+id+'/cancel',{version:0,reason:'封楼'},403,outside)
+  await write('/tasks/'+id+'/cancel',{version:0,reason:'封楼'})
+  assert.equal((await request('/tasks/'+id,inspector)).status,'cancelled')
+  await write('/tasks/200/cancel',{version:0,reason:'已完成'},409)
+  assert.equal(run("SELECT COUNT(*) FROM ci_task_event WHERE action='publish' AND task_id="+Number(id)),'1')
+  const today=new Date(Date.now()+28800000).toISOString().slice(0,10)
+  const auto=await write('/plans',{...weekly,shiftKey:'AUTO',schedule:{type:'once',serviceDate:today}})
+  run("UPDATE ci_plan SET status='active' WHERE id="+Number(auto.id))
+  const count=()=>run("SELECT COUNT(*) FROM ci_task WHERE plan_id="+Number(auto.id))
+  for(let n=0;n<20&&count()==='0';n++)await delay(500)
+  assert.equal(count(),'1')
+  await delay(1250)
+  assert.equal(count(),'1')
+  const autoId=run("SELECT id FROM ci_task WHERE plan_id="+Number(auto.id))
+  assert.equal((await request('/tasks/'+autoId,inspector)).points.length,2)
+  console.log('PASS daily auto-dispatch exactly once')
+  console.log('PASS schedule: assignees, rollback, duplicate publish, snapshots, overnight, pause, cancellation')
+}
+
+async function contractCheck() {
+  const dependency=name=>require(path.join(root,'.vendor/spec-check/node_modules',name))
+  const spec=await dependency('@apidevtools/swagger-parser').validate(path.join(root,'docs/openapi.json'))
+  const ajv=new (dependency('ajv'))({strict:false,allErrors:true})
+  dependency('ajv-formats')(ajv)
+  const checked=new Set()
+  return (route,method,status,data)=>{
+    const key=route.split('?')[0].replace(/\/\d+(?=\/|$)/g,'/{id}')
+    const op=spec.paths[key]?.[method]
+    assert.ok(op,'Missing endpoint '+method+' '+key)
+    const response=op.responses[status].content['application/json'].schema
+    assert.ok(ajv.validate(response,data),op.operationId+' '+ajv.errorsText())
+    if(status===200)checked.add(op.operationId)
+    return checked.size
+  }
 }

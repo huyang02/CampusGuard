@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "CampusGuard 校园安全巡检业务接口",
-    "version": "2.0.0",
+    "version": "2.3.0",
     "description": "设计评审用，未部署。以服务端当前账号判定权限。ID 为字符串，日期范围两端含当日，时间戳携带时区偏移。写操作重试复用 requestId。"
   },
   "servers": [
@@ -593,7 +593,8 @@
           "503": {
             "$ref": "#/components/responses/Error503"
           }
-        }
+        },
+        "description": "仅管理员，返回管理辖区及子区域。无权访问的父区域不返回 parentId。"
       }
     },
     "/points": {
@@ -697,7 +698,8 @@
           "503": {
             "$ref": "#/components/responses/Error503"
           }
-        }
+        },
+        "description": "仅管理员，按岗位辖区及其后代过滤。areaId 精确匹配点位所属区域。"
       },
       "post": {
         "tags": [
@@ -712,7 +714,44 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MutationResult"
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 20,
+                      "pattern": "^[1-9][0-9]{0,19}$"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "enabled"
+                      ]
+                    },
+                    "version": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "记录版本，换码时传入此字段"
+                    },
+                    "qrVersion": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "qrContent": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512,
+                      "pattern": "\\S"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "status",
+                    "version",
+                    "qrVersion",
+                    "qrContent"
+                  ]
                 }
               }
             }
@@ -792,12 +831,18 @@
                       "minLength": 1,
                       "maxLength": 512,
                       "pattern": "\\S"
+                    },
+                    "version": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "记录版本，换码时传入此字段"
                     }
                   },
                   "required": [
                     "pointId",
                     "qrVersion",
-                    "qrContent"
+                    "qrContent",
+                    "version"
                   ]
                 }
               }
@@ -882,6 +927,100 @@
             }
           }
         }
+      },
+      "get": {
+        "tags": [
+          "身份与区域"
+        ],
+        "operationId": "listTemplates",
+        "summary": "查询辖区模板及最新发布编号",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "areaId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20,
+              "pattern": "^[1-9][0-9]{0,19}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/TemplateSummary"
+                      },
+                      "minItems": 0
+                    },
+                    "page": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "page",
+                    "total"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
       }
     },
     "/templates/{id}/versions": {
@@ -943,6 +1082,101 @@
               }
             }
           }
+        },
+        "description": "响应 id 为新模板版本编号，version 为模板主记录最新版本。旧版本继续可用。"
+      },
+      "get": {
+        "tags": [
+          "身份与区域"
+        ],
+        "operationId": "listTemplateVersions",
+        "summary": "按发布顺序倒序查看模板历史",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20,
+              "pattern": "^[1-9][0-9]{0,19}$"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PublishedTemplate"
+                      },
+                      "minItems": 0
+                    },
+                    "page": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "page",
+                    "total"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
         }
       }
     },
@@ -992,6 +1226,101 @@
                 "$ref": "#/components/schemas/CreatePlanInput"
               }
             }
+          }
+        },
+        "description": "按 seq 排序，点位与序号分别唯一。点位及模板必须属于执行区域或其下级，巡检员需覆盖该区域。"
+      },
+      "get": {
+        "tags": [
+          "计划与任务"
+        ],
+        "operationId": "listPlans",
+        "summary": "查询辖区巡检计划",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "areaId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20,
+              "pattern": "^[1-9][0-9]{0,19}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PlanSummary"
+                      },
+                      "minItems": 0
+                    },
+                    "page": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "page",
+                    "total"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -1083,7 +1412,8 @@
               }
             }
           }
-        }
+        },
+        "description": "发布范围在计划期内，首尾都计入，最多 31 天。返回匹配班次的任务编号，已生成任务复用。发布后自动补发当天班次，暂停后保留已生成任务。"
       }
     },
     "/plans/{id}/pause": {
@@ -3459,6 +3789,120 @@
           }
         }
       }
+    },
+    "/bindings/organizations": {
+      "get": {
+        "tags": [
+          "身份与区域"
+        ],
+        "operationId": "bindingOrganizations",
+        "summary": "绑定申请可选区域（已登录）",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 20,
+                        "pattern": "^[1-9][0-9]{0,19}$"
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128,
+                        "pattern": "\\S"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/plans/{id}": {
+      "get": {
+        "tags": [
+          "计划与任务"
+        ],
+        "operationId": "getPlan",
+        "summary": "查看计划与按顺序排列的路线",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20,
+              "pattern": "^[1-9][0-9]{0,19}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3660,13 +4104,13 @@
           "code": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128,
+            "maxLength": 80,
             "pattern": "\\S"
           },
           "name": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128,
+            "maxLength": 100,
             "pattern": "\\S"
           },
           "enabled": {
@@ -3675,6 +4119,11 @@
           "qrVersion": {
             "type": "integer",
             "minimum": 0
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "记录版本，换码时传入此字段"
           }
         },
         "required": [
@@ -3683,7 +4132,8 @@
           "code",
           "name",
           "enabled",
-          "qrVersion"
+          "qrVersion",
+          "version"
         ]
       },
       "CheckDefinition": {
@@ -3785,6 +4235,11 @@
           },
           "overdue": {
             "type": "boolean"
+          },
+          "areaName": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1
           }
         },
         "required": [
@@ -3798,7 +4253,8 @@
           "status",
           "checked",
           "total",
-          "overdue"
+          "overdue",
+          "areaName"
         ]
       },
       "TaskPoint": {
@@ -3944,6 +4400,11 @@
               "$ref": "#/components/schemas/TaskPoint"
             },
             "minItems": 1
+          },
+          "areaName": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1
           }
         },
         "required": [
@@ -3958,7 +4419,8 @@
           "checked",
           "total",
           "overdue",
-          "points"
+          "points",
+          "areaName"
         ]
       },
       "ItemResult": {
@@ -4648,13 +5110,13 @@
           "code": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128,
+            "maxLength": 80,
             "pattern": "\\S"
           },
           "name": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128,
+            "maxLength": 100,
             "pattern": "\\S"
           }
         },
@@ -4704,9 +5166,8 @@
           },
           "name": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "pattern": "\\S"
+            "maxLength": 100,
+            "minLength": 1
           },
           "areaId": {
             "type": "string",
@@ -4740,7 +5201,8 @@
             "items": {
               "$ref": "#/components/schemas/CheckDefinition"
             },
-            "minItems": 1
+            "minItems": 1,
+            "maxItems": 100
           }
         },
         "required": [
@@ -4768,7 +5230,7 @@
           "shiftKey": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128,
+            "maxLength": 64,
             "pattern": "\\S"
           },
           "ownerId": {
@@ -4874,7 +5336,8 @@
                 "seq"
               ]
             },
-            "minItems": 1
+            "minItems": 1,
+            "maxItems": 100
           }
         },
         "required": [
@@ -5594,6 +6057,359 @@
         "required": [
           "requestId",
           "selection"
+        ]
+      },
+      "TemplateSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20,
+            "pattern": "^[1-9][0-9]{0,19}$"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "areaId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20,
+            "pattern": "^[1-9][0-9]{0,19}$"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1
+          },
+          "latestVersionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20,
+            "pattern": "^[1-9][0-9]{0,19}$"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "areaId",
+          "name"
+        ]
+      },
+      "PublishedTemplate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20,
+            "pattern": "^[1-9][0-9]{0,19}$"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckDefinition"
+            },
+            "minItems": 1,
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "items"
+        ]
+      },
+      "PlanSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20,
+            "pattern": "^[1-9][0-9]{0,19}$"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "areaId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20,
+            "pattern": "^[1-9][0-9]{0,19}$"
+          },
+          "ownerId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20,
+            "pattern": "^[1-9][0-9]{0,19}$"
+          },
+          "shiftKey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "\\S"
+          },
+          "startLocal": {
+            "type": "string",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+          },
+          "endLocal": {
+            "type": "string",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "once"
+                    ]
+                  },
+                  "serviceDate": {
+                    "type": "string",
+                    "format": "date"
+                  }
+                },
+                "required": [
+                  "type",
+                  "serviceDate"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "weekly"
+                    ]
+                  },
+                  "from": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "to": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "weekdays": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 7
+                    },
+                    "minItems": 1,
+                    "uniqueItems": true
+                  }
+                },
+                "required": [
+                  "type",
+                  "from",
+                  "to",
+                  "weekdays"
+                ]
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "active",
+              "paused"
+            ]
+          },
+          "pointCount": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "areaId",
+          "ownerId",
+          "shiftKey",
+          "startLocal",
+          "endLocal",
+          "schedule",
+          "status",
+          "pointCount"
+        ]
+      },
+      "PlanDetail": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20,
+            "pattern": "^[1-9][0-9]{0,19}$"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "areaId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20,
+            "pattern": "^[1-9][0-9]{0,19}$"
+          },
+          "ownerId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20,
+            "pattern": "^[1-9][0-9]{0,19}$"
+          },
+          "shiftKey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "\\S"
+          },
+          "startLocal": {
+            "type": "string",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+          },
+          "endLocal": {
+            "type": "string",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "once"
+                    ]
+                  },
+                  "serviceDate": {
+                    "type": "string",
+                    "format": "date"
+                  }
+                },
+                "required": [
+                  "type",
+                  "serviceDate"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "weekly"
+                    ]
+                  },
+                  "from": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "to": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "weekdays": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 7
+                    },
+                    "minItems": 1,
+                    "uniqueItems": true
+                  }
+                },
+                "required": [
+                  "type",
+                  "from",
+                  "to",
+                  "weekdays"
+                ]
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "active",
+              "paused"
+            ]
+          },
+          "pointCount": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "pointId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 20,
+                  "pattern": "^[1-9][0-9]{0,19}$"
+                },
+                "templateVersionId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 20,
+                  "pattern": "^[1-9][0-9]{0,19}$"
+                },
+                "seq": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "pointId",
+                "templateVersionId",
+                "seq"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "areaId",
+          "ownerId",
+          "shiftKey",
+          "startLocal",
+          "endLocal",
+          "schedule",
+          "status",
+          "pointCount",
+          "points"
         ]
       }
     },

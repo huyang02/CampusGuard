@@ -1,0 +1,317 @@
+package cn.campusguard;
+
+import com.fasterxml.jackson.databind.*;
+import com.ruoyi.common.core.redis.RedisCache;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.*;
+import java.net.*;
+import java.net.http.*;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.TimeUnit;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.util.UriComponentsBuilder;
+import cn.campusguard.CampusMapper.Filter;
+
+@RestController
+@RequestMapping("/api/v1")
+public class MobileApi {
+    private final CampusMapper db;
+    private final RedisCache sessions;
+    private final ObjectMapper json;
+    private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4)).build();
+    @Value("${campus.wechat.appid:}") private String appId;
+    @Value("${campus.wechat.secret:}") private String secret;
+    @Value("${campus.integration-port:0}") private int testPort;
+
+    private final Bindings bindings;
+    private final PointCatalog catalog;
+    private final Planning planning;
+    private final PlanQueries queries;
+    public MobileApi(PlanQueries queries, Planning planning, PointCatalog catalog, Bindings bindings, CampusMapper db, RedisCache sessions, ObjectMapper json) {
+        this.queries=queries;
+        this.planning=planning;
+        this.catalog=catalog;
+        this.bindings=bindings;
+        this.db=db;
+        this.sessions=sessions;
+        this.json=json;
+    }
+
+    record Login(@NotBlank @Size(max=80) String requestId, @NotBlank @Size(max=512) String code) {}
+    static class Problem extends RuntimeException {
+        final int status;
+        final String code;
+        Problem(int status,String code,String message) {
+            super(message);
+            this.status=status;
+            this.code=code;
+        }
+    }
+
+    @ExceptionHandler(Problem.class)
+    ResponseEntity<?> error(Problem e) {
+        return ResponseEntity.status(e.status).body(Map.of("code",e.code,"message",e.getMessage()));
+    }
+
+    @ExceptionHandler({NumberFormatException.class,org.springframework.validation.BindException.class,
+        org.springframework.http.converter.HttpMessageNotReadableException.class,
+        org.springframework.beans.TypeMismatchException.class})
+    ResponseEntity<?> invalid() {
+        return error(new Problem(422,"INVALID_INPUT","请检查请求参数"));
+    }
+
+    @ExceptionHandler(Exception.class)
+    ResponseEntity<?> unavailable(Exception e) {
+        // Network exceptions may include a URL containing the application secret.
+        org.slf4j.LoggerFactory.getLogger(getClass()).warn("Mobile API failure: {}", e.getClass().getName());
+        return error(new Problem(503,"SERVICE_UNAVAILABLE","服务暂不可用，请稍后重试"));
+    }
+
+    private Problem denied() { return new Problem(403,"OUT_OF_SCOPE","当前身份无权查看该资源"); }
+    private Problem expired() { return new Problem(401,"SESSION_REQUIRED","请重新登录"); }
+
+    private String openId(String code) throws Exception {
+        boolean fixture=testPort>0 && appId.isBlank() && secret.isBlank();
+        if (!fixture && (appId.isBlank() || secret.isBlank()))
+            throw new Problem(503,"WECHAT_UNCONFIGURED","尚未配置微信登录");
+        String url=fixture ? "http://127.0.0.1:"+testPort+"/session" : "https://api.weixin.qq.com/sns/jscode2session";
+        URI uri=UriComponentsBuilder.fromUriString(url)
+            .queryParam("appid","{a}").queryParam("secret","{s}").queryParam("js_code","{c}")
+            .queryParam("grant_type","authorization_code").encode().buildAndExpand(appId,secret,code).toUri();
+        var response=client.send(HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(6)).GET().build(),
+            HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode()!=200) throw new IllegalStateException();
+        var body=json.readTree(response.body());
+        String openid=body.path("openid").asText("");
+        if (openid.isBlank()) throw expired();
+        return openid;
+    }
+
+    @PostMapping("/sessions/wechat")
+    public Object login(@Valid @RequestBody Login login) throws Exception {
+        long id=bindings.resolve(openId(login.code()));
+        var profile=profile(id);
+        String token=UUID.randomUUID().toString();
+        sessions.setCacheObject("cg:session:"+token,id,3600,TimeUnit.SECONDS);
+        return Map.of("sessionToken",token,"expiresAt",Instant.now().plusSeconds(3600),"profile",profile);
+    }
+
+    private long user(String header) {
+        if(header==null || !header.matches("Bearer [a-f0-9-]{36}")) throw expired();
+        Long id=sessions.getCacheObject("cg:session:"+header.substring(7));
+        if(id==null || db.profile(id)==null) throw expired();
+        return id;
+    }
+
+    private Map<String,Object> profile(long id) {
+        var result=db.profile(id);
+        if(result==null) throw denied();
+        result.put("grants","approved".equals(result.get("binding"))?db.grants(id):List.of());
+        return result;
+    }
+
+    @GetMapping("/me")
+    public Object me(@RequestHeader(value="Authorization",required=false) String header) {
+        return profile(user(header));
+    }
+
+    record Application(@NotBlank @Size(max=80) String requestId,
+        @NotNull @Pattern(regexp="[1-9][0-9]{0,18}") String organizationId,
+        @NotBlank @Size(max=64) String personNo) {}
+    record Review(@NotBlank @Size(max=80) String requestId,@NotNull @PositiveOrZero Integer version,
+        @NotNull @Pattern(regexp="approve|reject") String decision,@NotBlank @Size(max=500) String reason) {}
+
+    @GetMapping("/bindings/organizations")
+    public Object organizations(@RequestHeader(value="Authorization",required=false) String header) {
+        user(header);
+        return bindings.organizations();
+    }
+
+    @PostMapping("/bindings")
+    public Object apply(@RequestHeader(value="Authorization",required=false) String header,
+                         @Valid @RequestBody Application input) {
+        return bindings.apply(user(header),input);
+    }
+
+    @GetMapping("/bindings")
+    public Object queue(@RequestHeader(value="Authorization",required=false) String header,
+                         @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="20") int size) {
+        long admin=user(header);
+        role(admin,"managed");
+        return bindings.queue(admin,page,size);
+    }
+
+    @PostMapping("/bindings/{id}/review")
+    public Object review(@RequestHeader(value="Authorization",required=false) String header,
+                          @PathVariable long id,@Valid @RequestBody Review input) {
+        long admin=user(header);
+        role(admin,"managed");
+        return bindings.review(admin,id,input);
+    }
+
+    @GetMapping("/templates")
+    public Object templates(@RequestHeader(value="Authorization",required=false) String header,
+        @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="20") int size,
+        @RequestParam(required=false) Long areaId) {
+        return queries.list(administrator(header),areaId,page,size,false);
+    }
+
+    @GetMapping("/plans")
+    public Object plans(@RequestHeader(value="Authorization",required=false) String header,
+        @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="20") int size,
+        @RequestParam(required=false) Long areaId) {
+        return queries.list(administrator(header),areaId,page,size,true);
+    }
+
+    @GetMapping("/templates/{id}/versions")
+    public Object versions(@RequestHeader(value="Authorization",required=false) String header,
+        @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="20") int size,
+        @PathVariable long id) {
+        return queries.versions(administrator(header),id,page,size);
+    }
+
+    @GetMapping("/plans/{id}")
+    public Object planDetail(@RequestHeader(value="Authorization",required=false) String header,
+        @PathVariable long id) {
+        return queries.detail(administrator(header),id);
+    }
+
+    @GetMapping("/assignees")
+    public Object assignees(@RequestHeader(value="Authorization",required=false) String header,
+        @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="20") int size,
+        @RequestParam(required=false) Long areaId,@RequestParam(required=false) String role) {
+        return planning.assignees(administrator(header),areaId,role,page,size);
+    }
+
+    @PostMapping("/templates")
+    public Object template(@RequestHeader(value="Authorization",required=false) String header,
+        @Valid @RequestBody PlanningInputs.Template input) {
+        return planning.template(administrator(header),input);
+    }
+
+    @PostMapping("/templates/{id}/versions")
+    public Object revision(@RequestHeader(value="Authorization",required=false) String header,
+        @PathVariable long id, @Valid @RequestBody PlanningInputs.Revision input) {
+        return planning.revision(administrator(header),id,input);
+    }
+
+    @PostMapping("/plans")
+    public Object plan(@RequestHeader(value="Authorization",required=false) String header,
+        @Valid @RequestBody PlanningInputs.Plan input) {
+        return planning.plan(administrator(header),input);
+    }
+
+    @PostMapping("/plans/{id}/publish")
+    public Object publish(@RequestHeader(value="Authorization",required=false) String header,
+        @PathVariable long id, @Valid @RequestBody PlanningInputs.Publish input) {
+        return planning.publish(administrator(header),id,input);
+    }
+
+    @PostMapping("/plans/{id}/pause")
+    public Object pause(@RequestHeader(value="Authorization",required=false) String header,
+        @PathVariable long id, @Valid @RequestBody PlanningInputs.Stop input) {
+        return planning.pause(administrator(header),id,input);
+    }
+
+    @PostMapping("/tasks/{id}/cancel")
+    public Object cancel(@RequestHeader(value="Authorization",required=false) String header,
+        @PathVariable long id, @Valid @RequestBody PlanningInputs.Stop input) {
+        return planning.cancel(administrator(header),id,input);
+    }
+
+    private long administrator(String header) {
+        long id=user(header);
+        role(id,"managed");
+        return id;
+    }
+
+    @GetMapping("/areas")
+    public Object areas(@RequestHeader(value="Authorization",required=false) String header,
+        @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="20") int size,
+        @RequestParam(required=false) Long parentId) {
+        return catalog.areas(administrator(header),parentId,page,size);
+    }
+
+    @GetMapping("/points")
+    public Object points(@RequestHeader(value="Authorization",required=false) String header,
+        @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="20") int size,
+        @RequestParam(required=false) Long areaId,@RequestParam(required=false) Boolean enabled) {
+        return catalog.points(administrator(header),areaId,enabled,page,size);
+    }
+
+    @PostMapping("/points")
+    public Object createPoint(@RequestHeader(value="Authorization",required=false) String header,
+        @Valid @RequestBody PointCatalog.Create input) {
+        return catalog.create(administrator(header),input);
+    }
+
+    @PostMapping("/points/{id}/reissue")
+    public Object reissue(@RequestHeader(value="Authorization",required=false) String header,
+        @PathVariable long id,@Valid @RequestBody PointCatalog.Reissue input) {
+        return catalog.reissue(administrator(header),id,input);
+    }
+
+    private String role(long id,String scope) {
+        String value=switch(scope) {
+            case "mine" -> "inspector";
+            case "managed" -> "admin";
+            default -> throw new Problem(422,"INVALID_SCOPE","范围无效");
+        };
+        if(!"approved".equals(profile(id).get("binding")) || db.grants(id).stream().noneMatch(g -> value.equals(g.get("role")))) throw denied();
+        return value;
+    }
+
+    private List<Map<String,Object>> rows(Filter f) {
+        var rows=db.tasks(f);
+        rows.forEach(MobileApi::flags);
+        return rows;
+    }
+
+    private static void flags(Map<String,Object> row) {
+        row.put("overdue", ((Number)row.get("overdue")).intValue()!=0);
+    }
+
+    @GetMapping("/tasks")
+    @Transactional(readOnly=true)
+    public Object list(@RequestHeader(value="Authorization",required=false) String header,
+        @RequestParam(defaultValue="mine") String scope,
+        @RequestParam(defaultValue="1") int page, @RequestParam(defaultValue="20") int size,
+        @RequestParam(required=false) LocalDate from, @RequestParam(required=false) LocalDate to,
+        @RequestParam(required=false) String status, @RequestParam(required=false) Long areaId,
+        @RequestParam(required=false) Boolean overdue) {
+        long id=user(header);
+        if(page<1 || size<1 || size>100 || (areaId!=null && areaId<1)
+            || (from!=null && to!=null && from.isAfter(to))
+            || (status!=null && !Set.of("pending","in_progress","completed","cancelled").contains(status)))
+            throw new Problem(422,"INVALID_INPUT","日期、状态或分页参数有误");
+        var f=new Filter(id,role(id,scope),from,to,status,areaId,overdue,null,(page-1L)*size,size);
+        return Map.of("page",page,"items",rows(f),"total",db.count(f));
+    }
+
+    @GetMapping("/tasks/{taskId}")
+    @Transactional(readOnly=true)
+    public Object detail(@RequestHeader(value="Authorization",required=false) String header,
+        @PathVariable long taskId, @RequestParam(defaultValue="mine") String scope) throws Exception {
+        long id=user(header);
+        var f=new Filter(id,role(id,scope),null,null,null,null,null,taskId,0,1);
+        var rows=rows(f);
+        if(rows.isEmpty()) {
+            if(db.exists(taskId)) throw denied();
+            throw new Problem(404,"RESOURCE_MISSING","任务不存在");
+        }
+        var points=db.points(f);
+        for(var point:points) {
+            flags(point);
+            var snapshot=json.readTree(point.remove("snapshot").toString());
+            point.put("name",snapshot.get("name"));
+            point.put("items",snapshot.get("items"));
+            point.put("actions",List.of());
+        }
+        rows.get(0).put("points",points);
+        return rows.get(0);
+    }
+}

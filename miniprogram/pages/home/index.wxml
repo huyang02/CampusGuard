@@ -1,4 +1,76 @@
 <view class="app">
+  <view wx:if="{{live}}" class="rise">
+    <view class="brand">CampusGuard · {{liveName || '微信登录'}}</view>
+    <view wx:if="{{binding && binding!=='approved'}}" class="rise">
+      <view class="title">{{binding==='noTasks'?'我的身份':'绑定校园身份'}}</view>
+      <view wx:if="{{binding==='pending' || binding==='noTasks'}}" class="panel">
+        <view class="section">{{binding==='pending'?'等待管理员审核':'身份已确认'}}</view>
+        <view class="hint">{{binding==='pending'?'审核通过后，刷新即可查看本人班次。':'当前账号没有巡检岗位，暂时无法查看班次。'}}</view>
+      </view>
+      <view wx:else class="panel">
+        <view class="hint">{{binding==='rejected'?'申请未通过，请核对所属区域和校内编号后重新提交。':'选择排班所属的校区或楼栋，填写学校登记的编号。'}}</view>
+        <picker range="{{organizations}}" range-key="name" bindchange="pickOrganization" disabled="{{busy}}">
+          <view class="line"><view class="name">所属区域</view><text class="muted">{{organization.name || '请选择'}} ›</text></view>
+        </picker>
+        <view class="line">
+          <view class="name">校内编号</view>
+          <input class="person-no" placeholder="学号或工号" maxlength="64" value="{{personNo}}" bindinput="editNumber" disabled="{{busy}}"/>
+        </view>
+        <button class="primary" bindtap="submitBinding" disabled="{{busy}}" loading="{{busy}}">提交绑定申请</button>
+      </view>
+      <view wx:if="{{liveError}}" class="hint gutter">{{liveError}}</view>
+      <button bindtap="refreshBinding" disabled="{{busy}}">刷新审核状态</button>
+    </view>
+    <view wx:else>
+    <view class="title">{{detail ? '班次详情' : '我的班次'}}</view>
+    <picker mode="date" value="{{liveDate}}" bindchange="changeDate">
+      <view class="panel flex">{{liveDate}}<text class="muted">更改日期 ›</text></view>
+    </picker>
+    <view wx:if="{{busy}}" class="panel muted">正在读取班次…</view>
+    <view wx:if="{{liveError}}" class="panel">
+      <view>{{liveError}}</view>
+      <view wx:if="{{tasks.length || detail}}" class="hint">上次读取的内容可能已过期</view>
+      <button class="primary" bindtap="retryLive">重试</button>
+    </view>
+    <view wx:if="{{detail}}" class="rise">
+      <view class="panel shift-card">
+        <view class="flex"><view class="place">{{detail.place}}</view><text class="shift-tag">{{detail.label}}</text></view>
+        <view class="shift-hours">{{detail.hours}}</view>
+        <view class="shift-count">本人已查 {{detail.checked}} / {{detail.total}}</view>
+        <view class="track"><view class="fill" style="width:{{detail.progress}}%"></view></view>
+      </view>
+      <view class="section">巡检路线</view>
+      <view class="panel">
+        <view wx:for="{{detail.points}}" wx:key="id" class="route-stop">
+          <view class="line" bindtap="toggleStop" data-id="{{item.id}}">
+            <view class="initial">{{index+1}}</view>
+            <view class="name">{{item.name}}<view class="muted">{{item.items.length}} 项检查 · {{item.label}}</view></view>
+            <text class="muted">{{expanded===item.id?'收起':'展开'}}</text>
+          </view>
+          <view wx:if="{{expanded===item.id}}" class="reveal">
+            <view wx:for="{{item.items}}" wx:key="key" class="check-standard">
+              <view>{{item.name}}</view>
+              <view class="hint">{{item.standard}}</view>
+              <view class="muted">异常时至少拍摄 {{item.minAbnormalPhotos}} 张照片</view>
+            </view>
+          </view>
+        </view>
+        <view class="hint">当前仅支持查看班次与检查标准</view>
+      </view>
+      <button class="primary" bindtap="backToTasks">返回班次</button>
+    </view>
+    <view wx:if="{{!detail}}">
+      <view wx:if="{{!busy && !liveError && !tasks.length}}" class="panel">当天暂无排班</view>
+      <view wx:for="{{tasks}}" wx:key="id" class="panel shift-card" data-id="{{item.id}}" bindtap="openTask">
+        <view class="flex"><view class="place">{{item.shift}} · {{item.place}}</view><text class="shift-tag">{{item.label}}</text></view>
+        <view class="shift-hours">{{item.hours}}</view>
+        <view class="track"><view class="fill" style="width:{{item.progress}}%"></view></view>
+        <view class="flex muted">本人已查 {{item.checked}} / {{item.total}}<text>查看路线 ›</text></view>
+      </view>
+    </view>
+  </view>
+  </view>
+  <view wx:if="{{!live}}">
   <view wx:if="{{choosing}}" class="rise">
     <view class="brand"><view class="seal"><view class="draw"></view></view>CampusInspect</view>
     <view class="title">校安巡检</view>
@@ -104,5 +176,6 @@
       <button class="nav {{tab===2?'active':''}}" data-tab="2" bindtap="switchTab"><view class="icon i2"></view>消息</button>
       <button class="nav {{tab===3?'active':''}}" data-tab="3" bindtap="switchTab"><view class="icon i3"></view>我的</button>
     </view>
+  </view>
   </view>
 </view>

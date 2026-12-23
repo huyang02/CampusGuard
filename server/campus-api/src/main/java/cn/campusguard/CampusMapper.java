@@ -1,0 +1,28 @@
+package cn.campusguard;
+
+import java.time.LocalDate;
+import java.util.*;
+import org.apache.ibatis.annotations.*;
+
+@Mapper
+public interface CampusMapper {
+
+    @Select("SELECT CAST(id AS CHAR) AS id, display_name AS name, binding FROM ci_account WHERE id=#{id} AND binding!='disabled' AND binding_key IS NOT NULL")
+    Map<String,Object> profile(long id);
+
+    @Select("""
+        SELECT r.role_code AS role, CAST(a.area_id AS CHAR) AS areaId
+        FROM ci_account_role r JOIN ci_account_area a ON a.account_role_id=r.id
+        WHERE r.user_id=#{id} ORDER BY r.id,a.area_id
+        """)
+    List<Map<String,String>> grants(long id);
+
+    record Filter(long user, String role, LocalDate from, LocalDate to, String status,
+                  Long areaId, Boolean overdue, Long id, long offset, int size) {}
+
+    long count(Filter filter);
+    List<Map<String,Object>> tasks(Filter filter);
+    List<Map<String,Object>> points(Filter filter);
+    @Select("SELECT EXISTS(SELECT 1 FROM ci_task WHERE id=#{id})")
+    boolean exists(long id);
+}

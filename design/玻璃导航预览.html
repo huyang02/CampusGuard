@@ -157,12 +157,99 @@ button.circle{position:relative}
 .event img{width:calc(150 * var(--u));height:calc(96 * var(--u))}
 @media(prefers-reduced-motion:reduce){.ticket,.line,.radio,.done,.active .i1::before,.active .i2{animation:none;transition:none}}
 
+.person-no{width:calc(340 * var(--u));text-align:right;font-size:calc(30 * var(--u));height:calc(90 * var(--u))}
+
+.shift-card .place{font-size:calc(32 * var(--u));font-weight:600;min-width:0;overflow-wrap:anywhere}
+.shift-card .flex{gap:calc(16 * var(--u))}
+.shift-tag{flex:none;padding:calc(8 * var(--u)) calc(18 * var(--u));border-radius:calc(40 * var(--u));background:#f3f4f6;color:#45454a;font-size:calc(24 * var(--u))}
+.shift-hours{font-size:calc(42 * var(--u));font-weight:600;font-variant-numeric:tabular-nums;margin:calc(22 * var(--u)) 0;letter-spacing:calc(-1 * var(--u))}
+.shift-count{font-size:calc(26 * var(--u));color:#63636a}
+.shift-card .track{height:calc(10 * var(--u));background:#ececf0;border-radius:calc(12 * var(--u));overflow:hidden;margin:calc(24 * var(--u)) 0}
+.shift-card .fill{height:100%;background:#19191c;border-radius:calc(12 * var(--u))}
+.route-stop .name,.check-standard{overflow-wrap:anywhere;min-width:0}
+.route-stop .initial{margin-right:0;width:calc(64 * var(--u));height:calc(64 * var(--u));border-radius:calc(22 * var(--u))}
+.route-stop .line{min-height:calc(132 * var(--u))}
+.check-standard{background:#f4f4f6;padding:calc(24 * var(--u));margin:calc(12 * var(--u)) 0;border-radius:calc(24 * var(--u));font-weight:600}
+.check-standard .hint{color:#37373c;margin:calc(10 * var(--u)) 0}
+
 .app{min-height:100%;padding-bottom:118px}
 #toast{position:absolute;z-index:20;bottom:108px;left:50%;transform:translateX(-50%);background:#111114ed;color:white;white-space:nowrap;max-width:95%;font-size:14px;padding:12px 18px;border-radius:24px}
 dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;border-radius:20px}dialog img{width:100%;max-height:78vh;object-fit:contain}
 [hidden]{display:none!important}@media(max-width:430px){.screen{border-radius:0;height:100dvh;width:100vw;--u:.13333333vw}}
 </style><div class="screen"><header><b>校安巡检</b><span>本地演示</span></header><main></main><div id="toast" hidden></div></div>
 <dialog><img alt="现场照片"><button>关闭大图</button></dialog><template id="home"><div class="app">
+  <div data-if="{{live}}" class="rise">
+    <div class="brand">CampusGuard · {{liveName || '微信登录'}}</div>
+    <div data-if="{{binding && binding!=='approved'}}" class="rise">
+      <div class="title">{{binding==='noTasks'?'我的身份':'绑定校园身份'}}</div>
+      <div data-if="{{binding==='pending' || binding==='noTasks'}}" class="panel">
+        <div class="section">{{binding==='pending'?'等待管理员审核':'身份已确认'}}</div>
+        <div class="hint">{{binding==='pending'?'审核通过后，刷新即可查看本人班次。':'当前账号没有巡检岗位，暂时无法查看班次。'}}</div>
+      </div>
+      <div data-else class="panel">
+        <div class="hint">{{binding==='rejected'?'申请未通过，请核对所属区域和校内编号后重新提交。':'选择排班所属的校区或楼栋，填写学校登记的编号。'}}</div>
+        <picker range="{{organizations}}" range-key="name" bindchange="pickOrganization" disabled="{{busy}}">
+          <div class="line"><div class="name">所属区域</div><span class="muted">{{organization.name || '请选择'}} ›</span></div>
+        </picker>
+        <div class="line">
+          <div class="name">校内编号</div>
+          <input class="person-no" placeholder="学号或工号" maxlength="64" value="{{personNo}}" bindinput="editNumber" disabled="{{busy}}"/>
+        </div>
+        <button class="primary" data-tap="submitBinding" disabled="{{busy}}" loading="{{busy}}">提交绑定申请</button>
+      </div>
+      <div data-if="{{liveError}}" class="hint gutter">{{liveError}}</div>
+      <button data-tap="refreshBinding" disabled="{{busy}}">刷新审核状态</button>
+    </div>
+    <div data-else>
+    <div class="title">{{detail ? '班次详情' : '我的班次'}}</div>
+    <picker mode="date" value="{{liveDate}}" bindchange="changeDate">
+      <div class="panel flex">{{liveDate}}<span class="muted">更改日期 ›</span></div>
+    </picker>
+    <div data-if="{{busy}}" class="panel muted">正在读取班次…</div>
+    <div data-if="{{liveError}}" class="panel">
+      <div>{{liveError}}</div>
+      <div data-if="{{tasks.length || detail}}" class="hint">上次读取的内容可能已过期</div>
+      <button class="primary" data-tap="retryLive">重试</button>
+    </div>
+    <div data-if="{{detail}}" class="rise">
+      <div class="panel shift-card">
+        <div class="flex"><div class="place">{{detail.place}}</div><span class="shift-tag">{{detail.label}}</span></div>
+        <div class="shift-hours">{{detail.hours}}</div>
+        <div class="shift-count">本人已查 {{detail.checked}} / {{detail.total}}</div>
+        <div class="track"><div class="fill" style="width:{{detail.progress}}%"></div></div>
+      </div>
+      <div class="section">巡检路线</div>
+      <div class="panel">
+        <div data-for="{{detail.points}}" wx:key="id" class="route-stop">
+          <div class="line" data-tap="toggleStop" data-id="{{item.id}}">
+            <div class="initial">{{index+1}}</div>
+            <div class="name">{{item.name}}<div class="muted">{{item.items.length}} 项检查 · {{item.label}}</div></div>
+            <span class="muted">{{expanded===item.id?'收起':'展开'}}</span>
+          </div>
+          <div data-if="{{expanded===item.id}}" class="reveal">
+            <div data-for="{{item.items}}" wx:key="key" class="check-standard">
+              <div>{{item.name}}</div>
+              <div class="hint">{{item.standard}}</div>
+              <div class="muted">异常时至少拍摄 {{item.minAbnormalPhotos}} 张照片</div>
+            </div>
+          </div>
+        </div>
+        <div class="hint">当前仅支持查看班次与检查标准</div>
+      </div>
+      <button class="primary" data-tap="backToTasks">返回班次</button>
+    </div>
+    <div data-if="{{!detail}}">
+      <div data-if="{{!busy && !liveError && !tasks.length}}" class="panel">当天暂无排班</div>
+      <div data-for="{{tasks}}" wx:key="id" class="panel shift-card" data-id="{{item.id}}" data-tap="openTask">
+        <div class="flex"><div class="place">{{item.shift}} · {{item.place}}</div><span class="shift-tag">{{item.label}}</span></div>
+        <div class="shift-hours">{{item.hours}}</div>
+        <div class="track"><div class="fill" style="width:{{item.progress}}%"></div></div>
+        <div class="flex muted">本人已查 {{item.checked}} / {{item.total}}<span>查看路线 ›</span></div>
+      </div>
+    </div>
+  </div>
+  </div>
+  <div data-if="{{!live}}">
   <div data-if="{{choosing}}" class="rise">
     <div class="brand"><div class="seal"><div class="draw"></div></div>CampusInspect</div>
     <div class="title">校安巡检</div>
@@ -268,6 +355,7 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
       <button class="nav {{tab===2?'active':''}}" data-tab="2" data-tap="switchTab"><div class="icon i2"></div>消息</button>
       <button class="nav {{tab===3?'active':''}}" data-tab="3" data-tap="switchTab"><div class="icon i3"></div>我的</button>
     </div>
+  </div>
   </div>
 </div>
 </template><template id="inspection"><div class="app">
@@ -596,13 +684,142 @@ function sample(){
 }
 module.exports={roles,points,states,select,read,draft,submit,report,advance,markRead,dashboard,sample,reset:()=>wx.removeStorageSync(key)}
 
+return module.exports})({});
+modules["../../api/live"]=(function(module){// Only the WeChat runtime uses this transport. No local demo fallback.
+const base = 'http://127.0.0.1:8080/api/v1'
+function request(route, token, data) {
+  return new Promise((resolve,reject)=>wx.request({
+    url:base+route, method:data?'POST':'GET', data, timeout:10000,
+    header:token?{Authorization:'Bearer '+token}:{},
+    success({statusCode,data}) {
+      if(statusCode===200) return resolve(data)
+      reject(Object.assign(new Error((data && data.message)||'服务暂不可用'),{statusCode}))
+    },
+    fail:()=>reject(new Error('无法连接服务器，请检查网络后重试'))
+  }))
+}
+async function login() {
+  const code=await new Promise((resolve,reject)=>wx.login({
+    success:r=>r.code?resolve(r.code):reject(new Error('未取得登录凭证')),
+    fail:()=>reject(new Error('微信登录失败'))
+  }))
+  return (await request('/sessions/wechat',null,{code,requestId:'wx-'+Date.now()})).sessionToken
+}
+const labels={pending:'待执行',in_progress:'进行中',completed:'已完成',cancelled:'已取消',
+  inspected:'已实查',verified:'已核验',blocked:'无法进入',makeup:'待补巡'}
+const shanghaiTime=value=>new Date(Date.parse(value)+8*3600000).toISOString()
+function decorate(t){
+  const start=shanghaiTime(t.startAt), end=shanghaiTime(t.dueAt)
+  const tomorrow=start.slice(0,10)!==end.slice(0,10)
+  return {...t,label:t.overdue?'已逾期':labels[t.status],
+    shift:({AM:'早班',PM:'晚班',NIGHT:'夜班'})[t.shiftKey]||t.shiftKey,
+    place:t.areaName||'区域 '+t.areaId,progress:t.total?100*t.checked/t.total:0,
+    hours:start.slice(11,16)+' – '+(tomorrow?'次日 ':'')+end.slice(11,16)}
+}
+module.exports={
+  startLive(){
+    this.setData({live:true,liveDate:new Date(Date.now()+28800000).toISOString().slice(0,10)})
+    return this.loadLive()
+  },
+  pickOrganization(e){
+    const org=this.data.organizations[Number(e.detail.value)]
+    this.setData({organization:org,liveError:''})
+  },
+  editNumber(e){this.setData({personNo:e.detail.value,liveError:''})},
+  async submitBinding(){
+    if(this.data.busy)return
+    const personNo=(this.data.personNo||'').trim()
+    const organizationId=this.data.organization && this.data.organization.id
+    if(!organizationId||!personNo){
+      this.setData({liveError:'请选择所属区域并填写学号或工号'})
+      return
+    }
+    if(!this.application||this.application.personNo!==personNo||this.application.organizationId!==organizationId)
+      this.application={organizationId,personNo,requestId:'binding-'+Date.now()}
+    const seq=++this.seq
+    this.setData({busy:true,liveError:''})
+    try {
+      await request('/bindings',this.session,this.application)
+      if(seq!==this.seq)return
+      this.application=null
+      this.setData({binding:'pending',busy:false,personNo:'',organization:null})
+    } catch(e){
+      if(seq!==this.seq)return
+      if(e.statusCode===401||e.statusCode===409){
+        this.session=null
+        this.application=null
+        return this.loadLive()
+      }
+      this.setData({busy:false,liveError:e.message})
+    }
+  },
+  refreshBinding(){this.session=null;return this.loadLive()},
+  changeDate(e){
+    this.setData({liveDate:e.detail.value,tasks:[],detail:null})
+    return this.loadLive()
+  },
+  toggleStop(e){
+    const id=e.currentTarget.dataset.id
+    this.setData({expanded:this.data.expanded===id?null:id})
+  },
+  openTask(e){return this.loadLive(e.currentTarget.dataset.id)},
+  backToTasks(){this.setData({detail:null});return this.loadLive()},
+  retryLive(){return this.loadLive(this.liveTaskId)},
+  async loadLive(taskId){
+    this.liveTaskId=taskId
+    const seq=this.seq=(this.seq||0)+1
+    this.setData({busy:true,liveError:''})
+    try {
+      const token=this.session||await login()
+      if(seq!==this.seq)return
+      this.session=token
+      const me=await request('/me',token)
+      if(seq!==this.seq)return
+      if(me.binding!=='approved'){
+        const organizations=me.binding==='pending'?[]:await request('/bindings/organizations',token)
+        if(seq===this.seq)this.setData({binding:me.binding,organizations,liveName:'',tasks:[],detail:null,busy:false})
+        return
+      }
+      if(!me.grants.some(g=>g.role==='inspector')){
+        this.setData({binding:'noTasks',liveName:me.name,tasks:[],detail:null,busy:false})
+        return
+      }
+      this.setData({binding:'approved'})
+      const date=this.data.liveDate
+      let update
+      if(taskId){
+        const detail=decorate(await request('/tasks/'+taskId,token))
+        detail.points=detail.points.map(p=>({...p,label:labels[p.status]}))
+        update={detail,expanded:null}
+      } else {
+        const tasks=[]
+        for(let page=1;;page++){
+          const result=await request('/tasks?size=100&page='+page+'&from='+date+'&to='+date,token)
+          tasks.push(...result.items.map(decorate))
+          if(!result.items.length||tasks.length>=result.total)break
+        }
+        update={tasks,detail:null}
+      }
+      if(seq===this.seq)this.setData({...update,liveName:me.name,busy:false})
+    }catch(e){
+      if(seq!==this.seq)return
+      const clear=[401,403,404].includes(e.statusCode)
+      if(clear){this.session=null;this.liveTaskId=null}
+      this.setData({busy:false,liveError:e.message,...(clear?{detail:null,tasks:[],liveName:''}:{})})
+    }
+  },
+  onUnload(){this.seq=(this.seq||0)+1;this.session=null}
+}
+
 return module.exports})({})
 const factories={home:function(Page){const api=require('../../api/inspection')
 const ui=require('../../utils/ui')
+const live=require('../../api/live')
 Page({
-  data:{roles:api.roles,tab:0,filter:0,ticks:Array.from({length:48},(_,i)=>i),choosing:false,error:''},
-  onLoad(q){this.setData({tab:Number(q.tab)||0})},
-  onShow(){this.refresh()},
+  ...live,
+  data:{live:false,busy:false,liveError:'',liveName:'',expanded:null,binding:'',personNo:'',organization:null,organizations:[],tasks:[],detail:null,roles:api.roles,tab:0,filter:0,ticks:Array.from({length:48},(_,i)=>i),choosing:false,error:''},
+  onLoad(q){if(q.mode==='live')return this.startLive();this.setData({tab:Number(q.tab)||0})},
+  onShow(){if(!this.data.live)this.refresh()},
   refresh(enter=false){
     const d=new Date()
     const info=api.dashboard()
