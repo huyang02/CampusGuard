@@ -40,12 +40,22 @@
     FROM visible v JOIN ci_task_point p ON p.id=v.id JOIN ci_task t ON t.id=p.task_id
     GROUP BY t.id ORDER BY t.start_at DESC,t.id DESC LIMIT #{size} OFFSET #{offset}
   </select>
+  <sql id="active">
+    (t.status IN ('pending','in_progress') AND q.enabled=1 AND t.start_at &lt;= UTC_TIMESTAMP(3)
+      AND (UTC_TIMESTAMP(3) &lt; t.due_at OR p.status='makeup'
+           OR (p.status='verified' AND p.verified_at &gt;= t.due_at)))
+  </sql>
   <select id="points" resultType="map">
     <include refid="visible"/>
-    SELECT CAST(p.id AS CHAR) AS id,CAST(p.point_id AS CHAR) AS pointId,p.seq,p.version,p.status,
+    SELECT CAST(p.id AS CHAR) AS id,CAST(p.point_id AS CHAR) AS pointId,p.seq,p.version,
+      IF(p.status='verified' AND (p.verified_qr_version!=q.qr_version OR q.enabled=0),'pending',p.status) AS status,
+      <include refid="active"/> AS active,
+      (<include refid="active"/> AND (p.status IN ('pending','makeup')
+        OR (p.status='verified' AND p.verified_qr_version!=q.qr_version))) AS scannable,
       p.snapshot_json AS snapshot, CAST(i.id AS CHAR) AS inspectionId,
       (p.status!='inspected' AND <include refid="late"/>) AS overdue
     FROM visible v JOIN ci_task_point p ON p.id=v.id JOIN ci_task t ON t.id=p.task_id
+    JOIN ci_point q ON q.id=p.point_id
     LEFT JOIN ci_inspection i ON i.task_point_id=p.id ORDER BY p.seq
   </select>
 </mapper>

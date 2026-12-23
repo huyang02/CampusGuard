@@ -89,6 +89,7 @@ function bind(el,p){
     if(el.hidden)return
     for(const [k,fn] of attrs){
       let val=fn(d)??''
+      if(k==='disabled'){el.toggleAttribute(k,Boolean(val));continue}
       if(k==='src')val=assets[val]||val
       if(k==='value'&&el.value!==val)el.value=val
       if(el.getAttribute(k)!==String(val))el.setAttribute(k,val)

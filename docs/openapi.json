@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "CampusGuard 校园安全巡检业务接口",
-    "version": "2.3.0",
+    "version": "2.4.0",
     "description": "设计评审用，未部署。以服务端当前账号判定权限。ID 为字符串，日期范围两端含当日，时间戳携带时区偏移。写操作重试复用 requestId。"
   },
   "servers": [
@@ -1815,7 +1815,8 @@
               }
             }
           }
-        }
+        },
+        "description": "使用任务点位 id 与其 version。本人班次可核验时 actions 包含 verify。换码后旧码失效，核验不增加实查进度。"
       }
     },
     "/attachments": {

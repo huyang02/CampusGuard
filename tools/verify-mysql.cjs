@@ -137,6 +137,7 @@ async function checkCampus({work,password,port,start,run,delay}) {
   run(read('sql/04_binding_grants.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
   run(read('sql/05_point_grants.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
   run(read('sql/06_planning_grants.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
+  run(read('sql/07_verification_grants.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
   const stub=http.createServer((req,res)=>{
     const code=new URL(req.url,'http://localhost').searchParams.get('js_code')
     res.end(JSON.stringify({openid:'fixture-'+code}))
@@ -273,7 +274,7 @@ async function checkCampus({work,password,port,start,run,delay}) {
     assert.equal((await request(day+'&scope=managed',m)).total,1)
     await testMobile(url)
     await testPlans(request,run,m,i,outside,url)
-    if(validate){assert.equal(validated,23); console.log('PASS OpenAPI responses: '+validated+' endpoints')}
+    if(validate){assert.equal(validated,24); console.log('PASS OpenAPI responses: '+validated+' endpoints')}
     run("UPDATE ci_account SET binding='disabled' WHERE id=2")
     await request('/me',other,401)
     console.log('PASS CampusGuard M1 HTTP: simulated WeChat, grants, dates, ownership, snapshots, revocation')
@@ -437,6 +438,37 @@ async function testPlans(request,run,admin,inspector,outside,url) {
   assert.equal(count(),'1')
   const autoId=run("SELECT id FROM ci_task WHERE plan_id="+Number(auto.id))
   assert.equal((await request('/tasks/'+autoId,inspector)).points.length,2)
+  {
+    const first=await write('/points/101/reissue',{version:0,reason:'发放测试码'})
+    const details=()=>request('/tasks/'+autoId,inspector)
+    const point=(await details()).points[0]
+    const path='/task-points/'+point.id+'/verify'
+    const scan={requestId:randomUUID(),qrContent:first.qrContent,version:point.version}
+    const send=(body,status=200,token=inspector)=>request(path,token,status,body)
+    run("UPDATE ci_task SET start_at=UTC_TIMESTAMP()+INTERVAL 1 HOUR,due_at=UTC_TIMESTAMP()+INTERVAL 2 HOUR WHERE id="+Number(autoId))
+    await send(scan,409)
+    run("UPDATE ci_task SET start_at=UTC_TIMESTAMP()-INTERVAL 1 HOUR,due_at=UTC_TIMESTAMP()+INTERVAL 1 HOUR WHERE id="+Number(autoId))
+    await send(scan,403,outside)
+    await send({...scan,qrContent:'CI:A:1:LOBBY'},422)
+    assert.deepEqual((await details()).points[0].actions,['verify'])
+    assert.deepEqual((await request('/tasks/'+autoId+'?scope=managed',admin)).points[0].actions,[])
+    const [a,b]=await Promise.all([send(scan),send(scan)])
+    assert.deepEqual(a,b)
+    assert.equal(a.status,'verified')
+    assert.deepEqual(a.actions,[])
+    assert.equal((await details()).status,'in_progress')
+    assert.equal((await details()).checked,0)
+    await send({...scan,requestId:randomUUID()},409)
+    const next=await write('/points/101/reissue',{version:first.version,reason:'测试换码'})
+    await send(scan,422)
+    const refreshed=(await details()).points[0]
+    assert.equal(refreshed.status,'pending')
+    assert.deepEqual(refreshed.actions,['verify'])
+    await send({requestId:randomUUID(),version:refreshed.version,qrContent:next.qrContent})
+    run("UPDATE ci_point SET enabled=0 WHERE id=101")
+    await send({...scan,qrContent:next.qrContent},409)
+    console.log('PASS QR: early, scope, wrong, concurrent, progress, stale code, rescan and disabled')
+  }
   console.log('PASS daily auto-dispatch exactly once')
   console.log('PASS schedule: assignees, rollback, duplicate publish, snapshots, overnight, pause, cancellation')
 }

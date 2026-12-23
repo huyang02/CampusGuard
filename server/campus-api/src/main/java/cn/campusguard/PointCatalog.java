@@ -99,7 +99,7 @@ public class PointCatalog {
             """,from,args,page,size);
     }
 
-    private String content(long point,long qrVersion) {
+    String content(long point,long qrVersion) {
         if(key.length()<32) throw new Problem(503,"QR_UNCONFIGURED","尚未配置点位签名密钥");
         String body="CG1:"+point+":"+qrVersion;
         try {
@@ -117,7 +117,7 @@ public class PointCatalog {
         sql.queryForObject("SELECT id FROM ci_account WHERE id=? FOR UPDATE",Long.class,admin);
     }
 
-    private Object receipt(long admin,String op,String request,String payload) {
+    Object receipt(long admin,String op,String request,String payload) {
         var rows=sql.query("""
             SELECT payload_summary=SHA2(?,256),response_snapshot->'$.response'
               FROM ci_request_log WHERE user_id=? AND operation=? AND request_id=?

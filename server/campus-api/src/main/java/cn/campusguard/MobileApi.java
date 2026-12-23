@@ -31,7 +31,9 @@ public class MobileApi {
     private final PointCatalog catalog;
     private final Planning planning;
     private final PlanQueries queries;
-    public MobileApi(PlanQueries queries, Planning planning, PointCatalog catalog, Bindings bindings, CampusMapper db, RedisCache sessions, ObjectMapper json) {
+    private final Verification verification;
+    public MobileApi(Verification verification, PlanQueries queries, Planning planning, PointCatalog catalog, Bindings bindings, CampusMapper db, RedisCache sessions, ObjectMapper json) {
+        this.verification=verification;
         this.queries=queries;
         this.planning=planning;
         this.catalog=catalog;
@@ -223,6 +225,17 @@ public class MobileApi {
         return planning.cancel(administrator(header),id,input);
     }
 
+    record Scan(@NotBlank @Size(max=80) String requestId, @NotNull @PositiveOrZero Long version,
+                @NotBlank @Size(max=512) String qrContent) {}
+
+    @PostMapping("/task-points/{id}/verify")
+    public Object verify(@RequestHeader(value="Authorization",required=false) String header,
+                         @PathVariable long id, @Valid @RequestBody Scan body) {
+        long inspector=user(header);
+        role(inspector,"mine");
+        return verification.verify(inspector,id,body);
+    }
+
     private long administrator(String header) {
         long id=user(header);
         role(id,"managed");
@@ -304,13 +317,7 @@ public class MobileApi {
             throw new Problem(404,"RESOURCE_MISSING","任务不存在");
         }
         var points=db.points(f);
-        for(var point:points) {
-            flags(point);
-            var snapshot=json.readTree(point.remove("snapshot").toString());
-            point.put("name",snapshot.get("name"));
-            point.put("items",snapshot.get("items"));
-            point.put("actions",List.of());
-        }
+        for(var point:points) verification.present(point,"mine".equals(scope));
         rows.get(0).put("points",points);
         return rows.get(0);
     }

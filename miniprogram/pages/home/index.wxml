@@ -48,6 +48,9 @@
             <text class="muted">{{expanded===item.id?'收起':'展开'}}</text>
           </view>
           <view wx:if="{{expanded===item.id}}" class="reveal">
+            <button wx:if="{{item.canScan}}" class="primary" bindtap="scanLive" data-id="{{item.id}}" loading="{{scanning}}" disabled="{{busy || scanning}}">扫码核验点位</button>
+            <view wx:if="{{scanError}}" class="hint">{{scanError}}</view>
+            <view wx:if="{{item.status==='verified'}}" class="hint">点位已核验，尚未提交检查结果</view>
             <view wx:for="{{item.items}}" wx:key="key" class="check-standard">
               <view>{{item.name}}</view>
               <view class="hint">{{item.standard}}</view>
@@ -55,7 +58,7 @@
             </view>
           </view>
         </view>
-        <view class="hint">当前仅支持查看班次与检查标准</view>
+        <view class="hint">核验不计入实查进度，检查表提交暂未开放</view>
       </view>
       <button class="primary" bindtap="backToTasks">返回班次</button>
     </view>

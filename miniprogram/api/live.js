@@ -50,7 +50,7 @@ module.exports={
     if(!this.application||this.application.personNo!==personNo||this.application.organizationId!==organizationId)
       this.application={organizationId,personNo,requestId:'binding-'+Date.now()}
     const seq=++this.seq
-    this.setData({busy:true,liveError:''})
+    this.setData({scanError:"",busy:true,liveError:''})
     try {
       await request('/bindings',this.session,this.application)
       if(seq!==this.seq)return
@@ -71,9 +71,45 @@ module.exports={
     this.setData({liveDate:e.detail.value,tasks:[],detail:null})
     return this.loadLive()
   },
+  async scanLive(e){
+    if(this.data.busy||this.data.scanning||!this.data.detail)return
+    const task=this.data.detail.id
+    const point=this.data.detail.points.find(p=>p.id===e.currentTarget.dataset.id)
+    if(!point||!point.canScan)return
+    const seq=this.seq
+    this.setData({scanning:true,scanError:''})
+    try {
+      const qrContent=await new Promise((resolve,reject)=>wx.scanCode({
+        onlyFromCamera:true,scanType:['qrCode'],
+        success:r=>resolve(r.result),
+        fail:e=>/cancel/i.test(e.errMsg||'')?resolve(null):reject(new Error('无法扫码，请检查相机权限'))
+      }))
+      if(!qrContent||seq!==this.seq)return
+      const old=this.pendingScan
+      if(!old||old.id!==point.id||old.body.version!==point.version||old.body.qrContent!==qrContent)
+        this.pendingScan={id:point.id,body:{requestId:'verify-'+Date.now(),version:point.version,qrContent}}
+      await request('/task-points/'+point.id+'/verify',this.session,this.pendingScan.body)
+      if(seq!==this.seq)return
+      this.pendingScan=null
+      await this.loadLive(task)
+      if(this.data.detail&&this.data.detail.id===task&&!this.data.liveError){
+        this.setData({expanded:point.id})
+        if(this.data.detail.points.some(p=>p.id===point.id&&p.status==='verified'))
+          wx.showToast({title:'点位已核验',icon:'success'})
+      }
+    }catch(err){
+      if(seq!==this.seq)return
+      if([401,403,404,409].includes(err.statusCode)){
+        this.pendingScan=null
+        if(err.statusCode===401)this.session=null
+        await this.loadLive(task)
+        wx.showToast({title:err.message,icon:'none'})
+      }else this.setData({scanError:err.message})
+    }finally{this.setData({scanning:false})}
+  },
   toggleStop(e){
     const id=e.currentTarget.dataset.id
-    this.setData({expanded:this.data.expanded===id?null:id})
+    this.setData({scanError:"",expanded:this.data.expanded===id?null:id})
   },
   openTask(e){return this.loadLive(e.currentTarget.dataset.id)},
   backToTasks(){this.setData({detail:null});return this.loadLive()},
@@ -81,7 +117,7 @@ module.exports={
   async loadLive(taskId){
     this.liveTaskId=taskId
     const seq=this.seq=(this.seq||0)+1
-    this.setData({busy:true,liveError:''})
+    this.setData({busy:true,liveError:'',scanError:''})
     try {
       const token=this.session||await login()
       if(seq!==this.seq)return
@@ -102,7 +138,7 @@ module.exports={
       let update
       if(taskId){
         const detail=decorate(await request('/tasks/'+taskId,token))
-        detail.points=detail.points.map(p=>({...p,label:labels[p.status]}))
+        detail.points=detail.points.map(p=>({...p,label:labels[p.status],canScan:(p.actions||[]).includes('verify')}))
         update={detail,expanded:null}
       } else {
         const tasks=[]

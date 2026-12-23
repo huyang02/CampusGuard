@@ -17,12 +17,18 @@ async function run() {
         const task={id:'1000',areaName:'教学楼 A 栋',shiftKey:'NIGHT',checked:1,total:3,
           startAt:'2030-01-07T15:30:00Z',dueAt:'2030-01-07T16:30:00Z',status:'in_progress'}
         const points=['一楼大厅','三楼走廊','二楼东侧楼梯口'].map((name,index)=>({
-          id:String(index+1),name,status:index?'pending':'inspected',
+          id:String(index+1),name,status:index?'pending':'inspected',version:0,actions:index?['verify']:[],
           items:[{name:'消防通道',standard:'通道保持畅通，疏散标识清晰可见。',minAbnormalPhotos:1}]
         }))
         wx.login=opts=>opts.success({code:'test'})
+        wx.scanCode=opts=>opts.success({result:'test-qr'})
         wx.request=opts=>{
           const route=opts.url.split('/api/v1')[1].split('?')[0]
+          if(route==='/task-points/2/verify'){
+            if(opts.data.qrContent!=='test-qr'||opts.data.version!==0)throw Error('Bad verification input')
+            Object.assign(points[1],{status:'verified',actions:[],version:1})
+            return opts.success({statusCode:200,data:points[1]})
+          }
           const data={
             '/sessions/wechat':{sessionToken:'test'},
             '/me':{name:'林澈',grants:[{role:'inspector'}],binding:'approved'},
@@ -43,6 +49,9 @@ async function run() {
       await p.waitForTimeout(410)
       assert.ok(await p.evaluate(()=>document.querySelector('main').scrollWidth<=document.querySelector('main').clientWidth))
       await p.screenshot({path:'.vendor/route-'+width+'.png'})
+      await p.locator('[data-tap=scanLive]:visible').click()
+      await p.getByText('点位已核验，尚未提交检查结果').filter({visible:true}).waitFor()
+      assert.equal(await p.locator('[data-tap=scanLive]:visible').count(),0)
       await row.click()
       assert.equal(await check.count(),0)
       await p.locator('[data-tap=backToTasks]:visible').click()

@@ -23,7 +23,7 @@ node tools/verify-mysql.cjs --campus
 
 ## 接口范围
 
-[契约](../docs/openapi.json) 中已接入 POST /sessions/wechat、GET /me、GET /tasks、GET /tasks/{id} 和下节 4 个绑定操作，共同前缀 /api/v1。会话令牌有效期一小时，客户端只在页面内存中保存。登录失败重新获取微信 code。任务按班次开始日筛选，mine 按实际点位负责人过滤，managed 需管理员授权。详情 actions 为空，不允许真实提交。另已实现区域、点位、模板、计划、调度及取消。
+[契约](../docs/openapi.json) 中已接入 POST /sessions/wechat、GET /me、GET /tasks、GET /tasks/{id} 和下节 4 个绑定操作，共同前缀 /api/v1。会话令牌有效期一小时，客户端只在页面内存中保存。登录失败重新获取微信 code。任务按班次开始日筛选，mine 按实际点位负责人过滤，managed 需管理员授权。详情 actions 包含 verify 时可核验，暂未开放真实检查提交。另已实现区域、点位、模板、计划、调度及取消。
 
 ## 微信绑定申请与审核
 
@@ -43,8 +43,14 @@ node tools/verify-mysql.cjs --campus
 1. GET /areas 查看管理员辖区及其下级区域。parentId 筛选直属子区域。GET /points?areaId=11&enabled=true 查询直接挂在 11 号区域的点位。两者均先过滤辖区再分页。
 2. POST /points 创建点位。示例请求体为 `{"requestId":"create-a1-001","areaId":"11","code":"A1-001","name":"东侧楼梯口"}`。成功返回 id、status、version、qrVersion 和 qrContent。编码最多 80 字符，名称最多 100 字符。
 3. POST /points/{id}/reissue 使用上一步的 id 和记录 version。例如 `{"requestId":"replace-a1-001","version":0,"reason":"原标牌损坏"}`。成功返回新的 version、qrVersion、pointId 和 qrContent。版本过期或点位停用返回 409。网络重试复用同一请求号和原始内容，每次新操作另取请求号。
-4. 只将原始 qrContent 编入二维码。内容含点位、码版本与签名。换码不修改历史实查记录。扫码核验时还需对照当前数据库版本和任务归属，此环节及打印界面尚待实现。现有演示二维码仅用于本地原型。
+4. 只将原始 qrContent 编入二维码。内容含点位、码版本与签名。换码不修改历史实查记录。扫码核验时还需对照当前数据库版本和任务归属，核验已实现，打印界面尚待开发。现有演示二维码仅用于本地原型。
 
 ## M2 模板与排班
 
 使用 [06 排班授权](../sql/06_planning_grants.sql) 补齐开发账号的列级权限。完整请求和验证见 [20 巡检计划联调](../docs/20-巡检计划联调与验收.md)。Spring 定时任务按上海时区检查今天应生成的计划，可用 CAMPUS_DISPATCH_INITIAL_MS 和 CAMPUS_DISPATCH_DELAY_MS 配置首次延时与间隔。
+
+## M3 点位核验
+
+开发库附加 [核验权限](../sql/07_verification_grants.sql)，班次状态权限沿用 06。POST /api/v1/task-points/{id}/verify 使用任务点位编号。请求体包含 requestId、任务点位的 version 和扫码得到的 qrContent。二维码使用点位创建或换发时的原始内容，演示打印页的旧码不能用于真实联调。
+
+本人任务在开放时间内返回 verify 操作。核验成功后状态变成 verified，班次进入 in_progress，实查数不变。重复请求需使用原请求号和原始内容。二维码换发后，未提交点位重新核验。扫码只能验证点位码，不能证明本人到场。正式提交时仍需复核人员、点位状态和码版本。
