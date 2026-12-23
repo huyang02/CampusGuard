@@ -180,3 +180,19 @@ button.circle{position:relative}
 .change-people{display:flex;flex-wrap:wrap;gap:12rpx}
 .change-people button{width:auto;max-width:100%;padding:0 22rpx;line-height:84rpx;font-size:27rpx;margin:0;overflow-wrap:anywhere;white-space:normal;transition:background .18s,color .18s}
 .change-people .selected{background:#19191c;color:white}
+
+.intake{overflow-wrap:anywhere}
+.intake .intake-heading,.intake .place{font-size:34rpx;font-weight:650;line-height:1.35;min-width:0}
+.intake .badge,.intake .radio{flex:none;margin-left:16rpx}
+.intake .name{min-width:0;flex:1}
+.intake-locations{max-height:390rpx;overflow-y:auto;margin-top:12rpx}
+.intake .line{min-height:98rpx;padding:10rpx 8rpx 10rpx 0}
+.intake-head{margin:30rpx 10rpx 0;font-size:27rpx;color:#63636a}
+.intake-head button{width:auto;margin:0;padding:0 22rpx;line-height:80rpx;font-size:26rpx}
+.intake-note{margin:22rpx 0;font-weight:550}
+.intake .intake-soft,.intake .change-people button:not(.selected){background:#f1f2f5}
+.intake .intake-soft{font-size:28rpx}
+.intake-choices{margin-top:22rpx}
+.intake .change-people button{padding:0 18rpx}
+.intake-notice{margin:20rpx 0;background:#e2f1eb;border-radius:24rpx;color:#215b46;padding:24rpx}
+.intake .check-error{color:#a0331c;padding:0 12rpx}

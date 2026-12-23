@@ -25,9 +25,11 @@ public class Photos {
     private final ObjectMapper json;
     private final Path root;
     private final Inspections inspections;
+    private final ReportQueries reports;
 
-    public Photos(Inspections inspections, JdbcTemplate sql, PointCatalog catalog, ObjectMapper json,
+    public Photos(ReportQueries reports,Inspections inspections, JdbcTemplate sql, PointCatalog catalog, ObjectMapper json,
                   @Value("${campus.photos:${user.home}/.campusguard/photos}") String root) {
+        this.reports=reports;
         this.inspections=inspections;
         this.sql=sql;
         this.catalog=catalog;
@@ -115,12 +117,20 @@ public class Photos {
             if(((Number)row.get("uploader_id")).longValue()!=actor ||
                sql.queryForObject("""
                     SELECT COUNT(*) FROM ci_account a JOIN ci_account_role r ON r.user_id=a.id
-                    WHERE a.id=? AND a.binding='approved' AND r.role_code='inspector'
+                    WHERE a.id=? AND a.binding='approved' AND r.role_code IN ('inspector','student')
                     """,Integer.class,actor)==0)
                 throw new Problem(403,"OUT_OF_SCOPE","无权查看该照片");
         } else {
-            if(row.get("inspector_id")==null) throw missing();
-            inspections.requireReader(actor,row.get("area_id"),row.get("inspector_id"));
+            if(row.get("inspector_id")!=null){
+                inspections.requireReader(actor,row.get("area_id"),row.get("inspector_id"));
+            }else{
+                var ids=sql.queryForList("""
+                    SELECT r.id FROM ci_attachment_ref a JOIN ci_report r ON r.id=a.owner_id
+                    WHERE a.owner_type='report' AND r.source='student' AND a.file_id=?
+                    """,Long.class,id);
+                if(ids.size()!=1) throw missing();
+                reports.detail(actor,ids.get(0));
+            }
         }
         String key=row.get("storage_key").toString();
         if(!key.matches("[0-9a-f-]{36}")) throw missing();

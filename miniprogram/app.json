@@ -4,7 +4,8 @@
     "pages/inspection/index",
     "pages/result/index",
     "pages/order/index",
-    "pages/report/index"
+    "pages/report/index",
+    "pages/intake/index"
   ],
   "subPackages": [],
   "window": {

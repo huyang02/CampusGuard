@@ -1,0 +1,104 @@
+const {chromium}=require('../.vendor/browser/node_modules/playwright-core')
+const assert=require('node:assert/strict')
+const path=require('node:path')
+const {pathToFileURL}=require('node:url')
+
+function simulate(){
+  const location={id:'9',name:'教学楼 A 栋 · 三楼 · 东侧楼梯口'}
+  const row={id:'17',pointName:location.name,pointId:location.id,source:'student',version:2,
+    createdAt:'2030-01-07T08:00:00Z',progress:'received',status:'pending'}
+  window.sent=[]
+  window.role='student'
+  wx.login=o=>o.success({code:'test'})
+  wx.chooseMedia=o=>o.success({tempFiles:[{tempFilePath:'/assets/before.svg',size:100}]})
+  wx.uploadFile=o=>o.success({statusCode:200,data:JSON.stringify({fileId:'11',expiresAt:new Date(Date.now()+600000).toISOString()})})
+  wx.request=o=>{
+    const route=o.url.split('/api/v1')[1].split('?')[0]
+    const ok=data=>o.success({statusCode:200,data})
+    const page=items=>ok({total:items.length,items,page:1})
+    if(route==='/sessions/wechat')return ok({sessionToken:'test'})
+    if(route==='/me')return ok({id:role==='admin'?'1':'2',name:'测试用户',binding:'approved',grants:[{role}]})
+    if(route==='/tasks')return page([])
+    if(route==='/points')return page([location])
+    if(route==='/orders')return page([{id:'7',code:'CG-R-7',pointName:location.name,originalTime:row.createdAt,originalNote:'东侧消防通道被杂物堵塞',status:'unassigned',version:3}])
+    if(o.method==='POST'){
+      sent.push({route,...o.data})
+      if(sent.length===1)return o.fail()
+      if(route==='/reports')Object.assign(row,o.data)
+      return ok({id:row.id,code:'CG-R-17'})
+    }
+    const report={...row,actions:role==='admin'?['accept','link','reject']:['withdraw']}
+    if(route==='/reports')return page([report])
+    if(route==='/reports/17')return ok(report)
+    throw new Error(route)
+  }
+  show('/pages/home/index?mode=live')
+}
+
+async function run(){
+  const browser=await chromium.launch({channel:'chrome'})
+  try{
+    const p=await browser.newPage()
+    const errors=[]
+    p.on('pageerror',e=>{errors.push(e.message);console.error(e.message)})
+    p.setDefaultTimeout(4500)
+    const click=sel=>p.locator(sel+':visible').first().click()
+    const wait=text=>p.getByText(text,{exact:true}).first().waitFor()
+    for(const width of [320,375,430]){
+      await p.setViewportSize({width,height:810})
+      await p.goto(pathToFileURL(path.resolve('design/玻璃导航预览.html')).href)
+      const snapshot=async stage=>{
+        await p.evaluate(async()=>{root.scrollTop=0;await Promise.all(document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).map(a=>a.finished))})
+        assert.deepEqual(await p.locator('main').evaluate(m=>[m.clientWidth,m.scrollWidth]),[width,width],stage)
+        await p.screenshot({path:'.vendor/'+stage+'-'+width+'.png'})
+      }
+      await p.evaluate(simulate)
+      await click('[data-scope=new]')
+      await click('[data-field=pointId]')
+      await click('[data-field=category][data-id=passage]')
+      await p.locator('textarea:visible').fill('楼梯口堆放纸箱，影响疏散。')
+      await click('[data-tap=photo].intake-soft')
+      await wait('已上传')
+      await snapshot('report')
+      await click('[data-tap=submit]')
+      await wait('无法连接服务器，请检查网络后重试')
+      await click('[data-tap=submit]')
+      await wait('已收到上报 #17')
+      const sent=await p.evaluate(()=>window.sent)
+      assert.deepEqual(sent[0],sent[1])
+      assert.deepEqual(sent[0].fileIds,['11'])
+      await click('[data-tap=open]')
+      await click('[data-action=withdraw]')
+      await p.locator('textarea:visible').fill('现场已清理')
+      await click('[data-tap=submit]')
+      await wait('已撤回上报')
+      await p.evaluate(()=>{window.role='admin';show('/pages/home/index?mode=live')})
+      await click('[data-scope=inbox]')
+      await click('[data-mode=all]')
+      await click('[data-mode=pending]')
+      for(const action of ['link','accept','reject']){
+        await click('[data-tap=open]')
+        await click('[data-action='+action+']')
+        if(action==='link'){
+          await click('[data-field=orderId]')
+          await snapshot('intake')
+        }
+        if(action!=='accept'){
+          await click('[data-tap=submit]')
+          await wait('请填写原因')
+          await p.locator('textarea:visible').fill('已核实现场情况')
+        }
+        await click('[data-tap=submit]')
+        await wait({link:'已关联工单',accept:'已创建工单 CG-R-17',reject:'已标记为未受理'}[action])
+      }
+      const decisions=await p.evaluate(()=>window.sent.slice(2))
+      assert.deepEqual(decisions.map(d=>d.route),['withdraw','link','accept','reject'].map(a=>'/reports/17/'+a))
+      assert.equal(decisions[1].orderVersion,3)
+      assert.equal(decisions[1].orderId,'7')
+      assert.ok(decisions.every(d=>d.version===2))
+      assert.deepEqual(errors,[])
+      console.log('PASS report and intake '+width+' CSS px')
+    }
+  }finally{await browser.close()}
+}
+run().catch(e=>{console.error(e);process.exitCode=1})

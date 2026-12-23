@@ -141,6 +141,7 @@ async function checkCampus({work,password,port,start,run,delay}) {
   run(read('sql/08_attachment_grants.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
   run(read('sql/09_inspection_grants.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
   run(read('sql/10_point_changes_grants.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
+  run(read('sql/11_report_grants.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
   const stub=http.createServer((req,res)=>{
     const code=new URL(req.url,'http://localhost').searchParams.get('js_code')
     res.end(JSON.stringify({openid:'fixture-'+code}))
@@ -340,12 +341,15 @@ async function checkCampus({work,password,port,start,run,delay}) {
       await image(adminPreview.url,m,200)
       await image(adminPreview.url,i,403)
       await testChanges(request,run,i,other,m,outside,async token=>(await upload(token,randomUUID(),photo)).fileId)
+      await testReports(url,request,run,await login('S1'),await login('S2'),m,outside,i,
+        async token=>(await upload(token,randomUUID(),photo)).fileId,image)
+      await testIntakePage(url,photo)
       run('DELETE FROM ci_account_area WHERE account_role_id=15 AND area_id=2')
       await image(adminPreview.url,m,403)
       console.log('PASS preview: uploaded, expired, linked, session isolation, wrong ticket, jurisdiction revoked')
       console.log('PASS photo: authentication, scope, format, size, concurrent retry, conflict, expiration')
     }
-    if(validate){assert.equal(validated,31); console.log('PASS OpenAPI responses: '+validated+' endpoints')}
+    if(validate){assert.equal(validated,39); console.log('PASS OpenAPI responses: '+validated+' endpoints')}
     run("UPDATE ci_account SET binding='disabled' WHERE id=2")
     await request('/me',other,401)
     console.log('PASS CampusGuard M1 HTTP: simulated WeChat, grants, dates, ownership, snapshots, revocation')
@@ -749,6 +753,73 @@ async function testChanges(request,run,i,j,admin,outside,upload) {
   console.log('PASS T10/T11: scoped transfer, re-scan, block evidence, late makeup, event recovery, original inspectors')
 }
 
+async function testReports(url,request,run,s1,s2,admin,outside,inspector,upload,image){
+  const locations=await request('/points?scope=report',s1)
+  assert.ok(locations.items.some(p=>p.id==='102'))
+  assert.deepEqual(Object.keys(locations.items[0]).sort(),['id','name'])
+  await request('/points',s1,403)
+  await request('/reports?scope=inbox',s1,403)
+  await request('/orders',s1,403)
+  const create=async who=>({requestId:randomUUID(),pointId:'102',category:'passage',note:'东侧堆物',fileIds:[await upload(who)]})
+  const a=await create(s1),b=await create(s2)
+  await request('/reports',s2,422,a)
+  await request('/reports',inspector,403,a)
+  await request('/reports',s1,422,{...a,fileIds:a.fileIds.concat(a.fileIds)})
+  const reports=await Promise.all([request('/reports',s1,200,a),request('/reports',s1,200,a)])
+  assert.deepEqual(reports[0],reports[1])
+  const first=reports[0],second=await request('/reports',s2,200,b)
+  assert.equal(first.progress,'received')
+  assert.deepEqual(first.actions,['withdraw'])
+  await request('/reports',s1,409,{...a,note:'changed'})
+  const path=r=>'/reports/'+r.id
+  await request(path(first),s2,403)
+  await request(path(first),outside,403)
+  await request('/attachments/'+a.fileIds[0],s2,403)
+  await image((await request('/attachments/'+a.fileIds[0],admin)).url,admin,200)
+  const queue=await request('/reports?scope=inbox&status=pending',admin)
+  assert.ok(queue.items.some(r=>r.id===first.id))
+  assert.equal((await request('/reports?scope=inbox',outside)).total,0)
+  const accept={requestId:randomUUID(),version:0}
+  await request(path(first)+'/accept',outside,403,accept)
+  const order=await request(path(first)+'/accept',admin,200,accept)
+  assert.deepEqual(await request(path(first)+'/accept',admin,200,accept),order)
+  const orders=await request('/orders?pointId=102&category=passage&openOnly=true',admin)
+  const candidate=orders.items.find(o=>o.id===order.id)
+  assert.equal(candidate.originalNote,first.note)
+  assert.equal(candidate.originalTime,first.createdAt)
+  assert.equal(candidate.pointName,first.pointName)
+  const reason={...accept,reason:'现场确认'}
+  const link={...reason,orderId:order.id,orderVersion:order.version}
+  await request(path(second)+'/link',admin,409,{...link,orderId:'621'})
+  await request(path(second)+'/link',admin,409,{...link,orderVersion:999})
+  const linked=await request(path(second)+'/link',admin,200,link)
+  assert.equal(linked.status,'linked')
+  assert.equal(run('SELECT COUNT(*) FROM ci_report WHERE order_id='+order.id),'2')
+  assert.equal((await request(path(first),s1)).progress,'accepted')
+  assert.deepEqual((await request(path(second),s2)).fileIds,b.fileIds)
+  await request(path(first),s2,403)
+  await request('/attachments/'+a.fileIds[0],s2,403)
+  await request(path(first)+'/withdraw',s1,409,reason)
+  const more=async()=>request('/reports',s1,200,await create(s1))
+  const r=await more(),w=await more()
+  await request(path(r)+'/reject',admin,422,{...reason,reason:' '})
+  await request(path(r)+'/reject',admin,200,reason)
+  assert.equal((await request(path(r),s1)).publicReply,reason.reason)
+  await request(path(w)+'/withdraw',s2,403,reason)
+  await request(path(w)+'/withdraw',s1,200,reason)
+  assert.equal((await request(path(w),s1)).progress,'withdrawn')
+  for(let attempt=0;attempt<5;attempt++){
+    const race=await more()
+    const send=(op,token,data)=>fetch(url+'/api/v1'+path(race)+'/'+op,{method:'POST',
+      headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(data)})
+    const results=await Promise.all([send('accept',admin,accept),send('withdraw',s1,reason)])
+    assert.deepEqual(results.map(r=>r.status).sort(),[200,409])
+    assert.equal(run("SELECT COUNT(*) FROM ci_report_event WHERE report_id="+race.id),"2")
+    assert.equal((await request('/reports?status=withdrawn',s1)).items.some(row=>row.id===w.id),true)
+  }
+  console.log('PASS T12/T13: scoped intake, duplicate receipt, order candidates, link, private evidence, rejection, withdrawal race')
+}
+
 async function contractCheck() {
   const dependency=name=>require(path.join(root,'.vendor/spec-check/node_modules',name))
   const spec=await dependency('@apidevtools/swagger-parser').validate(path.join(root,'docs/openapi.json'))
@@ -764,4 +835,63 @@ async function contractCheck() {
     if(status===200)checked.add(op.operationId)
     return checked.size
   }
+}
+
+async function testIntakePage(url,photo){
+  let template,code
+  global.Page=p=>{template=p}
+  global.wx={
+    login:o=>o.success({code}),
+    chooseMedia:o=>o.success({tempFiles:[{size:photo.length,tempFilePath:'test.png'}]}),
+    async request(opts){
+      const res=await fetch(opts.url.replace('http://127.0.0.1:8080',url),{
+        method:opts.method,headers:{...opts.header,'Content-Type':'application/json'},body:JSON.stringify(opts.data)
+      })
+      opts.success({statusCode:res.status,data:await res.json()})
+    },
+    async uploadFile(opts){
+      const form=new FormData()
+      form.append('requestId',opts.formData.requestId)
+      form.append(opts.name,new Blob([photo],{type:'image/png'}),opts.filePath)
+      const res=await fetch(opts.url.replace('http://127.0.0.1:8080',url),{method:'POST',headers:opts.header,body:form})
+      opts.success({statusCode:res.status,data:await res.text()})
+    }
+  }
+  const event=dataset=>({currentTarget:{dataset}})
+  try{
+    require('../miniprogram/pages/intake/index')
+    const enter=async (scope,identity)=>{
+      code=identity
+      const page={...template,data:structuredClone(template.data),setData(d){Object.assign(this.data,d)}}
+      await page.onLoad({scope})
+      assert.equal(page.data.error,'')
+      return page
+    }
+    const student=await enter('new','S1')
+    assert.ok(student.data.locations.some(p=>p.id==='102'))
+    student.select(event({field:'pointId',id:'102'}))
+    student.select(event({field:'category',id:'passage'}))
+    student.input({detail:{value:'小程序现场核对'}})
+    await student.photo(event({}))
+    await student.submit()
+    assert.equal(student.data.error,'')
+    const created=student.data.rows.find(r=>r.note==='小程序现场核对')
+    assert.equal(created.canWithdraw,true)
+    const admin=await enter('inbox','M1')
+    assert.ok(admin.data.rows.some(r=>r.id===created.id))
+    await admin.open(event({id:created.id}))
+    assert.equal(admin.data.detail.canReview,true)
+    const order=admin.data.orders.find(o=>o.originalNote==='东侧堆物')
+    assert.ok(order,admin.data.error)
+    admin.action(event({action:'link'}))
+    admin.select(event({field:'orderId',id:order.id}))
+    admin.input({detail:{value:'同一处堆物'}})
+    await admin.submit()
+    assert.equal(admin.data.notice,'已关联工单')
+    await student.open(event({id:created.id}))
+    assert.equal(student.data.detail.canWithdraw,false)
+    assert.equal(student.data.detail.label,'已受理')
+    assert.equal(student.data.detail.originalNote,undefined)
+    console.log('PASS mobile report -> HTTP upload -> admin comparison and link -> student progress')
+  }finally{delete global.Page;delete global.wx}
 }

@@ -2,12 +2,18 @@
   <view wx:if="{{live}}" class="rise">
     <view class="brand">CampusGuard · {{liveName || '微信登录'}}</view>
     <view wx:if="{{binding && binding!=='approved'}}" class="rise">
-      <view class="title">{{binding==='noTasks'?'我的身份':'绑定校园身份'}}</view>
-      <view wx:if="{{binding==='pending' || binding==='noTasks'}}" class="panel">
+      <view class="title">{{binding==='noTasks'?(student?'校园安全':'我的身份'):'绑定校园身份'}}</view>
+      <view wx:if="{{binding==='noTasks' && student}}" class="panel">
+        <view class="section">发现隐患</view>
+        <view class="hint">选择现场点位，拍下异常情况。提交后可在我的上报中查看处理进度。</view>
+        <button class="primary" bindtap="openReports" data-scope="new">随手拍</button>
+        <button bindtap="openReports" data-scope="mine">我的上报</button>
+      </view>
+      <view wx:if="{{binding==='pending' || (binding==='noTasks' && !student)}}" class="panel">
         <view class="section">{{binding==='pending'?'等待管理员审核':'身份已确认'}}</view>
         <view class="hint">{{binding==='pending'?'审核通过后，刷新即可查看本人班次。':'当前账号没有巡检岗位，暂时无法查看班次。'}}</view>
       </view>
-      <view wx:else class="panel">
+      <view wx:if="{{binding!=='pending' && binding!=='noTasks'}}" class="panel">
         <view class="hint">{{binding==='rejected'?'申请未通过，请核对所属区域和校内编号后重新提交。':'选择排班所属的校区或楼栋，填写学校登记的编号。'}}</view>
         <picker range="{{organizations}}" range-key="name" bindchange="pickOrganization" disabled="{{busy}}">
           <view class="line"><view class="name">所属区域</view><text class="muted">{{organization.name || '请选择'}} ›</text></view>
@@ -19,7 +25,7 @@
         <button class="primary" bindtap="submitBinding" disabled="{{busy}}" loading="{{busy}}">提交绑定申请</button>
       </view>
       <view wx:if="{{liveError}}" class="hint gutter">{{liveError}}</view>
-      <button bindtap="refreshBinding" disabled="{{busy}}">刷新审核状态</button>
+      <button wx:if="{{!student || binding!=='noTasks'}}" bindtap="refreshBinding" disabled="{{busy}}">刷新审核状态</button>
     </view>
     <view wx:else>
     <view class="title">{{detail ? '班次详情' : managed?'辖区班次':'我的班次'}}</view>
@@ -27,6 +33,11 @@
       <view class="slider {{managed?'bad':'good'}}"></view>
       <button class="{{managed?'':'ok'}}" data-scope="mine" bindtap="switchScope">本人巡检</button>
       <button class="{{managed?'warn':''}}" data-scope="managed" bindtap="switchScope">辖区调度</button></view>
+    <view wx:if="{{!detail && !busy && !liveError}}" class="pair">
+      <button wx:if="{{managed}}" bindtap="openReports" data-scope="inbox">上报受理 ›</button>
+      <button wx:if="{{!managed || student}}" bindtap="openReports" data-scope="mine">我的上报 ›</button>
+      <button wx:if="{{student}}" bindtap="openReports" data-scope="new">随手拍</button>
+    </view>
     <picker disabled="{{submitting}}" mode="date" value="{{liveDate}}" bindchange="changeDate">
       <view class="panel flex">{{liveDate}}<text class="muted">更改日期 ›</text></view>
     </picker>

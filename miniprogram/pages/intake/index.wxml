@@ -1,0 +1,97 @@
+<view class="app intake rise">
+  <view class="brand">CampusGuard · {{inbox?'辖区管理':'校园安全'}}</view>
+  <view class="title">{{compose?'随手拍':detail?'上报详情':inbox?'上报受理':'我的上报'}}</view>
+  <view wx:if="{{notice}}" class="intake-notice reveal">{{notice}}</view>
+  <view wx:if="{{loading}}" class="panel muted">正在读取…</view>
+  <view wx:if="{{!compose && !detail}}">
+    <view wx:if="{{inbox}}" class="pair segment">
+      <view class="slider {{waiting?'good':'bad'}}"></view>
+      <button bindtap="filter" data-mode="pending" class="{{waiting?'ok':''}}">待受理</button>
+      <button bindtap="filter" data-mode="all" class="{{waiting?'':'warn'}}">全部记录</button>
+    </view>
+    <button wx:if="{{student && !inbox && !loading}}" class="primary" bindtap="compose">上报新隐患</button>
+    <view wx:if="{{!loading && !error}}" class="intake-head flex">
+      <text>{{inbox && waiting?'待处理':'上报记录'}} · {{total}}</text>
+      <button bindtap="back">刷新</button>
+    </view>
+    <view wx:if="{{!loading && !error && !rows.length}}" class="panel muted">{{inbox && waiting?'暂时没有待受理的上报':'暂无上报记录'}}</view>
+    <view wx:for="{{rows}}" wx:key="id" class="panel intake-card reveal" bindtap="open" data-id="{{item.id}}">
+      <view class="flex"><view class="place">{{item.type}}</view><text class="badge">{{item.label}}</text></view>
+      <view class="hint">{{item.pointName}}</view>
+      <view class="intake-note">{{item.note}}</view>
+      <view class="flex muted"><text>{{item.date}} · {{item.fileIds.length}} 张照片</text><text>详情 ›</text></view>
+    </view>
+    <button wx:if="{{rows.length!==total && !loading}}" bindtap="more">加载更多</button>
+  </view>
+  <view wx:if="{{compose && !loading}}" class="reveal">
+    <view class="panel">
+      <view class="intake-heading">现场位置</view>
+      <view wx:if="{{!locations.length}}" class="hint">暂无可用点位</view>
+      <view class="intake-locations">
+        <view wx:for="{{locations}}" wx:key="id" class="line" bindtap="select" data-field="pointId" data-id="{{item.id}}">
+          <view class="name">{{item.name}}</view><view class="radio {{pointId===item.id?'selected':''}}"></view>
+        </view>
+      </view>
+    </view>
+    <view class="pair segment filters">
+      <view class="slider {{category?'good':''}} {{category==='light'?'shift1':category==='other'?'shift2':''}}"></view>
+      <button wx:for="{{kinds}}" wx:key="id" bindtap="select" data-id="{{item.id}}" data-field="category" class="{{category===item.id?'ok':''}}">{{item.name}}</button>
+    </view>
+    <view class="panel">
+      <view class="intake-heading">现场记录</view>
+      <textarea maxlength="500" bindinput="input" value="{{note}}" disabled="{{writing}}" placeholder="描述隐患位置和现场情况"></textarea>
+      <view wx:for="{{photos}}" wx:key="requestId" class="check-photo">
+        <image src="{{item.path}}" mode="aspectFill" data-id="{{item.fileId}}" bindtap="preview"></image>
+        <view class="muted">{{item.fileId?'已上传':item.failed?'上传失败':'上传中…'}}</view>
+        <button wx:if="{{item.failed}}" bindtap="photo" data-id="{{item.requestId}}">重试</button>
+        <button bindtap="photo" data-id="{{item.requestId}}" data-remove="yes">移除</button>
+      </view>
+      <button wx:if="{{photos.length!==6}}" class="intake-soft" bindtap="photo" disabled="{{writing || uploading}}" loading="{{uploading}}">添加照片 · {{photos.length}}/6</button>
+      <view class="hint">至少添加一张照片，尽量避开人脸和个人信息。</view>
+    </view>
+    <button class="primary" bindtap="submit" disabled="{{writing || uploading || !locations.length}}" loading="{{writing}}">提交上报</button>
+  </view>
+  <view wx:if="{{detail}}" class="reveal">
+    <view class="panel intake-card">
+      <view class="flex"><view class="place">{{detail.type}}</view><text class="badge">{{detail.label}}</text></view>
+      <view class="hint">#{{detail.id}} · {{detail.source==='student'?'师生上报':'巡检发现'}} · {{detail.date}}</view>
+      <view class="intake-note">{{detail.pointName}}</view>
+      <view>{{detail.note}}</view>
+      <view class="record-photos">
+        <button wx:for="{{detail.fileIds}}" wx:key="*this" data-id="{{item}}" class="intake-soft" bindtap="preview" loading="{{previewing===item}}">查看照片 {{index+1}}</button>
+      </view>
+      <view wx:if="{{detail.publicReply}}" class="check-standard">
+        <view>{{detail.status==='withdrawn'?'撤回原因':'未受理原因'}}</view><view class="hint">{{detail.publicReply}}</view>
+      </view>
+    </view>
+    <view wx:if="{{detail.canReview}}" class="panel">
+      <view class="intake-heading">受理方式</view>
+      <view class="hint">{{orders.length?'同点位有 '+orders.length+' 张同类未结工单，请先核对是否重复。':'暂无同点位、同类别的未结工单。'}}</view>
+      <view class="change-people intake-choices">
+        <button bindtap="action" data-action="accept" class="{{action==='accept'?'selected':''}}">新建工单</button>
+        <button wx:if="{{orders.length}}" bindtap="action" data-action="link" class="{{action==='link'?'selected':''}}">关联工单</button>
+        <button bindtap="action" data-action="reject" class="{{action==='reject'?'selected':''}}">不予受理</button>
+      </view>
+      <view wx:if="{{action==='link'}}" class="reveal">
+        <view wx:for="{{orders}}" wx:key="id" class="line" bindtap="select" data-field="orderId" data-id="{{item.id}}">
+          <view class="name">
+            <view>{{item.code}} · {{item.label}}</view>
+            <view class="hint">{{item.pointName}} · {{item.date}}</view>
+            <view class="hint">{{item.originalNote}}</view>
+          </view><view class="radio {{orderId===item.id?'selected':''}}"></view>
+        </view>
+      </view>
+    </view>
+    <button wx:if="{{detail.canWithdraw && !action}}" bindtap="action" data-action="withdraw">撤回上报</button>
+    <view wx:if="{{action}}" class="reveal">
+      <view wx:if="{{action!=='accept'}}" class="panel">
+        <view class="intake-heading">{{actionTitle}}原因</view>
+        <textarea maxlength="500" value="{{reason}}" bindinput="input" disabled="{{writing}}" placeholder="{{action==='reject'?'向上报人说明未受理的原因':'填写原因'}}"></textarea>
+      </view>
+      <button class="primary" bindtap="submit" disabled="{{writing}}" loading="{{writing}}">确认{{actionTitle}}</button>
+    </view>
+  </view>
+  <view wx:if="{{error}}" class="hint check-error">{{error}}</view>
+  <button wx:if="{{error && !detail && (!compose || !locations.length)}}" bindtap="retry">重新加载</button>
+  <button wx:if="{{detail || compose}}" bindtap="back" disabled="{{writing || uploading}}">返回列表</button>
+</view>

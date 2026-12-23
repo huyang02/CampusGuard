@@ -31,11 +31,15 @@ public class MobileApi {
     private final PointCatalog catalog;
     private final Planning planning;
     private final PlanQueries queries;
+    private final Reports reports;
+    private final ReportQueries reportQueries;
     private final Photos photos;
     private final Inspections inspections;
     private final PointChanges changes;
     private final Verification verification;
-    public MobileApi(PointChanges changes, Inspections inspections, Photos photos, Verification verification, PlanQueries queries, Planning planning, PointCatalog catalog, Bindings bindings, CampusMapper db, RedisCache sessions, ObjectMapper json) {
+    public MobileApi(Reports reports,ReportQueries reportQueries,PointChanges changes, Inspections inspections, Photos photos, Verification verification, PlanQueries queries, Planning planning, PointCatalog catalog, Bindings bindings, CampusMapper db, RedisCache sessions, ObjectMapper json) {
+        this.reports=reports;
+        this.reportQueries=reportQueries;
         this.photos=photos;
         this.inspections=inspections;
         this.changes=changes;
@@ -296,11 +300,63 @@ public class MobileApi {
             .header("X-Content-Type-Options","nosniff").body(bytes);
     }
 
+    private long participant(String header,String... roles) {
+        long actor=user(header);
+        if(!"approved".equals(db.profile(actor).get("binding"))||
+           db.grants(actor).stream().noneMatch(g->Arrays.asList(roles).contains(g.get("role"))))throw denied();
+        return actor;
+    }
+
+    @PostMapping("/reports")
+    public Object report(@RequestHeader(value="Authorization",required=false) String header,
+                         @Valid @RequestBody Reports.Create body) throws Exception {
+        return reports.create(participant(header,"student"),body);
+    }
+
+    @GetMapping("/reports")
+    public Object reports(@RequestHeader(value="Authorization",required=false) String header,
+                          @RequestParam(defaultValue="mine") String scope,@RequestParam(required=false) String status,
+                          @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="20") int size) {
+        long actor="inbox".equals(scope)?administrator(header):participant(header,"student","inspector");
+        return reportQueries.list(actor,scope,status,page,size);
+    }
+
+    @GetMapping("/reports/{id}")
+    public Object reportDetail(@RequestHeader(value="Authorization",required=false) String header,@PathVariable long id) {
+        return reportQueries.detail(user(header),id);
+    }
+
+    @GetMapping("/orders")
+    public Object orders(@RequestHeader(value="Authorization",required=false) String header,
+                         @RequestParam(required=false) Long pointId,@RequestParam(required=false) String category,
+                         @RequestParam(required=false) String status,@RequestParam(defaultValue="false") boolean openOnly,
+                         @RequestParam(required=false) Boolean overdue,
+                         @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="20") int size) {
+        return reportQueries.orders(participant(header,"admin","worker"),pointId,category,status,openOnly,overdue,page,size);
+    }
+
+    @PostMapping("/reports/{id}/accept")
+    public Object accept(@RequestHeader(value="Authorization",required=false) String header,@PathVariable long id,
+                         @Valid @RequestBody Reports.Accept body) throws Exception {
+        return reports.accept(administrator(header),id,body);
+    }
+
+    @PostMapping("/reports/{id}/link")
+    public Object link(@RequestHeader(value="Authorization",required=false) String header,@PathVariable long id,
+                       @Valid @RequestBody Reports.Link body) throws Exception {
+        return reports.link(administrator(header),id,body);
+    }
+
+    @PostMapping("/reports/{id}/{action:reject|withdraw}")
+    public Object resolve(@RequestHeader(value="Authorization",required=false) String header,@PathVariable long id,
+                          @PathVariable String action,@Valid @RequestBody Reports.Decision body) throws Exception {
+        return reports.resolve("withdraw".equals(action)?participant(header,"student"):administrator(header),id,action,body);
+    }
+
     @PostMapping("/attachments")
     public Object upload(@RequestHeader(value="Authorization",required=false) String header,
                          org.springframework.web.multipart.MultipartHttpServletRequest request) throws Exception {
-        long actor=user(header);
-        role(actor,"mine");
+        long actor=participant(header,"student","inspector");
         String key=request.getParameter("requestId");
         if(key==null || key.isBlank() || key.length()>80 || request.getParameterMap().size()!=1
             || request.getParameterValues("requestId").length!=1 || request.getFileMap().size()!=1
@@ -332,8 +388,12 @@ public class MobileApi {
 
     @GetMapping("/points")
     public Object points(@RequestHeader(value="Authorization",required=false) String header,
+        @RequestParam(defaultValue="managed") String scope,
         @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="20") int size,
         @RequestParam(required=false) Long areaId,@RequestParam(required=false) Boolean enabled) {
+        if("report".equals(scope)&&!Boolean.FALSE.equals(enabled))
+            return reportQueries.points(participant(header,"student"),areaId,page,size);
+        if(!"managed".equals(scope))throw new Problem(422,"INVALID_SCOPE","点位范围无效");
         return catalog.points(administrator(header),areaId,enabled,page,size);
     }
 

@@ -1,4 +1,4 @@
-# CampusGuard 服务端 · M1
+# CampusGuard 服务端 · M1–M4
 
 基于 [RuoYi-Vue 72973e0](https://github.com/yangzongzhuan/RuoYi-Vue/tree/72973e0687b1aa371c942cc7d7727c2f4d5635ce)，保留 [MIT 许可](LICENSE)。父工程裁剪为 common、system、framework 和自研 campus-api。入口只扫描 cn.campusguard，显式导入若依 RedisCache。后台登录、菜单、若依用户映射、定时任务和代码生成器均未启用。M1 使用 ci_account 预绑定微信身份，等接入 Web 再对接 sys_user_id。
 
@@ -19,7 +19,7 @@ node tools/verify-mysql.cjs --campus
 2. 在启动进程环境配置 CAMPUS_DB_PASSWORD。连接地址、账号可分别用 SPRING_DATASOURCE_URL、SPRING_DATASOURCE_USERNAME 覆盖。Redis 默认 127.0.0.1:6379，按需配置 SPRING_DATA_REDIS_HOST、SPRING_DATA_REDIS_PORT 和 SPRING_DATA_REDIS_PASSWORD。
 3. 配置服务端 CAMPUS_WECHAT_APPID、CAMPUS_WECHAT_SECRET，确保与微信端项目一致。将受控测试人员在该应用下的 OpenID 预先映射到 ci_account.binding_key，binding 需为 approved。未匹配时进入绑定申请。不要提交凭据、真实 OpenID 或测试账号映射。
 4. 运行 `java -jar server/campus-api/target/campus-api.jar`。默认只监听 127.0.0.1:8080，GET / 返回 CampusGuard。在微信开发者工具中以 pages/home/index 和参数 mode=live 启动。默认无参数仍进入独立演示。联调开放身份申请和本人任务查询，选择 2026-12-22 可核对样例早班。
-5. 本地回环地址仅适用于同机工具。真机前须在 [请求模块](../miniprogram/api/live.js) 配置可访问的 HTTPS 服务地址和小程序请求域名。发布前需移除演示入口、切换正式地址并复测，当前版本仅供开发。
+5. 本地回环地址仅适用于同机工具。真机前须在 [请求模块](../miniprogram/api/transport.js) 配置可访问的 HTTPS 服务地址和小程序请求域名。发布前需移除演示入口、切换正式地址并复测，当前版本仅供开发。
 
 ## 接口范围
 
@@ -77,7 +77,7 @@ node tools/verify-mysql.cjs --campus
 
 GET /api/v1/attachments/{id} 返回 url 和 expiresAt。预览使用已去除原始元数据的存储版本。临时链接默认 120 秒有效。用同一账号的 Bearer 会话访问返回的地址可获取 JPEG 或 PNG。服务端在下载时重新检查暂存有效期、归属和当前岗位辖区。暂存照片仅上传者本人可读，实查照片遵循实查记录的权限。无法进入的照片仅原登记人和当前辖区管理员可查看，均须仍具备相应辖区权限。链接过期时重新申请预览。样例数据库只提供照片元数据，缺少实体文件时返回 404。
 
-本机默认使用 http://127.0.0.1:8080。真机联调时配置后端 CAMPUS_PUBLIC_ORIGIN 为外部 HTTPS 源地址，不附带路径或尾部斜杠。小程序 live.js 的 base 需使用相同源地址并追加 /api/v1。微信侧还要配置请求、上传和下载域名。不要记录或共享预览链接和会话令牌。
+本机默认使用 http://127.0.0.1:8080。真机联调时配置后端 CAMPUS_PUBLIC_ORIGIN 为外部 HTTPS 源地址，不附带路径或尾部斜杠。小程序 transport.js 的 base 需使用相同源地址并追加 /api/v1。微信侧还要配置请求、上传和下载域名。不要记录或共享预览链接和会话令牌。
 
 重新进入联调模式时，先联网确认账号和点位权限，再从本机恢复同一账号、同一任务点位、同一版本的结论、说明、有效照片编号和未确认的提交请求号。已过期或未上传完成的照片需重拍。提交成功后只清除该点位的草稿。草稿不跨设备同步，本机存储失败时会提示仅保留在页面内存。
 
@@ -96,3 +96,13 @@ GET /api/v1/attachments/{id} 返回 url 和 expiresAt。预览使用已去除原
 管理员可通过 GET /api/v1/assignees?role=inspector&areaId={pointAreaId} 查询候选人。服务端按物理点位所在区域及祖先区域检查执勤资格。附件、调度事件、状态、站内通知和请求回执同事务保存。小程序当前使用内嵌调度表单，Web W03 页面仍待开发。
 
 默认启动 10 秒后执行漏巡检查，之后每 60 秒检查一次，每批最多 100 个班次。提交和调度时也会核对原截止时间。晚于截止时刻才实查的点位仍保留漏巡事实。服务中断后的补记通过历史交接和补巡事件还原当时负责人。检查用例见 [T10、T11](../docs/07-需求验收清单.md)。
+
+## M4 随手拍与上报受理
+
+在 04–10 的基础上应用 [11 上报授权](../sql/11_report_grants.sql)。只补充上报的处理字段和两类事件的新增字段。无需重新建库。已接入 39 / 50 个操作。以下路径统一加 /api/v1 前缀。
+
+1. 师生以 mode=live 进入「随手拍」，通过 GET /points?scope=report 选取本人授权区域内的启用点位。接口仅返回编号和位置。填写类型和说明，用 POST /attachments 上传 1–6 张照片，再 POST /reports。网络超时后在当前表单重试相同内容沿用原请求号。
+2. GET /reports?scope=mine 查看本人记录，GET /reports/{id} 查看进度和材料。本人可在待受理阶段 POST /reports/{id}/withdraw，须填写原因。巡检异常不能撤回。
+3. 管理员在辖区班次页进入「上报受理」。GET /reports?scope=inbox&status=pending 查询辖区队列。GET /orders?pointId=102&category=passage&openOnly=true 可对照相同点位、同类未结单，按最近事件排序。原上报说明和时间只向辖区管理员展示。整改员查询仅限本人负责且在授权区内的工单。
+4. POST /reports/{id}/accept 新建待派工单，/link 关联已有工单，/reject 驳回。各动作带 requestId 和 version，关联还需 orderId、orderVersion 和 reason，驳回须填 reason。并发冲突返回 409，重新查看最新状态。已写站内通知，收件箱、派单和整改复查接口仍待开发。
+5. 从仓库根目录运行 `node tools/verify-mysql.cjs --campus --contract` 验证隔离后端。运行 `node tools/build-preview.cjs` 后执行 `node tools/check-intake.cjs`，浏览器用模拟响应检查表单、失败重试、候选选择和三种屏宽。真机需另验微信登录、选图、上传及跨账号消息。

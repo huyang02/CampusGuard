@@ -187,6 +187,22 @@ button.circle{position:relative}
 .change-people button{width:auto;max-width:100%;padding:0 calc(22 * var(--u));line-height:calc(84 * var(--u));font-size:calc(27 * var(--u));margin:0;overflow-wrap:anywhere;white-space:normal;transition:background .18s,color .18s}
 .change-people .selected{background:#19191c;color:white}
 
+.intake{overflow-wrap:anywhere}
+.intake .intake-heading,.intake .place{font-size:calc(34 * var(--u));font-weight:650;line-height:1.35;min-width:0}
+.intake .badge,.intake .radio{flex:none;margin-left:calc(16 * var(--u))}
+.intake .name{min-width:0;flex:1}
+.intake-locations{max-height:calc(390 * var(--u));overflow-y:auto;margin-top:calc(12 * var(--u))}
+.intake .line{min-height:calc(98 * var(--u));padding:calc(10 * var(--u)) calc(8 * var(--u)) calc(10 * var(--u)) 0}
+.intake-head{margin:calc(30 * var(--u)) calc(10 * var(--u)) 0;font-size:calc(27 * var(--u));color:#63636a}
+.intake-head button{width:auto;margin:0;padding:0 calc(22 * var(--u));line-height:calc(80 * var(--u));font-size:calc(26 * var(--u))}
+.intake-note{margin:calc(22 * var(--u)) 0;font-weight:550}
+.intake .intake-soft,.intake .change-people button:not(.selected){background:#f1f2f5}
+.intake .intake-soft{font-size:calc(28 * var(--u))}
+.intake-choices{margin-top:calc(22 * var(--u))}
+.intake .change-people button{padding:0 calc(18 * var(--u))}
+.intake-notice{margin:calc(20 * var(--u)) 0;background:#e2f1eb;border-radius:calc(24 * var(--u));color:#215b46;padding:calc(24 * var(--u))}
+.intake .check-error{color:#a0331c;padding:0 calc(12 * var(--u))}
+
 .app{min-height:100%;padding-bottom:118px}
 #toast{position:absolute;z-index:20;bottom:108px;left:50%;transform:translateX(-50%);background:#111114ed;color:white;white-space:nowrap;max-width:95%;font-size:14px;padding:12px 18px;border-radius:24px}
 dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;border-radius:20px}dialog img{width:100%;max-height:78vh;object-fit:contain}
@@ -196,12 +212,18 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
   <div data-if="{{live}}" class="rise">
     <div class="brand">CampusGuard · {{liveName || '微信登录'}}</div>
     <div data-if="{{binding && binding!=='approved'}}" class="rise">
-      <div class="title">{{binding==='noTasks'?'我的身份':'绑定校园身份'}}</div>
-      <div data-if="{{binding==='pending' || binding==='noTasks'}}" class="panel">
+      <div class="title">{{binding==='noTasks'?(student?'校园安全':'我的身份'):'绑定校园身份'}}</div>
+      <div data-if="{{binding==='noTasks' && student}}" class="panel">
+        <div class="section">发现隐患</div>
+        <div class="hint">选择现场点位，拍下异常情况。提交后可在我的上报中查看处理进度。</div>
+        <button class="primary" data-tap="openReports" data-scope="new">随手拍</button>
+        <button data-tap="openReports" data-scope="mine">我的上报</button>
+      </div>
+      <div data-if="{{binding==='pending' || (binding==='noTasks' && !student)}}" class="panel">
         <div class="section">{{binding==='pending'?'等待管理员审核':'身份已确认'}}</div>
         <div class="hint">{{binding==='pending'?'审核通过后，刷新即可查看本人班次。':'当前账号没有巡检岗位，暂时无法查看班次。'}}</div>
       </div>
-      <div data-else class="panel">
+      <div data-if="{{binding!=='pending' && binding!=='noTasks'}}" class="panel">
         <div class="hint">{{binding==='rejected'?'申请未通过，请核对所属区域和校内编号后重新提交。':'选择排班所属的校区或楼栋，填写学校登记的编号。'}}</div>
         <picker range="{{organizations}}" range-key="name" bindchange="pickOrganization" disabled="{{busy}}">
           <div class="line"><div class="name">所属区域</div><span class="muted">{{organization.name || '请选择'}} ›</span></div>
@@ -213,7 +235,7 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
         <button class="primary" data-tap="submitBinding" disabled="{{busy}}" loading="{{busy}}">提交绑定申请</button>
       </div>
       <div data-if="{{liveError}}" class="hint gutter">{{liveError}}</div>
-      <button data-tap="refreshBinding" disabled="{{busy}}">刷新审核状态</button>
+      <button data-if="{{!student || binding!=='noTasks'}}" data-tap="refreshBinding" disabled="{{busy}}">刷新审核状态</button>
     </div>
     <div data-else>
     <div class="title">{{detail ? '班次详情' : managed?'辖区班次':'我的班次'}}</div>
@@ -221,6 +243,11 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
       <div class="slider {{managed?'bad':'good'}}"></div>
       <button class="{{managed?'':'ok'}}" data-scope="mine" data-tap="switchScope">本人巡检</button>
       <button class="{{managed?'warn':''}}" data-scope="managed" data-tap="switchScope">辖区调度</button></div>
+    <div data-if="{{!detail && !busy && !liveError}}" class="pair">
+      <button data-if="{{managed}}" data-tap="openReports" data-scope="inbox">上报受理 ›</button>
+      <button data-if="{{!managed || student}}" data-tap="openReports" data-scope="mine">我的上报 ›</button>
+      <button data-if="{{student}}" data-tap="openReports" data-scope="new">随手拍</button>
+    </div>
     <picker disabled="{{submitting}}" mode="date" value="{{liveDate}}" bindchange="changeDate">
       <div class="panel flex">{{liveDate}}<span class="muted">更改日期 ›</span></div>
     </picker>
@@ -589,10 +616,107 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
   <div class="error">{{error}}</div>
   <button class="primary" data-tap="submit">提交上报</button>
 </div>
+</template><template id="intake"><div class="app intake rise">
+  <div class="brand">CampusGuard · {{inbox?'辖区管理':'校园安全'}}</div>
+  <div class="title">{{compose?'随手拍':detail?'上报详情':inbox?'上报受理':'我的上报'}}</div>
+  <div data-if="{{notice}}" class="intake-notice reveal">{{notice}}</div>
+  <div data-if="{{loading}}" class="panel muted">正在读取…</div>
+  <div data-if="{{!compose && !detail}}">
+    <div data-if="{{inbox}}" class="pair segment">
+      <div class="slider {{waiting?'good':'bad'}}"></div>
+      <button data-tap="filter" data-mode="pending" class="{{waiting?'ok':''}}">待受理</button>
+      <button data-tap="filter" data-mode="all" class="{{waiting?'':'warn'}}">全部记录</button>
+    </div>
+    <button data-if="{{student && !inbox && !loading}}" class="primary" data-tap="compose">上报新隐患</button>
+    <div data-if="{{!loading && !error}}" class="intake-head flex">
+      <span>{{inbox && waiting?'待处理':'上报记录'}} · {{total}}</span>
+      <button data-tap="back">刷新</button>
+    </div>
+    <div data-if="{{!loading && !error && !rows.length}}" class="panel muted">{{inbox && waiting?'暂时没有待受理的上报':'暂无上报记录'}}</div>
+    <div data-for="{{rows}}" wx:key="id" class="panel intake-card reveal" data-tap="open" data-id="{{item.id}}">
+      <div class="flex"><div class="place">{{item.type}}</div><span class="badge">{{item.label}}</span></div>
+      <div class="hint">{{item.pointName}}</div>
+      <div class="intake-note">{{item.note}}</div>
+      <div class="flex muted"><span>{{item.date}} · {{item.fileIds.length}} 张照片</span><span>详情 ›</span></div>
+    </div>
+    <button data-if="{{rows.length!==total && !loading}}" data-tap="more">加载更多</button>
+  </div>
+  <div data-if="{{compose && !loading}}" class="reveal">
+    <div class="panel">
+      <div class="intake-heading">现场位置</div>
+      <div data-if="{{!locations.length}}" class="hint">暂无可用点位</div>
+      <div class="intake-locations">
+        <div data-for="{{locations}}" wx:key="id" class="line" data-tap="select" data-field="pointId" data-id="{{item.id}}">
+          <div class="name">{{item.name}}</div><div class="radio {{pointId===item.id?'selected':''}}"></div>
+        </div>
+      </div>
+    </div>
+    <div class="pair segment filters">
+      <div class="slider {{category?'good':''}} {{category==='light'?'shift1':category==='other'?'shift2':''}}"></div>
+      <button data-for="{{kinds}}" wx:key="id" data-tap="select" data-id="{{item.id}}" data-field="category" class="{{category===item.id?'ok':''}}">{{item.name}}</button>
+    </div>
+    <div class="panel">
+      <div class="intake-heading">现场记录</div>
+      <textarea maxlength="500" bindinput="input" value="{{note}}" disabled="{{writing}}" placeholder="描述隐患位置和现场情况"></textarea>
+      <div data-for="{{photos}}" wx:key="requestId" class="check-photo">
+        <img src="{{item.path}}" mode="aspectFill" data-id="{{item.fileId}}" data-tap="preview">
+        <div class="muted">{{item.fileId?'已上传':item.failed?'上传失败':'上传中…'}}</div>
+        <button data-if="{{item.failed}}" data-tap="photo" data-id="{{item.requestId}}">重试</button>
+        <button data-tap="photo" data-id="{{item.requestId}}" data-remove="yes">移除</button>
+      </div>
+      <button data-if="{{photos.length!==6}}" class="intake-soft" data-tap="photo" disabled="{{writing || uploading}}" loading="{{uploading}}">添加照片 · {{photos.length}}/6</button>
+      <div class="hint">至少添加一张照片，尽量避开人脸和个人信息。</div>
+    </div>
+    <button class="primary" data-tap="submit" disabled="{{writing || uploading || !locations.length}}" loading="{{writing}}">提交上报</button>
+  </div>
+  <div data-if="{{detail}}" class="reveal">
+    <div class="panel intake-card">
+      <div class="flex"><div class="place">{{detail.type}}</div><span class="badge">{{detail.label}}</span></div>
+      <div class="hint">#{{detail.id}} · {{detail.source==='student'?'师生上报':'巡检发现'}} · {{detail.date}}</div>
+      <div class="intake-note">{{detail.pointName}}</div>
+      <div>{{detail.note}}</div>
+      <div class="record-photos">
+        <button data-for="{{detail.fileIds}}" wx:key="*this" data-id="{{item}}" class="intake-soft" data-tap="preview" loading="{{previewing===item}}">查看照片 {{index+1}}</button>
+      </div>
+      <div data-if="{{detail.publicReply}}" class="check-standard">
+        <div>{{detail.status==='withdrawn'?'撤回原因':'未受理原因'}}</div><div class="hint">{{detail.publicReply}}</div>
+      </div>
+    </div>
+    <div data-if="{{detail.canReview}}" class="panel">
+      <div class="intake-heading">受理方式</div>
+      <div class="hint">{{orders.length?'同点位有 '+orders.length+' 张同类未结工单，请先核对是否重复。':'暂无同点位、同类别的未结工单。'}}</div>
+      <div class="change-people intake-choices">
+        <button data-tap="action" data-action="accept" class="{{action==='accept'?'selected':''}}">新建工单</button>
+        <button data-if="{{orders.length}}" data-tap="action" data-action="link" class="{{action==='link'?'selected':''}}">关联工单</button>
+        <button data-tap="action" data-action="reject" class="{{action==='reject'?'selected':''}}">不予受理</button>
+      </div>
+      <div data-if="{{action==='link'}}" class="reveal">
+        <div data-for="{{orders}}" wx:key="id" class="line" data-tap="select" data-field="orderId" data-id="{{item.id}}">
+          <div class="name">
+            <div>{{item.code}} · {{item.label}}</div>
+            <div class="hint">{{item.pointName}} · {{item.date}}</div>
+            <div class="hint">{{item.originalNote}}</div>
+          </div><div class="radio {{orderId===item.id?'selected':''}}"></div>
+        </div>
+      </div>
+    </div>
+    <button data-if="{{detail.canWithdraw && !action}}" data-tap="action" data-action="withdraw">撤回上报</button>
+    <div data-if="{{action}}" class="reveal">
+      <div data-if="{{action!=='accept'}}" class="panel">
+        <div class="intake-heading">{{actionTitle}}原因</div>
+        <textarea maxlength="500" value="{{reason}}" bindinput="input" disabled="{{writing}}" placeholder="{{action==='reject'?'向上报人说明未受理的原因':'填写原因'}}"></textarea>
+      </div>
+      <button class="primary" data-tap="submit" disabled="{{writing}}" loading="{{writing}}">确认{{actionTitle}}</button>
+    </div>
+  </div>
+  <div data-if="{{error}}" class="hint check-error">{{error}}</div>
+  <button data-if="{{error && !detail && (!compose || !locations.length)}}" data-tap="retry">重新加载</button>
+  <button data-if="{{detail || compose}}" data-tap="back" disabled="{{writing || uploading}}">返回列表</button>
+</div>
 </template>
 <script>
 const assets={"/assets/before.svg":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI3MjAiIGhlaWdodD0iMzYwIiB2aWV3Qm94PSIwIDAgNzIwIDM2MCI+CjxyZWN0IHdpZHRoPSI3MjAiIGhlaWdodD0iMzYwIiBmaWxsPSIjZTJlNmViIi8+PHBhdGggZmlsbD0iI2I2YzFjYiIgZD0iTTAgMjEwSDcyMFYzNjBIMFoiLz4KPHBhdGggZmlsbD0iI2Y3ZjhmYSIgZD0iTTAgNTBIMTUwVjEwMEgyMjBWMTUwSDI5MFYyMDBIMzYwVjI1MEg0MzBWMzAwSDBaIi8+CjxwYXRoIGQ9Ik0wIDUwSDE1MFYxMDBIMjIwVjE1MEgyOTBWMjAwSDM2MFYyNTBINDMwIiBmaWxsPSJub25lIiBzdHJva2U9IiM3MTdiODUiIHN0cm9rZS13aWR0aD0iNiIvPgo8cGF0aCBkPSJNMTc3IDEwMFYyMkw0NTcgMjIyVjMwMCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNTY2NDcyIiBzdHJva2Utd2lkdGg9IjkiLz4KPHJlY3QgeD0iNTQwIiB5PSI0NCIgd2lkdGg9IjExNSIgaGVpZ2h0PSI2MiIgZmlsbD0iIzQ1NTY2MyIgcng9IjkiLz48cGF0aCBzdHJva2U9IiNmZmYiIGZpbGw9Im5vbmUiIHN0cm9rZS13aWR0aD0iNyIgZD0iTTYzMCA3NUg1NjdMNTg2IDU4TTU2NyA3NUw1ODYgOTIiLz4KPHBhdGggZmlsbD0iIzljYTRhYSIgZD0iTTI3OCAzMTRINjE2TDY2NSAyNjhIMzAwWiIvPjxwYXRoIGZpbGw9IiNiMjdmNGEiIGQ9Ik0yOTcgMTY0SDQ2M1YzMDdIMjk3WiIvPjxwYXRoIGZpbGw9IiNlMGI3N2YiIGQ9Ik0zNjMgMTY0SDM5N1YzMDdIMzYzWiIvPjxwYXRoIGZpbGw9IiNjZDk5NjQiIGQ9Ik00NjIgMjA0SDU4NVYzMDdINDYyWiIvPjxwYXRoIGZpbGw9IiNmMWNmOWIiIGQ9Ik01MTIgMjA0SDUzNVYzMDdINTEyWiIvPgo8L3N2Zz4K","/assets/after.svg":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI3MjAiIGhlaWdodD0iMzYwIiB2aWV3Qm94PSIwIDAgNzIwIDM2MCI+CjxyZWN0IHdpZHRoPSI3MjAiIGhlaWdodD0iMzYwIiBmaWxsPSIjZTJlNmViIi8+PHBhdGggZmlsbD0iI2I2YzFjYiIgZD0iTTAgMjEwSDcyMFYzNjBIMFoiLz4KPHBhdGggZmlsbD0iI2Y3ZjhmYSIgZD0iTTAgNTBIMTUwVjEwMEgyMjBWMTUwSDI5MFYyMDBIMzYwVjI1MEg0MzBWMzAwSDBaIi8+CjxwYXRoIGQ9Ik0wIDUwSDE1MFYxMDBIMjIwVjE1MEgyOTBWMjAwSDM2MFYyNTBINDMwIiBmaWxsPSJub25lIiBzdHJva2U9IiM3MTdiODUiIHN0cm9rZS13aWR0aD0iNiIvPgo8cGF0aCBkPSJNMTc3IDEwMFYyMkw0NTcgMjIyVjMwMCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNTY2NDcyIiBzdHJva2Utd2lkdGg9IjkiLz4KPHJlY3QgeD0iNTQwIiB5PSI0NCIgd2lkdGg9IjExNSIgaGVpZ2h0PSI2MiIgZmlsbD0iIzQ1NTY2MyIgcng9IjkiLz48cGF0aCBzdHJva2U9IiNmZmYiIGZpbGw9Im5vbmUiIHN0cm9rZS13aWR0aD0iNyIgZD0iTTYzMCA3NUg1NjdMNTg2IDU4TTU2NyA3NUw1ODYgOTIiLz4KCjwvc3ZnPgo="}
-const modules={}, require=k=>modules[k]
+const modules={}, require=k=>modules[k==='../../api/transport'?'./transport':k]
 modules["../utils/util"]=(function(module){const formatNumber = (n) => {
   n = n.toString();
   return n[1] ? n : `0${n}`;
@@ -919,6 +1043,56 @@ module.exports=(request,upload)=>({
 })
 
 return module.exports})({});
+modules["./transport"]=(function(module){const base = 'http://127.0.0.1:8080/api/v1'
+function request(route, token, data) {
+  return new Promise((resolve,reject)=>wx.request({
+    url:base+route, method:data?'POST':'GET', data, timeout:10000,
+    header:token?{Authorization:'Bearer '+token}:{},
+    success({statusCode,data}) {
+      if(statusCode===200) return resolve(data)
+      reject(Object.assign(new Error((data && data.message)||'服务暂不可用'),{statusCode}))
+    },
+    fail:()=>reject(new Error('无法连接服务器，请检查网络后重试'))
+  }))
+}
+function upload(token,photo){
+  return new Promise((resolve,reject)=>wx.uploadFile({
+    url:base+'/attachments',name:'file',filePath:photo.path,timeout:30000,
+    header:{Authorization:'Bearer '+token},formData:{requestId:photo.requestId},
+    success({statusCode,data}){
+      let body
+      try{body=JSON.parse(data)}catch{}
+      if(statusCode===200&&body&&body.fileId)return resolve(body)
+      reject(Object.assign(new Error(body?.message||'上传失败，请重试'),{statusCode}))
+    },
+    fail:()=>reject(new Error('网络异常，请重试'))
+  }))
+}
+async function login() {
+  const code=await new Promise((resolve,reject)=>wx.login({
+    success:r=>r.code?resolve(r.code):reject(new Error('未取得登录凭证')),
+    fail:()=>reject(new Error('微信登录失败'))
+  }))
+  return (await request('/sessions/wechat',null,{code,requestId:'wx-'+Date.now()})).sessionToken
+}
+async function previewPhoto(id,token,visible){
+  const {url}=await request('/attachments/'+id,token)
+  if(!visible())return
+  // Never forward a session to a different host supplied by a response.
+  const prefix=base+'/attachments/'+id+'/image/'
+  if(!url.startsWith(prefix)||!/^[-a-f0-9]{36}$/.test(url.slice(prefix.length)))
+    throw new Error('照片服务地址与接口不一致')
+  const path=await new Promise((resolve,reject)=>wx.downloadFile({
+    url,header:{Authorization:'Bearer '+token},timeout:15000,
+    success:r=>r.statusCode===200?resolve(r.tempFilePath):
+      reject(Object.assign(new Error('预览已失效，请重试'),{statusCode:r.statusCode,download:true})),
+    fail:()=>reject(new Error('下载失败，请重试'))
+  }))
+  if(visible())wx.previewImage({current:path,urls:[path],fail:()=>wx.showToast({title:'无法打开照片',icon:'none'})})
+}
+module.exports={base,request,upload,login,previewPhoto}
+
+return module.exports})({});
 modules["./drafts"]=(function(module){// Only persist answers and server references. Never store login credentials, local
 // camera paths or preview links. Access is gated by /me and a fresh task response.
 function storageKey(page,point){
@@ -990,31 +1164,7 @@ return module.exports})({});
 modules["../../api/live"]=(function(module){// Only the WeChat runtime uses this transport. No local demo fallback.
 const drafts=require('./drafts')
 const changes=require('./point-changes')
-const base = 'http://127.0.0.1:8080/api/v1'
-function request(route, token, data) {
-  return new Promise((resolve,reject)=>wx.request({
-    url:base+route, method:data?'POST':'GET', data, timeout:10000,
-    header:token?{Authorization:'Bearer '+token}:{},
-    success({statusCode,data}) {
-      if(statusCode===200) return resolve(data)
-      reject(Object.assign(new Error((data && data.message)||'服务暂不可用'),{statusCode}))
-    },
-    fail:()=>reject(new Error('无法连接服务器，请检查网络后重试'))
-  }))
-}
-function upload(token,photo){
-  return new Promise((resolve,reject)=>wx.uploadFile({
-    url:base+'/attachments',name:'file',filePath:photo.path,timeout:30000,
-    header:{Authorization:'Bearer '+token},formData:{requestId:photo.requestId},
-    success({statusCode,data}){
-      let body
-      try{body=JSON.parse(data)}catch{}
-      if(statusCode===200&&body&&body.fileId)return resolve(body)
-      reject(Object.assign(new Error(body?.message||'上传失败，请重试'),{statusCode}))
-    },
-    fail:()=>reject(new Error('网络异常，请重试'))
-  }))
-}
+const {base,request,upload,login,previewPhoto}=require('./transport')
 function issue(item){
   if(!item.verdict)return '请选择正常或异常'
   if(item.verdict==='normal')return ''
@@ -1078,13 +1228,6 @@ function preparePoint(p,page){
   if(editable)updateChecks(point)
   return point
 }
-async function login() {
-  const code=await new Promise((resolve,reject)=>wx.login({
-    success:r=>r.code?resolve(r.code):reject(new Error('未取得登录凭证')),
-    fail:()=>reject(new Error('微信登录失败'))
-  }))
-  return (await request('/sessions/wechat',null,{code,requestId:'wx-'+Date.now()})).sessionToken
-}
 const labels={pending:'待执行',in_progress:'进行中',completed:'已完成',cancelled:'已取消',
   inspected:'已实查',verified:'已核验',blocked:'无法进入',makeup:'待补巡'}
 const shanghaiTime=value=>new Date(Date.parse(value)+8*3600000).toISOString()
@@ -1099,6 +1242,9 @@ function decorate(t){
 module.exports={
   ...changes(request,upload),
   changeSequence:0,
+  openReports(e){
+    if(!this.data.busy)wx.navigateTo({url:'/pages/intake/index?scope='+e.currentTarget.dataset.scope})
+  },
   startLive(){
     this.setData({live:true,liveDate:new Date(Date.now()+28800000).toISOString().slice(0,10)})
     return this.loadLive()
@@ -1328,19 +1474,7 @@ module.exports={
     const visible=()=>this.seq===seq&&this.session===token&&this.data.expanded===stop
     this.setData({previewing:id})
     try{
-      const {url}=await request('/attachments/'+id,token)
-      if(!visible())return
-      // Never forward a session to a different host supplied by a response.
-      const prefix=base+'/attachments/'+id+'/image/'
-      if(!url.startsWith(prefix)||!/^[-a-f0-9]{36}$/.test(url.slice(prefix.length)))
-        throw new Error('照片服务地址与接口不一致')
-      const path=await new Promise((resolve,reject)=>wx.downloadFile({
-        url,header:{Authorization:'Bearer '+token},timeout:15000,
-        success:r=>r.statusCode===200?resolve(r.tempFilePath):
-          reject(Object.assign(new Error('预览已失效，请重试'),{statusCode:r.statusCode,download:true})),
-        fail:()=>reject(new Error('下载失败，请重试'))
-      }))
-      if(visible())wx.previewImage({current:path,urls:[path],fail:()=>wx.showToast({title:'无法打开照片',icon:'none'})})
+      await previewPhoto(id,token,visible)
     }catch(err){
       if(!visible())return
       if(err.statusCode===401||(err.statusCode===403&&!err.download)){
@@ -1409,6 +1543,8 @@ module.exports={
       }
       const inspector=me.grants.some(g=>g.role==='inspector')
       const admin=me.grants.some(g=>g.role==='admin')
+      const student=me.grants.some(g=>g.role==='student')
+      this.setData({student,inspector})
       if(!inspector&&!admin){
         this.checks={}
         this.attempts={}
@@ -1451,7 +1587,7 @@ const ui=require('../../utils/ui')
 const live=require('../../api/live')
 Page({
   ...live,
-  data:{managed:false,dualRole:false,changeForm:null,previewing:'',submitting:false,live:false,scanning:false,scanError:'',busy:false,liveError:'',liveName:'',expanded:null,binding:'',personNo:'',organization:null,organizations:[],tasks:[],detail:null,roles:api.roles,tab:0,filter:0,ticks:Array.from({length:48},(_,i)=>i),choosing:false,error:''},
+  data:{student:false,inspector:false,managed:false,dualRole:false,changeForm:null,previewing:'',submitting:false,live:false,scanning:false,scanError:'',busy:false,liveError:'',liveName:'',expanded:null,binding:'',personNo:'',organization:null,organizations:[],tasks:[],detail:null,roles:api.roles,tab:0,filter:0,ticks:Array.from({length:48},(_,i)=>i),choosing:false,error:''},
   onLoad(q){if(q.mode==='live')return this.startLive();this.setData({tab:Number(q.tab)||0})},
   onShow(){if(!this.data.live)this.refresh()},
   refresh(enter=false){
@@ -1597,6 +1733,229 @@ Page({
       this.done=true
       ui.open('order',oid,true)
     })
+  }
+})
+
+},intake:function(Page){const {request,upload,login,previewPhoto}=require('../../api/transport')
+const kinds={passage:'通道占用',light:'照明故障',other:'其他隐患'}
+const progress={received:'已收到',accepted:'已受理',handling:'处理中',resolved:'已处理',rejected:'未受理',withdrawn:'已撤回'}
+const orderState={unassigned:'待派发',assigned:'整改中',review:'待复查'}
+const titles={accept:'新建工单',link:'关联工单',reject:'不予受理',withdraw:'撤回上报'}
+const key=()=>Date.now()+'-'+Math.random()
+function localTime(value){
+  const time=new Date(Date.parse(value)+28800000).toISOString()
+  return time.slice(5,10)+' '+time.slice(11,16)
+}
+function decorate(row,inbox){
+  return {...row,date:localTime(row.createdAt),type:kinds[row.category]||row.category,
+    label:inbox&&row.status==='pending'?'待受理':progress[row.progress],
+    canReview:inbox&&row.actions.includes('accept'),
+    canWithdraw:!inbox&&row.actions.includes('withdraw')}
+}
+Page({
+  data:{
+    inbox:false,compose:false,student:false,waiting:true,loading:true,writing:false,
+    error:'',notice:'',rows:[],detail:null,total:0,page:0,locations:[],pointId:'',
+    kinds:Object.entries(kinds).map(([id,name])=>({id,name})),category:'',note:'',photos:[],
+    action:'',actionTitle:'',reason:'',orders:[],orderId:'',previewing:'',uploading:false
+  },
+  onLoad(q){
+    this.scope=q.scope==='inbox'?'inbox':'mine'
+    this.newReport=q.scope==='new'
+    this.seq=0
+    this.setData({inbox:this.scope==='inbox'})
+    return this.start()
+  },
+  onUnload(){this.seq++;this.session=null;this.gone=true},
+  async start(){
+    const seq=++this.seq
+    this.setData({loading:true,error:''})
+    try{
+      const token=await login()
+      const me=await request('/me',token)
+      if(seq!==this.seq)return
+      const student=me.grants.some(g=>g.role==='student')
+      if(me.binding!=='approved'||(this.data.inbox&&!me.grants.some(g=>g.role==='admin')))
+        throw new Error('当前身份无法使用此入口')
+      if(this.owner&&this.owner!==me.id){
+        this.pending=null
+        this.setData({pointId:'',category:'',note:'',photos:[],reason:'',rows:[],detail:null,notice:''})
+      }
+      this.owner=me.id
+      this.session=token
+      this.setData({student,loading:false})
+      if(this.newReport&&student)return this.compose()
+      return this.list()
+    }catch(err){if(seq===this.seq)this.fail(err)}
+  },
+  fail(err){
+    if(this.gone)return
+    if([401,403].includes(err.statusCode)){
+      this.session=null
+      this.pending=null
+      this.setData({rows:[],detail:null,compose:false,notice:'',locations:[],photos:[],note:'',pointId:'',reason:'',orders:[],action:''})
+    }
+    this.setData({loading:false,writing:false,error:err.message})
+  },
+  retry(){
+    if(!this.session)return this.start()
+    if(this.data.compose)return this.compose()
+    return this.list()
+  },
+  async list(append=false){
+    if(!this.session)return this.start()
+    const seq=++this.seq
+    const {inbox,waiting}=this.data
+    const page=append?this.data.page+1:1
+    this.setData({loading:true,compose:false,error:'',detail:null,action:'',orders:[],...(!append?{rows:[],page:0,total:0}:{})})
+    try{
+      const result=await request('/reports?scope='+this.scope+'&page='+page+'&size=20'+(inbox&&waiting?'&status=pending':''),this.session)
+      if(seq!==this.seq)return
+      const rows=result.items.map(row=>decorate(row,inbox))
+      this.setData({loading:false,page,rows:append?this.data.rows.concat(rows):rows,total:result.total})
+    }catch(err){if(seq===this.seq)this.fail(err)}
+  },
+  more(){if(!this.data.loading)return this.list(true)},
+  back(){
+    if(this.data.uploading||this.data.writing)return
+    this.newReport=false
+    return this.list()
+  },
+  filter(e){
+    if(this.data.loading)return
+    this.setData({waiting:e.currentTarget.dataset.mode==='pending',notice:''})
+    return this.list()
+  },
+  async all(route){
+    const rows=[]
+    const seq=this.seq
+    for(let page=1;seq===this.seq;page++){
+      const data=await request(route+'&page='+page+'&size=100',this.session)
+      rows.push(...data.items)
+      if(!data.items.length||rows.length>=data.total)return rows
+    }
+    return []
+  },
+  async compose(){
+    const seq=++this.seq
+    this.setData({compose:true,loading:true,notice:'',error:'',locations:[]})
+    try{
+      const locations=await this.all('/points?scope=report')
+      if(seq===this.seq)this.setData({loading:false,locations,pointId:locations.some(p=>p.id===this.data.pointId)?this.data.pointId:''})
+    }catch(err){if(seq===this.seq)this.fail(err)}
+  },
+  async open(e){
+    if(this.data.loading)return
+    const seq=++this.seq
+    const id=e.currentTarget.dataset.id
+    this.setData({loading:true,notice:'',error:'',orders:[],action:'',reason:'',orderId:''})
+    try{
+      const row=await request('/reports/'+id,this.session)
+      if(seq!==this.seq)return
+      const detail=decorate(row,this.data.inbox)
+      let orders=[]
+      if(detail.canReview){
+        orders=await this.all('/orders?openOnly=true&pointId='+row.pointId+'&category='+encodeURIComponent(row.category))
+        orders=orders.map(o=>({...o,label:orderState[o.status],date:o.originalTime?localTime(o.originalTime):''}))
+      }
+      if(seq===this.seq)this.setData({loading:false,detail,orders})
+    }catch(err){if(seq===this.seq)this.fail(err)}
+  },
+  select(e){
+    if(this.data.writing)return
+    const {field,id}=e.currentTarget.dataset
+    this.setData({[field]:id,error:''})
+  },
+  input(e){
+    if(!this.data.writing)this.setData({[this.data.compose?'note':'reason']:e.detail.value,error:''})
+  },
+  action(e){
+    if(this.data.writing)return
+    const action=e.currentTarget.dataset.action
+    this.setData({action,actionTitle:titles[action],reason:'',orderId:'',error:''})
+  },
+  async preview(e){
+    if(this.data.previewing||!(/^[1-9][0-9]*$/).test(e.currentTarget.dataset.id))return
+    const id=e.currentTarget.dataset.id,seq=this.seq
+    this.setData({previewing:id})
+    try{await previewPhoto(id,this.session,()=>seq===this.seq)}
+    catch(err){if(seq===this.seq)this.fail(err)}
+    finally{if(!this.gone)this.setData({previewing:''})}
+  },
+  async photo(e){
+    if(this.data.uploading||this.data.writing)return
+    const {id,remove}=e.currentTarget.dataset
+    const photos=this.data.photos
+    let photo=photos.find(p=>p.requestId===id)
+    if(remove){this.setData({photos:photos.filter(p=>p!==photo),error:''});return}
+    this.setData({uploading:true,error:''})
+    try{
+      if(!photo){
+        if(photos.length>=6)return
+        const file=await new Promise((resolve,reject)=>wx.chooseMedia({
+          count:1,mediaType:['image'],sourceType:['camera','album'],sizeType:['compressed'],
+          success:r=>resolve(r.tempFiles[0]),
+          fail:r=>/cancel/i.test(r.errMsg||'')?resolve(null):reject(new Error('请检查照片权限'))
+        }))
+        if(!file||this.gone)return
+        if(file.size>5242880)throw new Error('照片超过 5 MB，请重新选择')
+        photo={requestId:'report-photo-'+key(),path:file.tempFilePath}
+        photos.push(photo)
+      }
+      photo.failed=false
+      this.setData({photos})
+      Object.assign(photo,await upload(this.session,photo))
+    }catch(err){
+      if(photo)photo.failed=true
+      this.fail(err)
+    }finally{
+      if(!this.gone)this.setData({uploading:false,photos:this.session?photos:[]})
+    }
+  },
+  async submit(){
+    const {writing,uploading,loading,detail,action,orders,orderId,reason,compose,pointId,category,note,photos}=this.data
+    if(writing||uploading||loading||!this.session)return
+    const invalid=error=>this.setData({error})
+    let route='/reports',body
+    if(compose){
+      if(!pointId||!category||!note.trim())return invalid('请选择点位、隐患类型并填写现场说明')
+      if(!photos.length||photos.some(p=>!p.fileId||Date.parse(p.expiresAt)<=Date.now()))
+        return invalid('请至少上传一张照片，移除过期照片或重试失败项')
+      body={pointId,category,note:note.trim(),fileIds:photos.map(p=>p.fileId)}
+    }else{
+      if(!detail||!detail.actions.includes(action))return
+      body={version:detail.version}
+      route+='/'+detail.id+'/'+action
+      if(action!=='accept'){
+        if(!reason.trim())return invalid('请填写原因')
+        body.reason=reason.trim()
+      }
+      if(action==='link'){
+        const selected=orders.find(o=>o.id===orderId)
+        if(!selected)return invalid('请选择要关联的工单')
+        Object.assign(body,{orderId,orderVersion:selected.version})
+      }
+    }
+    const payload=route+JSON.stringify(body)
+    if(this.pending?.payload!==payload)this.pending={payload,requestId:'report-'+key()}
+    this.setData({writing:true,error:''})
+    try{
+      const result=await request(route,this.session,{...body,requestId:this.pending.requestId})
+      if(this.gone)return
+      this.pending=null
+      this.newReport=false
+      const notice=compose?'已收到上报 #'+result.id:action==='accept'?'已创建工单 '+result.code:
+        action==='link'?'已关联工单':action==='withdraw'?'已撤回上报':'已标记为未受理'
+      this.setData({writing:false,notice,...(compose?{note:'',category:'',pointId:'',photos:[]}:{} )})
+      await this.list()
+    }catch(err){
+      if(this.gone)return
+      this.fail(err)
+      if(err.statusCode===409&&!compose){
+        this.setData({notice:err.message})
+        await this.list()
+      }
+    }
   }
 })
 

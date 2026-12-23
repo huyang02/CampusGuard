@@ -644,6 +644,19 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "managed",
+                "report"
+              ],
+              "default": "managed"
+            }
           }
         ],
         "responses": {
@@ -658,7 +671,31 @@
                     "items": {
                       "type": "array",
                       "items": {
-                        "$ref": "#/components/schemas/Point"
+                        "oneOf": [
+                          {
+                            "$ref": "#/components/schemas/Point"
+                          },
+                          {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 20,
+                                "pattern": "^[1-9][0-9]{0,19}$"
+                              },
+                              "name": {
+                                "type": "string",
+                                "maxLength": 320
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ]
+                          }
+                        ]
                       },
                       "minItems": 0
                     },
@@ -699,7 +736,7 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "description": "仅管理员，按岗位辖区及其后代过滤。areaId 精确匹配点位所属区域。"
+        "description": "managed 供管理员查询点位配置。report 仅向师生提供授权范围内启用点位的编号与位置名称。"
       },
       "post": {
         "tags": [
@@ -1826,7 +1863,7 @@
         ],
         "operationId": "uploadAttachment",
         "summary": "上传单个暂存附件",
-        "description": "当前开放巡检员照片暂存。单张 JPEG 或 PNG，原图与处理后均不超过 5 MiB，最多 1600 万像素。24 小时过期。重试保留原 requestId 和相同文件。",
+        "description": "当前开放师生与巡检员照片暂存。单张 JPEG 或 PNG，原图与处理后均不超过 5 MiB，最多 1600 万像素。24 小时过期。重试保留原 requestId 和相同文件。",
         "parameters": [],
         "responses": {
           "200": {
@@ -1918,7 +1955,7 @@
         ],
         "operationId": "getAttachment",
         "summary": "按关联业务权限获取预览信息",
-        "description": "当前支持本人未过期的巡检暂存照片和有权查看的实查照片。返回临时 URL，默认有效 120 秒。下载时仍须携带原账号有效的 Bearer 会话，服务端再次核对业务权限。",
+        "description": "当前支持本人未过期的暂存照片和有权查看的实查、上报照片。返回临时 URL，默认有效 120 秒。下载时仍须携带原账号有效的 Bearer 会话，服务端再次核对业务权限。",
         "parameters": [
           {
             "name": "id",
@@ -4694,6 +4731,14 @@
               "pattern": "\\S"
             },
             "minItems": 0
+          },
+          "pointName": {
+            "type": "string",
+            "maxLength": 320
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         },
         "required": [
@@ -4774,6 +4819,22 @@
               "pattern": "\\S"
             },
             "minItems": 0
+          },
+          "pointName": {
+            "type": "string",
+            "maxLength": 320
+          },
+          "originalNote": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "pattern": "\\S",
+            "description": "仅辖区管理员可见，最早关联上报的现场说明"
+          },
+          "originalTime": {
+            "type": "string",
+            "format": "date-time",
+            "description": "仅辖区管理员可见，最早关联上报的提交时间"
           }
         },
         "required": [
