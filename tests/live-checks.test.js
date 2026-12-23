@@ -49,3 +49,44 @@ test('异常说明和照片按检查项隔离，重试、版本和会话边界�
   assert.equal(page.data.detail,null)
   assert.deepEqual(page.checks,{})
 })
+
+test('提交防连点，正常项不带异常材料，刷新失败保留回执和其他点的草稿',async t=>{
+  let respond,offline=false
+  const attempts=[]
+  global.wx={
+    request({url,data,success,fail}){
+      if(url.endsWith('/submit')){
+        attempts.push(data)
+        respond=()=>success({statusCode:200,data:{inspectionId:'78',taskPointId:'200',reports:[],remaining:1}})
+      }else if(offline)fail()
+      else if(url.endsWith('/me'))success({statusCode:200,data:{binding:'approved',grants:[{role:'inspector'}]}})
+      else success({statusCode:200,data:{
+        id:'100',startAt:'2030-01-01T00:00:00Z',dueAt:'2030-01-01T03:00:00Z',
+        points:['200','201'].map(id=>({id,version:1,status:'verified',actions:['fill'],
+          items:[{key:'door',name:'安全出口',minAbnormalPhotos:1}]}))
+      }})
+    }
+  }
+  t.after(()=>{delete global.wx})
+  const page={...live,session:'inspector',data:{},setData(d){Object.assign(this.data,d)}}
+  await page.loadLive('100')
+  page.setData({expanded:'200'})
+  const [first,other]=page.data.detail.points
+  Object.assign(first.items[0],{verdict:'abnormal',note:'纸箱',photos:[{fileId:'10',expiresAt:'2099-01-01T00:00:00Z'}]})
+  other.items[0].note='灯不亮'
+  page.editCheck({currentTarget:{dataset:{idx:0,verdict:'normal'}}})
+  const submitting=page.submitPoint()
+  await page.submitPoint()
+  assert.equal(attempts.length,1)
+  assert.deepEqual(attempts[0].items,[{key:'door',verdict:'normal'}])
+  offline=true
+  respond()
+  await submitting
+  assert.ok(page.data.liveError)
+  assert.equal(page.data.submitting,false)
+  assert.equal(first.record.summary,'全部正常')
+  assert.equal(first.inspectionId,'78')
+  assert.equal(first.editable,false)
+  assert.equal(page.checks['200:1'],undefined)
+  assert.equal(page.checks['201:1'][0].note,'灯不亮')
+})

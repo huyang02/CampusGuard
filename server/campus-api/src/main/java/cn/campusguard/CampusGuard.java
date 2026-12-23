@@ -30,7 +30,7 @@ public class CampusGuard {
                 "/api/v1/templates", "/api/v1/templates/*/versions", "/api/v1/assignees",
                 "/api/v1/plans", "/api/v1/plans/*", "/api/v1/plans/*/publish", "/api/v1/plans/*/pause", "/api/v1/tasks/*/cancel",
                 "/api/v1/areas", "/api/v1/points", "/api/v1/points/*/reissue",
-                "/api/v1/attachments", "/api/v1/task-points/*/verify", "/api/v1/me", "/api/v1/tasks", "/api/v1/tasks/*").permitAll().anyRequest().denyAll())
+                "/api/v1/attachments", "/api/v1/task-points/*/verify", "/api/v1/task-points/*/submit", "/api/v1/inspections/*", "/api/v1/me", "/api/v1/tasks", "/api/v1/tasks/*").permitAll().anyRequest().denyAll())
             .build();
     }
 }

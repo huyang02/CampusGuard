@@ -139,6 +139,7 @@ async function checkCampus({work,password,port,start,run,delay}) {
   run(read('sql/06_planning_grants.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
   run(read('sql/07_verification_grants.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
   run(read('sql/08_attachment_grants.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
+  run(read('sql/09_inspection_grants.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
   const stub=http.createServer((req,res)=>{
     const code=new URL(req.url,'http://localhost').searchParams.get('js_code')
     res.end(JSON.stringify({openid:'fixture-'+code}))
@@ -302,9 +303,11 @@ async function checkCampus({work,password,port,start,run,delay}) {
       for(let n=0;n<25 && fs.existsSync(file);n++)await delay(200)
       assert.ok(!fs.existsSync(file))
       assert.equal(run('SELECT status FROM ci_attachment WHERE id='+first.fileId),'expired')
+      await request('/inspections/706',outside,403)
+      await testInspections(request,run,i,other,m,async token=>(await upload(token,randomUUID(),photo)).fileId,first.fileId)
       console.log('PASS photo: authentication, scope, format, size, concurrent retry, conflict, expiration')
     }
-    if(validate){assert.equal(validated,25); console.log('PASS OpenAPI responses: '+validated+' endpoints')}
+    if(validate){assert.equal(validated,27); console.log('PASS OpenAPI responses: '+validated+' endpoints')}
     run("UPDATE ci_account SET binding='disabled' WHERE id=2")
     await request('/me',other,401)
     console.log('PASS CampusGuard M1 HTTP: simulated WeChat, grants, dates, ownership, snapshots, revocation')
@@ -501,6 +504,88 @@ async function testPlans(request,run,admin,inspector,outside,url) {
   }
   console.log('PASS daily auto-dispatch exactly once')
   console.log('PASS schedule: assignees, rollback, duplicate publish, snapshots, overnight, pause, cancellation')
+}
+
+async function testInspections(request,run,inspector,other,admin,upload,expired) {
+  // Only the temporary database contains this fixture. Existing open lighting order 621
+  // should send the second report to review without creating a duplicate.
+  run("UPDATE ci_point SET enabled=1 WHERE id=101; UPDATE ci_task SET start_at=UTC_TIMESTAMP()-INTERVAL 1 HOUR,due_at=UTC_TIMESTAMP()+INTERVAL 1 HOUR WHERE id=500")
+  const seed=await request('/inspections/706',other)
+  assert.equal(seed.receipt.remaining,0)
+  assert.deepEqual(seed.items[0].fileIds,['901'])
+  await request('/inspections/706',inspector,403)
+  await request('/inspections/706',admin)
+  await request('/inspections/999999',admin,404)
+  const task=()=>request('/tasks/500',inspector)
+  const stop=async id=>(await task()).points.find(p=>p.id===id)
+  const issue=async p=>{
+    const version=Number(run('SELECT version FROM ci_point WHERE id='+Number(p.pointId)))
+    return request('/points/'+p.pointId+'/reissue',admin,200,{requestId:randomUUID(),version,reason:'提交测试'})
+  }
+  const scan=async id=>{
+    const p=await stop(id)
+    const {qrContent}=await issue(p)
+    return request('/task-points/'+id+'/verify',inspector,200,{requestId:randomUUID(),version:p.version,qrContent})
+  }
+  const send=(body,status=200,token=inspector,id='5001')=>request('/task-points/'+id+'/submit',token,status,body)
+  const normal=[{key:'passage',verdict:'normal'},{key:'light',verdict:'normal'}]
+  const post={requestId:randomUUID(),version:0,items:normal}
+  await send(post,409)
+  const stale=await scan('5001')
+  await issue(stale)
+  await send({...post,version:stale.version},409)
+  const point=await scan('5001')
+  const left=await upload(inspector),right=await upload(inspector),foreign=await upload(other)
+  const abnormal=(key,file)=>({key,verdict:'abnormal',note:'现场异常 '+key,fileIds:[file]})
+  const a=abnormal('passage',left),b=abnormal('light',right)
+  const body={...post,version:point.version,items:[a,b]}
+  await send(body,403,other)
+  await send({...body,version:point.version-1},409)
+  for(const items of [[a],[a,a],[a,{...b,key:'extra'}],[a,{...b,note:' '}],[a,{...b,fileIds:[]}],
+    [a,abnormal('light',left)],[a,abnormal('light',foreign)],[a,abnormal('light',expired)],
+    [a,{...normal[1],fileIds:[right]}]]){
+    await send({...body,items},422)
+  }
+  const counts=()=>run('SELECT '+['inspection','item_result','report','report_event','work_order','order_event',
+    'attachment_ref','notice','request_log'].map(t=>'(SELECT COUNT(*) FROM ci_'+t+')').join(','))
+  const before=counts()
+  run("CREATE TRIGGER reject_report BEFORE INSERT ON ci_report FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='test rollback'")
+  try{await send(body,503)}finally{run('DROP TRIGGER reject_report')}
+  assert.equal(counts(),before)
+  assert.equal((await task()).checked,0)
+  assert.equal(run("SELECT COUNT(*) FROM ci_attachment WHERE status='ready' AND id IN ("+left+','+right+')'),'2')
+  const [receipt,replay]=await Promise.all([send(body),send(body)])
+  assert.deepEqual(receipt,replay)
+  assert.equal(receipt.remaining,2)
+  assert.equal(receipt.reports.length,2)
+  const [created,pending]=receipt.reports
+  assert.ok(created.orderId)
+  assert.equal(pending.orderId,undefined)
+  assert.equal(run("SELECT status FROM ci_report WHERE id="+pending.reportId),'pending')
+  for(const [report,file] of [[created,left],[pending,right]]){
+    assert.equal(run("SELECT COUNT(*) FROM ci_attachment_ref f JOIN ci_report r ON (f.owner_type='item' AND f.owner_id=r.item_result_id) OR (f.owner_type='report' AND f.owner_id=r.id) WHERE r.id="+report.reportId+" AND f.file_id="+file),'2')
+    assert.equal(run("SELECT GROUP_CONCAT(recipient_id ORDER BY recipient_id) FROM ci_notice WHERE event_key='inspection-report:"+report.reportId+"'"),'5,6')
+  }
+  assert.equal((await task()).checked,1)
+  await send({...body,items:normal},409)
+  await send({...body,requestId:randomUUID()},409)
+  for(const id of ['5002','5003']){
+    const checked=await scan(id)
+    if(id==='5002')await send({...body,version:checked.version},422,inspector,id)
+    const success=await send({...post,version:checked.version},200,inspector,id)
+    assert.deepEqual(success.reports,[])
+  }
+  assert.equal((await task()).status,'completed')
+  assert.equal((await task()).checked,3)
+  assert.deepEqual(await send(body),receipt)
+  const record='/inspections/'+receipt.inspectionId
+  const detail=await request(record,inspector)
+  assert.deepEqual(detail.receipt,receipt)
+  assert.deepEqual(detail.items,body.items)
+  assert.deepEqual(await request(record,admin),detail)
+  await request(record,other,403)
+  assert.equal((await request('/inspections/701',inspector)).receipt.remaining,2)
+  console.log('PASS inspection: scope, stale QR, checklist, photo ownership, rollback, duplicate review, notices, concurrent replay, completion')
 }
 
 async function contractCheck() {

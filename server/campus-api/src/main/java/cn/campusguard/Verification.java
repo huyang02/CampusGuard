@@ -40,8 +40,10 @@ public class Verification {
         return point;
     }
 
-    @Transactional(isolation=Isolation.READ_COMMITTED)
-    public Object verify(long actor,long id,MobileApi.Scan body) {
+    record LockedPoint(long task,long physical,long qr,long version,Filter filter,Map<String,Object> target) {}
+
+    // Both operations lock account, shift, assigned stop and physical point in that order.
+    LockedPoint lockPoint(long actor,long id) {
         catalog.lock(actor);
         var tasks=sql.queryForList("SELECT task_id FROM ci_task_point WHERE id=?",Long.class,id);
         if(tasks.isEmpty()) throw new Problem(404,"RESOURCE_MISSING","点位任务不存在");
@@ -53,9 +55,16 @@ public class Verification {
         var filter=new Filter(actor,"inspector",null,null,null,null,null,task,0,1);
         var target=db.points(filter).stream().filter(p->String.valueOf(id).equals(p.get("id")))
             .findFirst().orElseThrow(()->new Problem(403,"OUT_OF_SCOPE","该点位未分配给你"));
+        return new LockedPoint(task,physical,qr,((Number)row.get("version")).longValue(),filter,target);
+    }
+
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public Object verify(long actor,long id,MobileApi.Scan body) {
+        var locked=lockPoint(actor,id);
+        var target=locked.target();
         String op="verifyPoint/"+id;
         String payload=body.version()+":"+body.qrContent();
-        if(!MessageDigest.isEqual(catalog.content(physical,qr).getBytes(StandardCharsets.UTF_8),
+        if(!MessageDigest.isEqual(catalog.content(locked.physical(),locked.qr()).getBytes(StandardCharsets.UTF_8),
                                   body.qrContent().getBytes(StandardCharsets.UTF_8)))
             throw new Problem(422,"QR_MISMATCH","二维码不匹配或已换发，请核对点位");
         if(((Number)target.get("active")).intValue()==0)
@@ -63,16 +72,16 @@ public class Verification {
         Object previous=catalog.receipt(actor,op,body.requestId(),payload);
         if(previous!=null) return previous;
         if(((Number)target.get("scannable")).intValue()==0 ||
-            ((Number)row.get("version")).longValue()!=body.version())
+            locked.version()!=body.version())
             throw new Problem(409,"VERSION_CONFLICT","点位状态已变化，请刷新");
         sql.update("""
             UPDATE ci_task_point SET status='verified',verified_by=?,verified_at=UTC_TIMESTAMP(3),
               verified_qr_version=?,version=version+1 WHERE id=?
-            """,actor,qr,id);
-        sql.update("UPDATE ci_task SET status='in_progress',version=version+1 WHERE id=? AND status='pending'",task);
+            """,actor,locked.qr(),id);
+        sql.update("UPDATE ci_task SET status='in_progress',version=version+1 WHERE id=? AND status='pending'",locked.task());
         // JdbcTemplate writes do not evict the MyBatis transaction cache.
         session.clearCache();
-        var result=present(db.points(filter).stream().filter(p->String.valueOf(id).equals(p.get("id"))).findFirst().orElseThrow(),true);
+        var result=present(db.points(locked.filter()).stream().filter(p->String.valueOf(id).equals(p.get("id"))).findFirst().orElseThrow(),true);
         try {
             sql.update("""
                 INSERT INTO ci_request_log(user_id,operation,request_id,payload_summary,result_id,response_snapshot)

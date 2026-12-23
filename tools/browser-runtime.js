@@ -15,7 +15,7 @@ const wx={
   removeStorageSync:key=>localStorage.removeItem(key),
   showModal:({title,content,success})=>success({confirm:confirm(title+'\n'+content)}),
   showToast:({title})=>toast(title),
-  pageScrollTo:({scrollTop,duration})=>root.scrollTo({top:scrollTop,behavior:duration?'smooth':'instant'}),
+  pageScrollTo:({scrollTop,duration,selector})=>selector?root.querySelector(selector)?.scrollIntoView({block:"center"}):root.scrollTo({top:scrollTop,behavior:duration?'smooth':'instant'}),
   navigateTo:({url})=>{stack.push(current);show(url)},
   redirectTo:({url})=>show(url),
   reLaunch:({url})=>{stack.length=0;show(url)},
@@ -111,9 +111,10 @@ function show(url,resume){
   const render=bind(root.firstElementChild,p)
   let ready=false
   p.data=p.data||{}
-  p.setData=patch=>{
+  p.setData=(patch,done)=>{
     Object.assign(p.data,patch)
     if(ready&&current.p===p)render(p.data)
+    done?.()
   }
   if(!resume||name!=='home')p.onLoad?.(Object.fromEntries(new URLSearchParams(query)))
   p.onShow?.()

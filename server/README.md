@@ -23,7 +23,7 @@ node tools/verify-mysql.cjs --campus
 
 ## 接口范围
 
-[契约](../docs/openapi.json) 中已接入 POST /sessions/wechat、GET /me、GET /tasks、GET /tasks/{id} 和下节 4 个绑定操作，共同前缀 /api/v1。会话令牌有效期一小时，客户端只在页面内存中保存。登录失败重新获取微信 code。任务按班次开始日筛选，mine 按实际点位负责人过滤，managed 需管理员授权。详情 actions 包含 verify 时可核验，暂未开放真实检查提交。另已实现区域、点位、模板、计划、调度及取消。
+[契约](../docs/openapi.json) 中已接入 POST /sessions/wechat、GET /me、GET /tasks、GET /tasks/{id} 和下节 4 个绑定操作，共同前缀 /api/v1。会话令牌有效期一小时，客户端只在页面内存中保存。登录失败重新获取微信 code。任务按班次开始日筛选，mine 按实际点位负责人过滤，managed 需管理员授权。详情 actions 包含 verify 时可核验，含 fill 时可填写并提交。另已实现区域、点位、模板、计划、调度及取消。
 
 ## 微信绑定申请与审核
 
@@ -61,4 +61,14 @@ node tools/verify-mysql.cjs --campus
 
 用巡检员会话在 Apifox 请求 POST /api/v1/attachments。选择 multipart/form-data，添加文本 requestId 和单个文件 file。测试 JPEG 或 PNG，原始和处理后的文件均限 5 MiB，最多 1600 万像素。服务端重新编码并返回 fileId、ready 和 expiresAt。网络失败时原样重试，同一请求号换文件返回 409。暂存 24 小时，默认每 15 分钟清理一批过期且未绑定的照片，每批最多 100 张。
 
-小程序 mode=live 中，核验后点位 actions 含 fill 可填写。异常项最多拍 6 张。移除仅解除本页关联，照片到期清理。检查表仅在本页内存中保留，重新登录、点位版本变化或退出页面后需重新填写。尚未开放整点提交和已绑定附件预览。
+小程序 mode=live 中，核验后点位 actions 含 fill 可填写。异常项最多拍 6 张。移除仅解除本页关联，照片到期清理。检查表仅在本页内存中保留，重新登录、点位版本变化或退出页面后需重新填写。已绑定附件的原图预览待开发。
+
+## M3 整点提交和结果回查
+
+在 04、06、07、08 授权基础上应用 [09 实查授权](../sql/09_inspection_grants.sql)。仅向开发库账号授予实查相关的列级写权限。不要重复初始化已有数据。
+
+1. 巡检员在当前班次核验点位，取得任务点位 id、最新 version 和全部检查项。按模板要求逐项填写，异常项先暂存本人照片。
+2. 在 Apifox 调用 POST /api/v1/task-points/{id}/submit。[提交请求与回执](../docs/09-关键业务时序与接口.md)中的编号和版本请换成当前班次的实际值。正常项只传 key 和 verdict。异常项还要填写 note 和 fileIds。照片不能跨项复用。超时后原样重试。
+3. 首次成功返回 inspectionId。同点位同类别已有未结工单时，新上报保留为 pending，管理员收到待核实通知。否则创建待派工单。一个点位只计一次实查，最后一处提交后班次完成。派单及后续处置仍待接入。
+4. 调用 GET /api/v1/inspections/{inspectionId}，原巡检员须仍有该点位权限，辖区管理员也可查。返回逐项结论、附件编号与原提交回执。旧样例缺少请求回执，按提交时间和记录编号还原当时剩余数。
+5. 运行 `node tools/verify-mysql.cjs --campus --contract`，脚本仅在隔离库模拟上报写入失败，验证回滚、原请求重试、分单、通知范围、并发和已完成班次的历史回执。真实库无需创建测试触发器。

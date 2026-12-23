@@ -24,6 +24,35 @@ function upload(token,photo){
     fail:()=>reject(new Error('网络异常，请重试'))
   }))
 }
+function issue(item){
+  if(!item.verdict)return '请选择正常或异常'
+  if(item.verdict==='normal')return ''
+  if(!item.note.trim())return '请说明异常位置和现场情况'
+  if(item.uploading)return '照片上传中，请稍候'
+  if(item.photos.some(p=>!p.fileId||Date.parse(p.expiresAt)<=Date.now()))return '请重试失败的照片或重新拍摄'
+  if(item.photos.length<item.minAbnormalPhotos)return '请至少拍摄 '+item.minAbnormalPhotos+' 张照片'
+  return ''
+}
+function updateChecks(point){
+  point.missing=point.items.filter(i=>issue(i)).length
+  point.submitError=''
+}
+function presentRecord(point,{receipt,items}){
+  const pending=receipt.reports.filter(r=>!r.orderId).length
+  const orders=receipt.reports.length-pending
+  const summary=[orders?orders+' 张工单已创建':'',pending?pending+' 项上报已收到，待核实':''].filter(Boolean)
+  return {
+    summary:summary.join(' · ')||'全部正常',
+    remaining:receipt.remaining,
+    entries:items.map(i=>{
+      const definition=point.items.find(d=>d.key===i.key)
+      const report=receipt.reports.find(r=>r.itemKey===i.key)
+      return {key:i.key,name:definition?.name||i.key,note:i.note||'',
+        result:i.verdict==='abnormal'?'异常':'正常',
+        evidence:report?'上报 #'+report.reportId+' · '+i.fileIds.length+' 张照片':''}
+    })
+  }
+}
 function preparePoint(p,cache){
   const editable=(p.actions||[]).includes('fill')
   const key=p.id+':'+p.version
@@ -42,7 +71,9 @@ function preparePoint(p,cache){
     return {...item,editable,photos:[],note:'',verdict:'',error:''}
   })
   if(editable)cache[key]=items
-  return {...p,editable,items,label:labels[p.status],canScan:(p.actions||[]).includes('verify')}
+  const point={...p,editable,items,label:labels[p.status],canScan:(p.actions||[]).includes('verify')}
+  if(editable)updateChecks(point)
+  return point
 }
 async function login() {
   const code=await new Promise((resolve,reject)=>wx.login({
@@ -104,24 +135,95 @@ module.exports={
     this.setData({liveDate:e.detail.value,tasks:[],detail:null})
     return this.loadLive()
   },
+  async submitPoint(){
+    const {busy,submitting,expanded,detail}=this.data
+    const point=detail?.points.find(p=>p.id===expanded)
+    if(!point?.editable||busy||submitting)return
+    updateChecks(point)
+    const index=point.items.findIndex(i=>issue(i))
+    if(index>=0){
+      const item=point.items[index]
+      item.validation=issue(item)
+      this.setData({detail},()=>wx.pageScrollTo({selector:'#check-'+point.id+'-'+index,duration:200}))
+      return
+    }
+    const items=point.items.map(i=>i.verdict==='normal'?{key:i.key,verdict:'normal'}:
+      {key:i.key,verdict:'abnormal',note:i.note.trim(),fileIds:i.photos.map(p=>p.fileId)})
+    const key=point.id+':'+point.version
+    const payload=JSON.stringify(items)
+    this.attempts=this.attempts||{}
+    if(this.attempts[key]?.payload!==payload)
+      this.attempts[key]={payload,requestId:'submit-'+Date.now()+'-'+Math.random()}
+    const seq=this.seq
+    this.setData({submitting:true,detail})
+    try{
+      const receipt=await request('/task-points/'+point.id+'/submit',this.session,
+        {requestId:this.attempts[key].requestId,version:point.version,items})
+      if(seq!==this.seq)return
+      delete this.checks[key]
+      delete this.attempts[key]
+      const record=presentRecord(point,{receipt,items})
+      // Keep a confirmed receipt visible even if refreshing the task fails.
+      point.status='inspected'
+      point.label=labels.inspected
+      point.inspectionId=receipt.inspectionId
+      point.editable=false
+      point.items=point.items.map(i=>({...i,editable:false,photos:[],note:'',verdict:''}))
+      point.record=record
+      this.setData({detail})
+      await this.loadLive(detail.id)
+      const current=this.data.detail
+      const updated=current?.points.find(p=>p.id===point.id&&p.inspectionId===receipt.inspectionId)
+      if(updated){
+        updated.record=record
+        this.setData({detail:current,expanded:point.id})
+      }
+    }catch(err){
+      if(seq!==this.seq)return
+      if([401,403,404].includes(err.statusCode)){
+        this.checks={}
+        this.attempts={}
+        this.session=null
+        this.setData({detail:null,tasks:[],liveError:err.message})
+      }else if(err.statusCode===409){
+        await this.loadLive(detail.id)
+        if(this.data.detail?.id===detail.id){
+          this.setData({expanded:point.id})
+          await this.readRecord()
+        }
+        wx.showToast({title:err.message,icon:'none'})
+      }else{
+        point.submitError=err.statusCode===422?err.message:'未收到提交确认，请重试。已保留本次填写内容。'
+        this.setData({detail})
+      }
+    }finally{
+      if(!this.unloaded)this.setData({submitting:false})
+    }
+  },
   editCheck(e){
+    if(this.data.submitting)return
     const {detail,expanded}=this.data
     const point=detail&&detail.points.find(p=>p.id===expanded)
     const item=point?.items[Number(e.currentTarget.dataset.idx)]
     if(!item?.editable)return
     if(e.detail?.value!==undefined)item.note=e.detail.value
     else item.verdict=e.currentTarget.dataset.verdict
+    item.validation=''
+    updateChecks(point)
     this.setData({detail})
   },
   async evidence(e){
+    if(this.data.submitting)return
     const {detail,expanded}=this.data
     const point=detail&&detail.points.find(p=>p.id===expanded)
     const {idx,photoid,remove}=e.currentTarget.dataset
     const item=point?.items[Number(idx)]
     if(!item?.editable||item.verdict!=='abnormal'||item.uploading)return
     let photo=item.photos.find(p=>p.requestId===photoid)
+    item.validation=''
     if(remove){
       item.photos=item.photos.filter(p=>p!==photo)
+      updateChecks(point)
       this.setData({detail})
       return
     }
@@ -152,13 +254,18 @@ module.exports={
       if([401,403].includes(err.statusCode)&&seq===this.seq){
         this.session=null
         this.checks={}
+        this.attempts={}
         this.setData({detail:null,tasks:[],liveError:err.message})
       }
     }finally{
       item.uploading=false
       if(this.data.detail&&token===this.session){
         const current=this.data.detail
-        if(current.points.some(p=>p.items.includes(item)))this.setData({detail:current})
+        const active=current.points.find(p=>p.items.includes(item))
+        if(active){
+          updateChecks(active)
+          this.setData({detail:current})
+        }
       }
     }
   },
@@ -185,22 +292,49 @@ module.exports={
       await this.loadLive(task)
       if(this.data.detail&&this.data.detail.id===task&&!this.data.liveError){
         this.setData({expanded:point.id})
-        if(this.data.detail.points.some(p=>p.id===point.id&&p.status==='verified'))
-          wx.showToast({title:'点位已核验',icon:'success'})
       }
     }catch(err){
       if(seq!==this.seq)return
       if([401,403,404,409].includes(err.statusCode)){
         this.pendingScan=null
-        if(err.statusCode===401){this.session=null;this.checks={}}
+        if(err.statusCode===401){this.session=null;this.checks={};this.attempts={}}
         await this.loadLive(task)
         wx.showToast({title:err.message,icon:'none'})
       }else this.setData({scanError:err.message})
     }finally{this.setData({scanning:false})}
   },
   toggleStop(e){
+    if(this.data.submitting)return
     const id=e.currentTarget.dataset.id
-    this.setData({scanError:"",expanded:this.data.expanded===id?null:id})
+    const expanded=this.data.expanded===id?null:id
+    this.setData({scanError:'',expanded})
+    if(expanded)return this.readRecord()
+  },
+  async readRecord(){
+    const {detail,expanded}=this.data
+    const point=detail?.points.find(p=>p.id===expanded)
+    if(!point?.inspectionId||point.record||point.reading)return
+    const seq=this.seq
+    point.reading=true
+    point.readError=''
+    this.setData({detail})
+    try{
+      const result=await request('/inspections/'+point.inspectionId,this.session)
+      if(seq===this.seq)point.record=presentRecord(point,result)
+    }catch(err){
+      if(seq!==this.seq)return
+      if([401,403].includes(err.statusCode)){
+        this.session=null
+        this.attempts={}
+        this.checks={}
+        this.setData({detail:null,tasks:[],liveError:err.message})
+        return
+      }
+      point.readError=err.message
+    }finally{
+      point.reading=false
+      if(seq===this.seq&&this.data.detail)this.setData({detail})
+    }
   },
   openTask(e){return this.loadLive(e.currentTarget.dataset.id)},
   backToTasks(){this.setData({detail:null});return this.loadLive()},
@@ -217,12 +351,14 @@ module.exports={
       if(seq!==this.seq)return
       if(me.binding!=='approved'){
         this.checks={}
+        this.attempts={}
         const organizations=me.binding==='pending'?[]:await request('/bindings/organizations',token)
         if(seq===this.seq)this.setData({binding:me.binding,organizations,liveName:'',tasks:[],detail:null,busy:false})
         return
       }
       if(!me.grants.some(g=>g.role==='inspector')){
         this.checks={}
+        this.attempts={}
         this.setData({binding:'noTasks',liveName:me.name,tasks:[],detail:null,busy:false})
         return
       }
@@ -248,9 +384,9 @@ module.exports={
     }catch(e){
       if(seq!==this.seq)return
       const clear=[401,403,404].includes(e.statusCode)
-      if(clear){this.checks={};this.session=null;this.liveTaskId=null}
+      if(clear){this.checks={};this.attempts={};this.session=null;this.liveTaskId=null}
       this.setData({busy:false,liveError:e.message,...(clear?{detail:null,tasks:[],liveName:''}:{})})
     }
   },
-  onUnload(){this.seq=(this.seq||0)+1;this.session=null}
+  onUnload(){this.unloaded=true;this.seq=(this.seq||0)+1;this.session=null}
 }

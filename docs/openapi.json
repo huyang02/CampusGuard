@@ -2028,7 +2028,7 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "description": "key 集合须与点位快照完全一致。version 使用核验后的点位版本。",
+        "description": "使用核验后的点位 version，按快照逐项填写。异常项须提供说明和本人有效的暂存照片，同一 fileId 不可跨项使用。同点位同类未结工单会使新上报待核实。重试使用原请求号、内容和顺序。",
         "requestBody": {
           "required": true,
           "content": {
@@ -2048,6 +2048,7 @@
         ],
         "operationId": "getInspection",
         "summary": "查询已提交的逐项结果",
+        "description": "仅限有当前点位权限的原巡检员或辖区管理员。receipt 保留提交当时的剩余点位数及分单结果，异常项返回附件编号。",
         "parameters": [
           {
             "name": "id",

@@ -173,10 +173,13 @@ button.circle{position:relative}
 .check-standard .hint{color:#37373c;margin:calc(10 * var(--u)) 0}
 .check-standard .segment{background:#fff}
 .check-standard textarea{background:#fff;font-weight:400}
-.evidence{display:flex;align-items:center;gap:calc(12 * var(--u));margin-top:calc(18 * var(--u))}
-.evidence img{width:calc(88 * var(--u));height:calc(88 * var(--u));border-radius:calc(18 * var(--u));margin:0;flex:none}
-.evidence .muted{flex:1;min-width:0}
-.evidence button{width:auto;margin:0;background:transparent;padding:0 calc(8 * var(--u));font-size:calc(26 * var(--u));flex:none}
+.check-photo{display:flex;align-items:center;gap:calc(12 * var(--u));margin-top:calc(18 * var(--u))}
+.check-photo img{width:calc(88 * var(--u));height:calc(88 * var(--u));border-radius:calc(18 * var(--u));margin:0;flex:none}
+.check-photo .muted{flex:1;min-width:0}
+.check-photo button{width:auto;margin:0;background:transparent;padding:0 calc(8 * var(--u));font-size:calc(26 * var(--u));flex:none}
+.route-stop .hint.check-error{color:#a0331c}
+.record-row{border-top:calc(1 * var(--u)) solid #dedee2;margin-top:calc(22 * var(--u));padding-top:calc(22 * var(--u))}
+.record-row .badge{flex:none;background:white;margin-left:calc(12 * var(--u))}
 
 .app{min-height:100%;padding-bottom:118px}
 #toast{position:absolute;z-index:20;bottom:108px;left:50%;transform:translateX(-50%);background:#111114ed;color:white;white-space:nowrap;max-width:95%;font-size:14px;padding:12px 18px;border-radius:24px}
@@ -208,14 +211,14 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
     </div>
     <div data-else>
     <div class="title">{{detail ? '班次详情' : '我的班次'}}</div>
-    <picker mode="date" value="{{liveDate}}" bindchange="changeDate">
+    <picker disabled="{{submitting}}" mode="date" value="{{liveDate}}" bindchange="changeDate">
       <div class="panel flex">{{liveDate}}<span class="muted">更改日期 ›</span></div>
     </picker>
     <div data-if="{{busy}}" class="panel muted">正在读取班次…</div>
     <div data-if="{{liveError}}" class="panel">
       <div>{{liveError}}</div>
       <div data-if="{{tasks.length || detail}}" class="hint">上次读取的内容可能已过期</div>
-      <button class="primary" data-tap="retryLive">重试</button>
+      <button class="primary" data-tap="retryLive" disabled="{{submitting}}">重试</button>
     </div>
     <div data-if="{{detail}}" class="rise">
       <div class="panel shift-card">
@@ -237,34 +240,54 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
             <div data-if="{{scanError}}" class="hint">{{scanError}}</div>
             <div data-if="{{item.status==='verified'}}" class="hint">点位已核验，尚未提交检查结果</div>
             <div data-if="{{item.editable}}" class="hint">草稿仅在本页保留，照片暂存 24 小时。</div>
-            <div data-for="{{item.items}}" wx:key="key" class="check-standard">
-              <div>{{item.name}}</div>
-              <div class="hint">{{item.standard}}</div>
-              <div class="muted">异常时至少拍摄 {{item.minAbnormalPhotos}} 张照片</div>
-              <div data-if="{{item.editable}}">
-                <div class="pair segment">
-                  <div class="slider {{item.verdict==='normal'?'good':item.verdict==='abnormal'?'bad':''}}"></div>
-                  <button data-idx="{{index}}" data-verdict="normal" data-tap="editCheck" class="{{item.verdict==='normal'?'ok':''}}">正常</button>
-                  <button data-idx="{{index}}" data-verdict="abnormal" data-tap="editCheck" class="{{item.verdict==='abnormal'?'warn':''}}">异常</button>
-                </div>
-                <div data-if="{{item.verdict==='abnormal'}}" class="reveal">
-                  <textarea data-idx="{{index}}" maxlength="500" bindinput="editCheck" value="{{item.note}}" placeholder="说明异常位置和现场情况"></textarea>
-                  <div data-for="{{item.photos}}" wx:key="requestId" class="evidence">
-                    <img src="{{item.path}}" mode="aspectFill">
-                    <div class="muted">{{item.fileId?'已暂存':item.error||'上传中…'}}</div>
-                    <button data-if="{{item.error}}" data-tap="evidence" data-photoid="{{item.requestId}}" data-idx="{{item.idx}}">重试</button>
-                    <button data-tap="evidence" data-remove="yes" data-photoid="{{item.requestId}}" data-idx="{{item.idx}}">移除</button>
-                  </div>
-                  <div data-if="{{item.error}}" class="hint">{{item.error}}</div>
-                  <button data-if="{{item.photos.length!==6}}" data-tap="evidence" data-idx="{{index}}" disabled="{{item.uploading}}" loading="{{item.uploading}}">拍摄现场照片 · {{item.photos.length}}/6</button>
+            <div data-if="{{item.inspectionId}}" class="check-standard">
+              <div>实查记录 #{{item.inspectionId}}</div>
+              <div data-if="{{item.reading}}" class="muted">正在读取检查结果…</div>
+              <div data-if="{{item.readError}}" class="hint">{{item.readError}}<button data-tap="readRecord">重新读取</button></div>
+              <div data-if="{{item.record}}">
+                <div class="hint">{{item.record.summary}} · {{item.record.remaining?'提交时班次还剩 '+item.record.remaining+' 处':'本班次已全部检查'}}</div>
+                <div data-for="{{item.record.entries}}" wx:key="key" class="record-row">
+                  <div class="flex"><div>{{item.name}}</div><span class="badge">{{item.result}}</span></div>
+                  <div data-if="{{item.note}}" class="hint">{{item.note}}</div>
+                  <div data-if="{{item.evidence}}" class="muted">{{item.evidence}}</div>
                 </div>
               </div>
             </div>
+            <div data-if="{{!item.inspectionId}}">
+              <div data-for="{{item.items}}" wx:key="key" class="check-standard" id="check-{{expanded}}-{{index}}">
+                <div>{{item.name}}</div>
+                <div class="hint">{{item.standard}}</div>
+                <div class="muted">异常时至少拍摄 {{item.minAbnormalPhotos}} 张照片</div>
+                <div data-if="{{item.editable}}">
+                  <div class="pair segment">
+                    <div class="slider {{item.verdict==='normal'?'good':item.verdict==='abnormal'?'bad':''}}"></div>
+                    <button data-idx="{{index}}" data-verdict="normal" disabled="{{submitting}}" data-tap="editCheck" class="{{item.verdict==='normal'?'ok':''}}">正常</button>
+                    <button data-idx="{{index}}" data-verdict="abnormal" disabled="{{submitting}}" data-tap="editCheck" class="{{item.verdict==='abnormal'?'warn':''}}">异常</button>
+                  </div>
+                  <div data-if="{{item.verdict==='abnormal'}}" class="reveal">
+                    <textarea disabled="{{submitting}}" data-idx="{{index}}" maxlength="500" bindinput="editCheck" value="{{item.note}}" placeholder="说明异常位置和现场情况"></textarea>
+                    <div data-for="{{item.photos}}" wx:key="requestId" class="check-photo">
+                      <img src="{{item.path}}" mode="aspectFill">
+                      <div class="muted">{{item.fileId?'已暂存':item.error||'上传中…'}}</div>
+                      <button data-if="{{item.error}}" data-tap="evidence" data-photoid="{{item.requestId}}" data-idx="{{item.idx}}">重试</button>
+                      <button data-tap="evidence" data-remove="yes" data-photoid="{{item.requestId}}" data-idx="{{item.idx}}">移除</button>
+                    </div>
+                    <div data-if="{{item.error}}" class="hint">{{item.error}}</div>
+                    <button data-if="{{item.photos.length!==6}}" data-tap="evidence" data-idx="{{index}}" disabled="{{item.uploading || submitting}}" loading="{{item.uploading}}">拍摄现场照片 · {{item.photos.length}}/6</button>
+                  </div>
+                  <div data-if="{{item.validation}}" class="hint check-error">{{item.validation}}</div>
+                </div>
+              </div>
+            </div>
+            <div data-if="{{item.editable}}">
+              <div data-if="{{item.submitError}}" class="hint check-error">{{item.submitError}}</div>
+              <button class="primary" data-tap="submitPoint" disabled="{{submitting || busy}}" loading="{{submitting}}">{{submitting?'正在提交':item.missing?'还有 '+item.missing+' 项待填写':item.submitError?'重试提交':'提交检查结果'}}</button>
+            </div>
           </div>
         </div>
-        <div class="hint">核验不计入实查进度，检查表提交暂未开放</div>
+        <div data-if="{{detail.checked!==detail.total}}" class="hint">提交成功后，实查进度才会更新。</div>
       </div>
-      <button class="primary" data-tap="backToTasks">返回班次</button>
+      <button disabled="{{submitting}}" data-tap="backToTasks">返回班次</button>
     </div>
     <div data-if="{{!detail}}">
       <div data-if="{{!busy && !liveError && !tasks.length}}" class="panel">当天暂无排班</div>
@@ -739,6 +762,35 @@ function upload(token,photo){
     fail:()=>reject(new Error('网络异常，请重试'))
   }))
 }
+function issue(item){
+  if(!item.verdict)return '请选择正常或异常'
+  if(item.verdict==='normal')return ''
+  if(!item.note.trim())return '请说明异常位置和现场情况'
+  if(item.uploading)return '照片上传中，请稍候'
+  if(item.photos.some(p=>!p.fileId||Date.parse(p.expiresAt)<=Date.now()))return '请重试失败的照片或重新拍摄'
+  if(item.photos.length<item.minAbnormalPhotos)return '请至少拍摄 '+item.minAbnormalPhotos+' 张照片'
+  return ''
+}
+function updateChecks(point){
+  point.missing=point.items.filter(i=>issue(i)).length
+  point.submitError=''
+}
+function presentRecord(point,{receipt,items}){
+  const pending=receipt.reports.filter(r=>!r.orderId).length
+  const orders=receipt.reports.length-pending
+  const summary=[orders?orders+' 张工单已创建':'',pending?pending+' 项上报已收到，待核实':''].filter(Boolean)
+  return {
+    summary:summary.join(' · ')||'全部正常',
+    remaining:receipt.remaining,
+    entries:items.map(i=>{
+      const definition=point.items.find(d=>d.key===i.key)
+      const report=receipt.reports.find(r=>r.itemKey===i.key)
+      return {key:i.key,name:definition?.name||i.key,note:i.note||'',
+        result:i.verdict==='abnormal'?'异常':'正常',
+        evidence:report?'上报 #'+report.reportId+' · '+i.fileIds.length+' 张照片':''}
+    })
+  }
+}
 function preparePoint(p,cache){
   const editable=(p.actions||[]).includes('fill')
   const key=p.id+':'+p.version
@@ -757,7 +809,9 @@ function preparePoint(p,cache){
     return {...item,editable,photos:[],note:'',verdict:'',error:''}
   })
   if(editable)cache[key]=items
-  return {...p,editable,items,label:labels[p.status],canScan:(p.actions||[]).includes('verify')}
+  const point={...p,editable,items,label:labels[p.status],canScan:(p.actions||[]).includes('verify')}
+  if(editable)updateChecks(point)
+  return point
 }
 async function login() {
   const code=await new Promise((resolve,reject)=>wx.login({
@@ -819,24 +873,95 @@ module.exports={
     this.setData({liveDate:e.detail.value,tasks:[],detail:null})
     return this.loadLive()
   },
+  async submitPoint(){
+    const {busy,submitting,expanded,detail}=this.data
+    const point=detail?.points.find(p=>p.id===expanded)
+    if(!point?.editable||busy||submitting)return
+    updateChecks(point)
+    const index=point.items.findIndex(i=>issue(i))
+    if(index>=0){
+      const item=point.items[index]
+      item.validation=issue(item)
+      this.setData({detail},()=>wx.pageScrollTo({selector:'#check-'+point.id+'-'+index,duration:200}))
+      return
+    }
+    const items=point.items.map(i=>i.verdict==='normal'?{key:i.key,verdict:'normal'}:
+      {key:i.key,verdict:'abnormal',note:i.note.trim(),fileIds:i.photos.map(p=>p.fileId)})
+    const key=point.id+':'+point.version
+    const payload=JSON.stringify(items)
+    this.attempts=this.attempts||{}
+    if(this.attempts[key]?.payload!==payload)
+      this.attempts[key]={payload,requestId:'submit-'+Date.now()+'-'+Math.random()}
+    const seq=this.seq
+    this.setData({submitting:true,detail})
+    try{
+      const receipt=await request('/task-points/'+point.id+'/submit',this.session,
+        {requestId:this.attempts[key].requestId,version:point.version,items})
+      if(seq!==this.seq)return
+      delete this.checks[key]
+      delete this.attempts[key]
+      const record=presentRecord(point,{receipt,items})
+      // Keep a confirmed receipt visible even if refreshing the task fails.
+      point.status='inspected'
+      point.label=labels.inspected
+      point.inspectionId=receipt.inspectionId
+      point.editable=false
+      point.items=point.items.map(i=>({...i,editable:false,photos:[],note:'',verdict:''}))
+      point.record=record
+      this.setData({detail})
+      await this.loadLive(detail.id)
+      const current=this.data.detail
+      const updated=current?.points.find(p=>p.id===point.id&&p.inspectionId===receipt.inspectionId)
+      if(updated){
+        updated.record=record
+        this.setData({detail:current,expanded:point.id})
+      }
+    }catch(err){
+      if(seq!==this.seq)return
+      if([401,403,404].includes(err.statusCode)){
+        this.checks={}
+        this.attempts={}
+        this.session=null
+        this.setData({detail:null,tasks:[],liveError:err.message})
+      }else if(err.statusCode===409){
+        await this.loadLive(detail.id)
+        if(this.data.detail?.id===detail.id){
+          this.setData({expanded:point.id})
+          await this.readRecord()
+        }
+        wx.showToast({title:err.message,icon:'none'})
+      }else{
+        point.submitError=err.statusCode===422?err.message:'未收到提交确认，请重试。已保留本次填写内容。'
+        this.setData({detail})
+      }
+    }finally{
+      if(!this.unloaded)this.setData({submitting:false})
+    }
+  },
   editCheck(e){
+    if(this.data.submitting)return
     const {detail,expanded}=this.data
     const point=detail&&detail.points.find(p=>p.id===expanded)
     const item=point?.items[Number(e.currentTarget.dataset.idx)]
     if(!item?.editable)return
     if(e.detail?.value!==undefined)item.note=e.detail.value
     else item.verdict=e.currentTarget.dataset.verdict
+    item.validation=''
+    updateChecks(point)
     this.setData({detail})
   },
   async evidence(e){
+    if(this.data.submitting)return
     const {detail,expanded}=this.data
     const point=detail&&detail.points.find(p=>p.id===expanded)
     const {idx,photoid,remove}=e.currentTarget.dataset
     const item=point?.items[Number(idx)]
     if(!item?.editable||item.verdict!=='abnormal'||item.uploading)return
     let photo=item.photos.find(p=>p.requestId===photoid)
+    item.validation=''
     if(remove){
       item.photos=item.photos.filter(p=>p!==photo)
+      updateChecks(point)
       this.setData({detail})
       return
     }
@@ -867,13 +992,18 @@ module.exports={
       if([401,403].includes(err.statusCode)&&seq===this.seq){
         this.session=null
         this.checks={}
+        this.attempts={}
         this.setData({detail:null,tasks:[],liveError:err.message})
       }
     }finally{
       item.uploading=false
       if(this.data.detail&&token===this.session){
         const current=this.data.detail
-        if(current.points.some(p=>p.items.includes(item)))this.setData({detail:current})
+        const active=current.points.find(p=>p.items.includes(item))
+        if(active){
+          updateChecks(active)
+          this.setData({detail:current})
+        }
       }
     }
   },
@@ -900,22 +1030,49 @@ module.exports={
       await this.loadLive(task)
       if(this.data.detail&&this.data.detail.id===task&&!this.data.liveError){
         this.setData({expanded:point.id})
-        if(this.data.detail.points.some(p=>p.id===point.id&&p.status==='verified'))
-          wx.showToast({title:'点位已核验',icon:'success'})
       }
     }catch(err){
       if(seq!==this.seq)return
       if([401,403,404,409].includes(err.statusCode)){
         this.pendingScan=null
-        if(err.statusCode===401){this.session=null;this.checks={}}
+        if(err.statusCode===401){this.session=null;this.checks={};this.attempts={}}
         await this.loadLive(task)
         wx.showToast({title:err.message,icon:'none'})
       }else this.setData({scanError:err.message})
     }finally{this.setData({scanning:false})}
   },
   toggleStop(e){
+    if(this.data.submitting)return
     const id=e.currentTarget.dataset.id
-    this.setData({scanError:"",expanded:this.data.expanded===id?null:id})
+    const expanded=this.data.expanded===id?null:id
+    this.setData({scanError:'',expanded})
+    if(expanded)return this.readRecord()
+  },
+  async readRecord(){
+    const {detail,expanded}=this.data
+    const point=detail?.points.find(p=>p.id===expanded)
+    if(!point?.inspectionId||point.record||point.reading)return
+    const seq=this.seq
+    point.reading=true
+    point.readError=''
+    this.setData({detail})
+    try{
+      const result=await request('/inspections/'+point.inspectionId,this.session)
+      if(seq===this.seq)point.record=presentRecord(point,result)
+    }catch(err){
+      if(seq!==this.seq)return
+      if([401,403].includes(err.statusCode)){
+        this.session=null
+        this.attempts={}
+        this.checks={}
+        this.setData({detail:null,tasks:[],liveError:err.message})
+        return
+      }
+      point.readError=err.message
+    }finally{
+      point.reading=false
+      if(seq===this.seq&&this.data.detail)this.setData({detail})
+    }
   },
   openTask(e){return this.loadLive(e.currentTarget.dataset.id)},
   backToTasks(){this.setData({detail:null});return this.loadLive()},
@@ -932,12 +1089,14 @@ module.exports={
       if(seq!==this.seq)return
       if(me.binding!=='approved'){
         this.checks={}
+        this.attempts={}
         const organizations=me.binding==='pending'?[]:await request('/bindings/organizations',token)
         if(seq===this.seq)this.setData({binding:me.binding,organizations,liveName:'',tasks:[],detail:null,busy:false})
         return
       }
       if(!me.grants.some(g=>g.role==='inspector')){
         this.checks={}
+        this.attempts={}
         this.setData({binding:'noTasks',liveName:me.name,tasks:[],detail:null,busy:false})
         return
       }
@@ -963,11 +1122,11 @@ module.exports={
     }catch(e){
       if(seq!==this.seq)return
       const clear=[401,403,404].includes(e.statusCode)
-      if(clear){this.checks={};this.session=null;this.liveTaskId=null}
+      if(clear){this.checks={};this.attempts={};this.session=null;this.liveTaskId=null}
       this.setData({busy:false,liveError:e.message,...(clear?{detail:null,tasks:[],liveName:''}:{})})
     }
   },
-  onUnload(){this.seq=(this.seq||0)+1;this.session=null}
+  onUnload(){this.unloaded=true;this.seq=(this.seq||0)+1;this.session=null}
 }
 
 return module.exports})({})
@@ -976,7 +1135,7 @@ const ui=require('../../utils/ui')
 const live=require('../../api/live')
 Page({
   ...live,
-  data:{live:false,scanning:false,scanError:'',busy:false,liveError:'',liveName:'',expanded:null,binding:'',personNo:'',organization:null,organizations:[],tasks:[],detail:null,roles:api.roles,tab:0,filter:0,ticks:Array.from({length:48},(_,i)=>i),choosing:false,error:''},
+  data:{submitting:false,live:false,scanning:false,scanError:'',busy:false,liveError:'',liveName:'',expanded:null,binding:'',personNo:'',organization:null,organizations:[],tasks:[],detail:null,roles:api.roles,tab:0,filter:0,ticks:Array.from({length:48},(_,i)=>i),choosing:false,error:''},
   onLoad(q){if(q.mode==='live')return this.startLive();this.setData({tab:Number(q.tab)||0})},
   onShow(){if(!this.data.live)this.refresh()},
   refresh(enter=false){
@@ -1143,7 +1302,7 @@ const wx={
   removeStorageSync:key=>localStorage.removeItem(key),
   showModal:({title,content,success})=>success({confirm:confirm(title+'\n'+content)}),
   showToast:({title})=>toast(title),
-  pageScrollTo:({scrollTop,duration})=>root.scrollTo({top:scrollTop,behavior:duration?'smooth':'instant'}),
+  pageScrollTo:({scrollTop,duration,selector})=>selector?root.querySelector(selector)?.scrollIntoView({block:"center"}):root.scrollTo({top:scrollTop,behavior:duration?'smooth':'instant'}),
   navigateTo:({url})=>{stack.push(current);show(url)},
   redirectTo:({url})=>show(url),
   reLaunch:({url})=>{stack.length=0;show(url)},
@@ -1239,9 +1398,10 @@ function show(url,resume){
   const render=bind(root.firstElementChild,p)
   let ready=false
   p.data=p.data||{}
-  p.setData=patch=>{
+  p.setData=(patch,done)=>{
     Object.assign(p.data,patch)
     if(ready&&current.p===p)render(p.data)
+    done?.()
   }
   if(!resume||name!=='home')p.onLoad?.(Object.fromEntries(new URLSearchParams(query)))
   p.onShow?.()

@@ -32,9 +32,11 @@ public class MobileApi {
     private final Planning planning;
     private final PlanQueries queries;
     private final Photos photos;
+    private final Inspections inspections;
     private final Verification verification;
-    public MobileApi(Photos photos, Verification verification, PlanQueries queries, Planning planning, PointCatalog catalog, Bindings bindings, CampusMapper db, RedisCache sessions, ObjectMapper json) {
+    public MobileApi(Inspections inspections, Photos photos, Verification verification, PlanQueries queries, Planning planning, PointCatalog catalog, Bindings bindings, CampusMapper db, RedisCache sessions, ObjectMapper json) {
         this.photos=photos;
+        this.inspections=inspections;
         this.verification=verification;
         this.queries=queries;
         this.planning=planning;
@@ -229,6 +231,20 @@ public class MobileApi {
 
     record Scan(@NotBlank @Size(max=80) String requestId, @NotNull @PositiveOrZero Long version,
                 @NotBlank @Size(max=512) String qrContent) {}
+
+    @GetMapping("/inspections/{id}")
+    public Object inspection(@RequestHeader(value="Authorization",required=false) String header,
+                             @PathVariable long id) throws Exception {
+        return inspections.detail(user(header),id);
+    }
+
+    @PostMapping("/task-points/{id}/submit")
+    public Object submit(@RequestHeader(value="Authorization",required=false) String header,
+                         @PathVariable long id, @Valid @RequestBody Inspections.Submission body) throws Exception {
+        long inspector=user(header);
+        role(inspector,"mine");
+        return inspections.submit(inspector,id,body);
+    }
 
     @PostMapping("/attachments")
     public Object upload(@RequestHeader(value="Authorization",required=false) String header,

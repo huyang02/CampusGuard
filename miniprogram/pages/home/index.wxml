@@ -23,14 +23,14 @@
     </view>
     <view wx:else>
     <view class="title">{{detail ? '班次详情' : '我的班次'}}</view>
-    <picker mode="date" value="{{liveDate}}" bindchange="changeDate">
+    <picker disabled="{{submitting}}" mode="date" value="{{liveDate}}" bindchange="changeDate">
       <view class="panel flex">{{liveDate}}<text class="muted">更改日期 ›</text></view>
     </picker>
     <view wx:if="{{busy}}" class="panel muted">正在读取班次…</view>
     <view wx:if="{{liveError}}" class="panel">
       <view>{{liveError}}</view>
       <view wx:if="{{tasks.length || detail}}" class="hint">上次读取的内容可能已过期</view>
-      <button class="primary" bindtap="retryLive">重试</button>
+      <button class="primary" bindtap="retryLive" disabled="{{submitting}}">重试</button>
     </view>
     <view wx:if="{{detail}}" class="rise">
       <view class="panel shift-card">
@@ -52,34 +52,54 @@
             <view wx:if="{{scanError}}" class="hint">{{scanError}}</view>
             <view wx:if="{{item.status==='verified'}}" class="hint">点位已核验，尚未提交检查结果</view>
             <view wx:if="{{item.editable}}" class="hint">草稿仅在本页保留，照片暂存 24 小时。</view>
-            <view wx:for="{{item.items}}" wx:key="key" class="check-standard">
-              <view>{{item.name}}</view>
-              <view class="hint">{{item.standard}}</view>
-              <view class="muted">异常时至少拍摄 {{item.minAbnormalPhotos}} 张照片</view>
-              <view wx:if="{{item.editable}}">
-                <view class="pair segment">
-                  <view class="slider {{item.verdict==='normal'?'good':item.verdict==='abnormal'?'bad':''}}"></view>
-                  <button data-idx="{{index}}" data-verdict="normal" bindtap="editCheck" class="{{item.verdict==='normal'?'ok':''}}">正常</button>
-                  <button data-idx="{{index}}" data-verdict="abnormal" bindtap="editCheck" class="{{item.verdict==='abnormal'?'warn':''}}">异常</button>
-                </view>
-                <view wx:if="{{item.verdict==='abnormal'}}" class="reveal">
-                  <textarea data-idx="{{index}}" maxlength="500" bindinput="editCheck" value="{{item.note}}" placeholder="说明异常位置和现场情况"></textarea>
-                  <view wx:for="{{item.photos}}" wx:key="requestId" class="evidence">
-                    <image src="{{item.path}}" mode="aspectFill"></image>
-                    <view class="muted">{{item.fileId?'已暂存':item.error||'上传中…'}}</view>
-                    <button wx:if="{{item.error}}" bindtap="evidence" data-photoid="{{item.requestId}}" data-idx="{{item.idx}}">重试</button>
-                    <button bindtap="evidence" data-remove="yes" data-photoid="{{item.requestId}}" data-idx="{{item.idx}}">移除</button>
-                  </view>
-                  <view wx:if="{{item.error}}" class="hint">{{item.error}}</view>
-                  <button wx:if="{{item.photos.length!==6}}" bindtap="evidence" data-idx="{{index}}" disabled="{{item.uploading}}" loading="{{item.uploading}}">拍摄现场照片 · {{item.photos.length}}/6</button>
+            <view wx:if="{{item.inspectionId}}" class="check-standard">
+              <view>实查记录 #{{item.inspectionId}}</view>
+              <view wx:if="{{item.reading}}" class="muted">正在读取检查结果…</view>
+              <view wx:if="{{item.readError}}" class="hint">{{item.readError}}<button bindtap="readRecord">重新读取</button></view>
+              <view wx:if="{{item.record}}">
+                <view class="hint">{{item.record.summary}} · {{item.record.remaining?'提交时班次还剩 '+item.record.remaining+' 处':'本班次已全部检查'}}</view>
+                <view wx:for="{{item.record.entries}}" wx:key="key" class="record-row">
+                  <view class="flex"><view>{{item.name}}</view><text class="badge">{{item.result}}</text></view>
+                  <view wx:if="{{item.note}}" class="hint">{{item.note}}</view>
+                  <view wx:if="{{item.evidence}}" class="muted">{{item.evidence}}</view>
                 </view>
               </view>
             </view>
+            <view wx:if="{{!item.inspectionId}}">
+              <view wx:for="{{item.items}}" wx:key="key" class="check-standard" id="check-{{expanded}}-{{index}}">
+                <view>{{item.name}}</view>
+                <view class="hint">{{item.standard}}</view>
+                <view class="muted">异常时至少拍摄 {{item.minAbnormalPhotos}} 张照片</view>
+                <view wx:if="{{item.editable}}">
+                  <view class="pair segment">
+                    <view class="slider {{item.verdict==='normal'?'good':item.verdict==='abnormal'?'bad':''}}"></view>
+                    <button data-idx="{{index}}" data-verdict="normal" disabled="{{submitting}}" bindtap="editCheck" class="{{item.verdict==='normal'?'ok':''}}">正常</button>
+                    <button data-idx="{{index}}" data-verdict="abnormal" disabled="{{submitting}}" bindtap="editCheck" class="{{item.verdict==='abnormal'?'warn':''}}">异常</button>
+                  </view>
+                  <view wx:if="{{item.verdict==='abnormal'}}" class="reveal">
+                    <textarea disabled="{{submitting}}" data-idx="{{index}}" maxlength="500" bindinput="editCheck" value="{{item.note}}" placeholder="说明异常位置和现场情况"></textarea>
+                    <view wx:for="{{item.photos}}" wx:key="requestId" class="check-photo">
+                      <image src="{{item.path}}" mode="aspectFill"></image>
+                      <view class="muted">{{item.fileId?'已暂存':item.error||'上传中…'}}</view>
+                      <button wx:if="{{item.error}}" bindtap="evidence" data-photoid="{{item.requestId}}" data-idx="{{item.idx}}">重试</button>
+                      <button bindtap="evidence" data-remove="yes" data-photoid="{{item.requestId}}" data-idx="{{item.idx}}">移除</button>
+                    </view>
+                    <view wx:if="{{item.error}}" class="hint">{{item.error}}</view>
+                    <button wx:if="{{item.photos.length!==6}}" bindtap="evidence" data-idx="{{index}}" disabled="{{item.uploading || submitting}}" loading="{{item.uploading}}">拍摄现场照片 · {{item.photos.length}}/6</button>
+                  </view>
+                  <view wx:if="{{item.validation}}" class="hint check-error">{{item.validation}}</view>
+                </view>
+              </view>
+            </view>
+            <view wx:if="{{item.editable}}">
+              <view wx:if="{{item.submitError}}" class="hint check-error">{{item.submitError}}</view>
+              <button class="primary" bindtap="submitPoint" disabled="{{submitting || busy}}" loading="{{submitting}}">{{submitting?'正在提交':item.missing?'还有 '+item.missing+' 项待填写':item.submitError?'重试提交':'提交检查结果'}}</button>
+            </view>
           </view>
         </view>
-        <view class="hint">核验不计入实查进度，检查表提交暂未开放</view>
+        <view wx:if="{{detail.checked!==detail.total}}" class="hint">提交成功后，实查进度才会更新。</view>
       </view>
-      <button class="primary" bindtap="backToTasks">返回班次</button>
+      <button disabled="{{submitting}}" bindtap="backToTasks">返回班次</button>
     </view>
     <view wx:if="{{!detail}}">
       <view wx:if="{{!busy && !liveError && !tasks.length}}" class="panel">当天暂无排班</view>
