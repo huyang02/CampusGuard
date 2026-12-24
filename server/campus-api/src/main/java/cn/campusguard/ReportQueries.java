@@ -128,7 +128,7 @@ public class ReportQueries {
         boolean owner=row.remove("owned")!=null;
         boolean involved=row.remove("involved") instanceof Number n && n.intValue()!=0;
         var actions=new ArrayList<String>();
-        if(admin&&"unassigned".equals(status))actions.add("assign");
+        if(admin&&"unassigned".equals(status))actions.addAll(List.of("assign","merge","void"));
         if(admin&&"assigned".equals(status))actions.add("transfer");
         if(owner&&"assigned".equals(status))actions.add("submit");
         if(admin&&!involved&&"review".equals(status))actions.add("review");
@@ -212,7 +212,8 @@ public class ReportQueries {
         var events=sql.queryForList("""
             SELECT CAST(e.id AS CHAR) AS id,DATE_FORMAT(e.created_at,'%Y-%m-%dT%H:%i:%s.%fZ') AS `at`,
               e.action,COALESCE(u.display_name,'系统') AS actor,e.reason,
-              prev.display_name AS oldAssigneeName,dest.display_name AS assigneeName
+              prev.display_name AS oldAssigneeName,dest.display_name AS assigneeName,
+              e.payload->>'$.sourceCode' AS sourceCode,e.payload->>'$.targetCode' AS targetCode
             FROM ci_order_event e LEFT JOIN ci_account u ON u.id=e.actor_id
             LEFT JOIN ci_account prev ON prev.id=e.payload->>'$.oldAssigneeId'
             LEFT JOIN ci_account dest ON dest.id=e.payload->>'$.assigneeId'

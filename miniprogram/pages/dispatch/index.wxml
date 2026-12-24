@@ -33,7 +33,7 @@
         <view class="flex"><text>{{detail.assigneeName}}</text><text class="muted">{{detail.urgent?'优先处理':'普通优先级'}}</text></view>
         <view class="hint {{detail.overdue?'dispatch-late':''}}">{{detail.overdue?'已逾期':'整改期限'}} · {{detail.due}}</view>
       </view>
-      <button wx:if="{{(operation==='assign' || operation==='transfer') && !editing}}" class="primary" bindtap="begin" disabled="{{selecting}}" loading="{{selecting}}">{{operation==='assign'?'安排整改':'转派工单'}}</button>
+      <button wx:if="{{(operation==='assign' || operation==='transfer') && !editing && !retiring}}" class="primary" bindtap="begin" disabled="{{selecting}}" loading="{{selecting}}">{{operation==='assign'?'安排整改':'转派工单'}}</button>
     </view>
     <view wx:if="{{editing}}" class="reveal">
       <view class="panel">
@@ -100,6 +100,33 @@
       </view>
     </view>
     <view wx:if="{{managed && detail.status==='review' && !operation}}" class="panel muted">参与过本单整改，请由其他辖区管理员复查。</view>
+    <view wx:if="{{operation==='assign' && !editing && (detail.canMerge || detail.canVoid)}}" class="panel">
+      <view class="intake-heading">{{retiring==='merge'?'选择要保留的工单':retiring==='void'?'作废误报':'重复或误报处理'}}</view>
+      <view wx:if="{{!retiring}}" class="pair">
+        <button wx:if="{{detail.canMerge}}" data-id="merge" bindtap="prepareRetire" disabled="{{selecting}}">合并重复单</button>
+        <button wx:if="{{detail.canVoid}}" data-id="void" bindtap="prepareRetire" disabled="{{selecting}}">作废误报</button>
+      </view>
+      <view wx:if="{{retiring}}" class="reveal">
+        <view class="hint">当前工单 {{detail.code}} · {{detail.type}} · {{detail.pointName}}</view>
+        <view wx:if="{{retiring==='merge'}}">
+          <view wx:if="{{selecting}}" class="hint">正在查找同点位、同类别的未结工单…</view>
+          <view wx:if="{{!selecting && !targets.length && !error}}" class="hint">没有可合并的工单</view>
+          <view wx:for="{{targets}}" wx:key="id" class="line" bindtap="choose" data-field="targetId" data-id="{{item.id}}">
+            <view class="name">
+              <view>{{item.code}} · {{item.label}}</view>
+              <view class="hint">{{item.date}} {{item.originalNote}}</view>
+            </view>
+            <view class="radio {{targetId===item.id?'selected':''}}"></view>
+          </view>
+        </view>
+        <textarea wx:if="{{retiring==='void' || targets.length}}" data-field="reason" bindinput="input" value="{{reason}}" maxlength="500" disabled="{{writing}}" placeholder="请填写处理原因"></textarea>
+        <view wx:if="{{error}}" class="hint check-error">{{error}}</view>
+        <view class="pair">
+          <button bindtap="cancelRetire" disabled="{{writing || selecting}}">取消</button>
+          <button wx:if="{{retiring==='void' || targets.length}}" class="primary" bindtap="retire" disabled="{{writing}}" loading="{{writing}}">{{retiring==='merge'?'合并工单':'作废工单'}}</button>
+        </view>
+      </view>
+    </view>
     <view wx:if="{{detail.events.length}}" class="panel">
       <view class="intake-heading">处理记录</view>
       <view wx:for="{{detail.events}}" wx:key="id" class="dispatch-event">
@@ -110,7 +137,7 @@
       </view>
     </view>
   </view>
-  <view wx:if="{{error && !editing && operation!=='submit' && operation!=='review'}}" class="hint check-error">{{error}}</view>
+  <view wx:if="{{error && !retiring && !editing && operation!=='submit' && operation!=='review'}}" class="hint check-error">{{error}}</view>
   <button wx:if="{{error && !detail}}" bindtap="retry">重新加载</button>
   <button wx:if="{{detail}}" bindtap="back" disabled="{{writing || uploading}}">返回列表</button>
 </view>

@@ -6,7 +6,7 @@ const {pathToFileURL}=require('node:url')
 function simulate(){
   const people=[{id:'3',name:'陈航'},{id:'4',name:'方桐'}]
   const order={id:'42',code:'CG-R-42',version:0,category:'passage',areaId:'2',pointId:'7',
-    status:'unassigned',priority:'regular',pointName:'教学楼 A 栋 · 三楼 · 东侧楼梯口',actions:['assign'],
+    status:'unassigned',priority:'regular',pointName:'教学楼 A 栋 · 三楼 · 东侧楼梯口',actions:['assign','merge','void'],
     sources:[{id:'5',createdAt:'2026-12-24T02:30:00Z',note:'楼梯间纸箱堆积，影响通行。',fileIds:['8']}],
     rounds:[],events:[{id:'1',action:'create',at:'2026-12-24T03:00:00Z',actor:'周宁'}]}
   window.sent=[]
@@ -21,11 +21,21 @@ function simulate(){
     if(route==='/sessions/wechat')return ok({sessionToken:'test'})
     if(route==='/me')return ok({id:role==='admin'?'5':'4',name:'测试用户',binding:'approved',grants:[{role}]})
     if(route==='/tasks')return page([])
+    if(route==='/orders'&&o.url.includes('openOnly=true'))return page([order,{...order,id:'43',code:'CG-R-43',
+      originalTime:'2026-12-24T03:10:00Z',originalNote:'楼梯间同一处纸箱',version:3}])
     if(route==='/orders')return page([order])
     if(route==='/orders/42')return ok({...order,actions:role==='admin'?order.actions:order.status==='assigned'?['submit']:[]})
     if(route==='/assignees')return page(people)
     if(o.method==='POST'){
       sent.push({route,...o.data})
+      if(route.endsWith('/merge')||route.endsWith('/void')){
+        const merge=route.endsWith('/merge')
+        order.status='void'
+        order.actions=[]
+        order.events.unshift({id:'9',at:new Date().toISOString(),actor:'周宁',action:merge?'merge':'void',
+          reason:o.data.reason,sourceCode:order.code,targetCode:merge?'CG-R-43':undefined})
+        return ok({})
+      }
       if(sent.length===1)return o.fail()
       if(sent.length===3)return o.success({statusCode:409,data:{message:'工单已变更，请刷新后重新核对'}})
       if(route==='/orders/42/rounds'){
@@ -150,8 +160,35 @@ async function run(){
       }
       await wait('第 2 轮整改 · 方桐')
       await wait('已关闭')
+      for(const action of ['merge','void']){
+        await p.evaluate(simulate)
+        await tap('openDispatch')
+        await tap('open')
+        await click('[data-tap=prepareRetire][data-id='+action+']')
+        if(action==='merge'){
+          await tap('retire')
+          await wait('请选择要保留的工单')
+          await click('[data-field=targetId][data-id="43"]')
+        }
+        await tap('retire')
+        await wait('请填写处理原因')
+        await p.locator('textarea:visible').fill('已现场核对')
+        await snapshot(action)
+        await p.locator('[data-tap=retire]:visible').scrollIntoViewIfNeeded()
+        await p.screenshot({path:'.vendor/'+action+'-form-'+width+'.png'})
+        p.once('dialog',d=>d.dismiss())
+        await tap('retire')
+        assert.equal(await p.evaluate(()=>sent.length),0)
+        p.once('dialog',d=>d.accept())
+        await tap('retire')
+        await wait(action==='merge'?'已并入 CG-R-43':'工单已作废')
+        const [body]=await p.evaluate(()=>sent)
+        assert.equal(body.route,'/orders/42/'+action)
+        assert.equal(body.targetVersion,action==='merge'?3:undefined)
+        if(action==='merge')await wait('CG-R-42 → CG-R-43')
+      }
       assert.deepEqual(errors,[])
-      console.log('PASS assign, retry, transfer, conflict and worker view '+width+' CSS px')
+      console.log('PASS assign, retry, transfer, conflict, rounds, merge and void '+width+' CSS px')
     }
   }finally{await browser.close()}
 }

@@ -102,7 +102,8 @@ function show(url,resume){
   const name=route.split('/')[2]
   let p
   factories[name](page=>{p=page})
-  if(resume)p.data=resume.p.data
+  if(resume&&name==='home'&&resume.p.data.live)p=resume.p
+  else if(resume)p.data=resume.p.data
   current={p,url}
   root.replaceChildren(document.getElementById(name).content.cloneNode(true))
   root.scrollTop=0

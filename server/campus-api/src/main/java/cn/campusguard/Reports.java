@@ -106,12 +106,13 @@ public class Reports {
                 """,order,actor,String.valueOf(id));
         }else if(body instanceof Link link){
             order=Long.valueOf(link.orderId());
-            // The order is only read. Keep it stable until the association commits.
+            // New evidence invalidates pending decisions based on the earlier order.
             var states=sql.queryForList("""
                 SELECT status FROM ci_work_order WHERE id=? AND point_id=? AND category=? AND version=?
-                 AND status IN ('unassigned','assigned','review') FOR SHARE
+                 AND status IN ('unassigned','assigned','review') FOR UPDATE
                 """,String.class,order,point,category,link.orderVersion());
             if(states.isEmpty())throw new Problem(409,"VERSION_CONFLICT","目标工单不可关联，请刷新候选工单");
+            sql.update("UPDATE ci_work_order SET version=version+1 WHERE id=?",order);
             sql.update("""
                 INSERT INTO ci_order_event(order_id,actor_id,action,from_state,to_state,payload)
                 VALUES(?,?,'link',?,?,JSON_OBJECT('reportId',?))

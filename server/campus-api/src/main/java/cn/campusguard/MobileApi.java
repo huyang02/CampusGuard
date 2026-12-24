@@ -38,7 +38,9 @@ public class MobileApi {
     private final Inspections inspections;
     private final PointChanges changes;
     private final Verification verification;
-    public MobileApi(Orders orders,Reports reports,ReportQueries reportQueries,PointChanges changes, Inspections inspections, Photos photos, Verification verification, PlanQueries queries, Planning planning, PointCatalog catalog, Bindings bindings, CampusMapper db, RedisCache sessions, ObjectMapper json) {
+    private final Notices notices;
+    public MobileApi(Notices notices,Orders orders,Reports reports,ReportQueries reportQueries,PointChanges changes, Inspections inspections, Photos photos, Verification verification, PlanQueries queries, Planning planning, PointCatalog catalog, Bindings bindings, CampusMapper db, RedisCache sessions, ObjectMapper json) {
+        this.notices=notices;
         this.orders=orders;
         this.reports=reports;
         this.reportQueries=reportQueries;
@@ -130,7 +132,29 @@ public class MobileApi {
 
     @GetMapping("/me")
     public Object me(@RequestHeader(value="Authorization",required=false) String header) {
-        return profile(user(header));
+        long actor=user(header);
+        var me=profile(actor);
+        if("approved".equals(me.get("binding")))me.put("unreadCount",notices.unread(actor));
+        return me;
+    }
+
+    private long recipient(String header){
+        long id=user(header);
+        if(!"approved".equals(db.profile(id).get("binding")))throw denied();
+        return id;
+    }
+
+    @GetMapping("/notices")
+    public Object notices(@RequestHeader(value="Authorization",required=false) String header,
+                          @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="20") int size,
+                          @RequestParam(required=false) Boolean unread){
+        return notices.list(recipient(header),page,size,unread);
+    }
+
+    @PostMapping("/notices/read")
+    public Object markRead(@RequestHeader(value="Authorization",required=false) String header,
+                           @Valid @RequestBody Notices.Mark input) throws Exception {
+        return notices.mark(recipient(header),input);
     }
 
     record Application(@NotBlank @Size(max=80) String requestId,
@@ -343,6 +367,18 @@ public class MobileApi {
     public Object transfer(@RequestHeader(value="Authorization",required=false) String header,@PathVariable long id,
                            @Valid @RequestBody Orders.Transfer body) throws Exception {
         return orders.transfer(administrator(header),id,body);
+    }
+
+    @PostMapping("/orders/{id}/merge")
+    public Object mergeOrder(@RequestHeader(value="Authorization",required=false) String header,@PathVariable long id,
+                             @Valid @RequestBody Orders.Merge body) throws Exception {
+        return orders.merge(administrator(header),id,body);
+    }
+
+    @PostMapping("/orders/{id}/void")
+    public Object voidOrder(@RequestHeader(value="Authorization",required=false) String header,@PathVariable long id,
+                            @Valid @RequestBody Orders.VoidOrder body) throws Exception {
+        return orders.voidOrder(administrator(header),id,body);
     }
 
     @PostMapping("/orders/{id}/rounds")

@@ -113,12 +113,12 @@ GET /api/v1/attachments/{id} 返回 url 和 expiresAt。预览使用已去除原
 
 ## M4 随手拍与上报受理
 
-在 04–10 的基础上应用 [11 上报授权](../sql/11_report_grants.sql)。只补充上报的处理字段和两类事件的新增字段。无需重新建库。已接入 44 / 50 个操作。以下路径统一加 /api/v1 前缀。
+在 04–10 的基础上应用 [11 上报授权](../sql/11_report_grants.sql)。只补充上报的处理字段和两类事件的新增字段。无需重新建库。已接入 48 / 50 个操作。以下路径统一加 /api/v1 前缀。
 
 1. 师生以 mode=live 进入「随手拍」，通过 GET /points?scope=report 选取本人授权区域内的启用点位。接口仅返回编号和位置。填写类型和说明，用 POST /attachments 上传 1–6 张照片，再 POST /reports。网络超时后在当前表单重试相同内容沿用原请求号。
 2. GET /reports?scope=mine 查看本人记录，GET /reports/{id} 查看进度和材料。本人可在待受理阶段 POST /reports/{id}/withdraw，须填写原因。巡检异常不能撤回。
 3. 管理员在辖区班次页进入「上报受理」。GET /reports?scope=inbox&status=pending 查询辖区队列。GET /orders?pointId=102&category=passage&openOnly=true 可对照相同点位、同类未结单，按最近事件排序。候选列表中的上报说明和时间只向辖区管理员展示。整改员查询仅限本人负责且在授权区内的工单。
-4. POST /reports/{id}/accept 新建待派工单，/link 关联已有工单，/reject 驳回。各动作带 requestId 和 version，关联还需 orderId、orderVersion 和 reason，驳回须填 reason。并发冲突返回 409，重新查看最新状态。已写站内通知，收件箱仍待开发。
+4. POST /reports/{id}/accept 新建待派工单，/link 关联已有工单，/reject 驳回。各动作带 requestId 和 version，关联还需 orderId、orderVersion 和 reason，驳回须填 reason。并发冲突返回 409，重新查看最新状态。站内通知可在首页消息中心查看。
 5. 从仓库根目录运行 `node tools/verify-mysql.cjs --campus --contract` 验证隔离后端。运行 `node tools/build-preview.cjs` 后执行 `node tools/check-intake.cjs`，浏览器用模拟响应检查表单、失败重试、候选选择和三种屏宽。真机需另验微信登录、选图、上传及跨账号消息。
 
 ## M4 工单详情、派单和转派
@@ -141,3 +141,21 @@ GET /api/v1/attachments/{id} 返回 url 和 expiresAt。预览使用已去除原
 2. 管理员在「辖区工单 → 全部」打开待复查工单，对照现场与历次照片。actions 包含 review 时，向 POST /rounds/{id}/review 传最新轮次编号，正文使用 requestId、工单 version 和 review。decision 为 return 时需填 reason，为 approve 时可省略意见。参与过本单任一轮整改的账号不能复查。
 3. 退回后原期限不变，整改员重新提交新的照片。通过后工单关闭，所有关联上报的公开进度同步显示已处理。冲突刷新后需重新核对。[请求样例](../docs/09-关键业务时序与接口.md)与[验证步骤](../docs/21-工单派单与转派联调.md)。
 4. 微信开发者工具出现连接错误时查看 Console 的 [CampusGuard] 记录，按请求方法、资源和错误类别定位。不要复制会话、登录码或其他个人信息。同机访问 HTTP 回环地址若提示「域名校验失败」，仅在开发者工具本项目的本地设置中勾选「不校验合法域名」并重新编译，对应本机 project.private.config.json 的 urlCheck 为 false。真机和正式环境需配置可访问的 HTTPS 服务及合法域名。超时或连接拒绝时检查代理和服务监听。
+
+## 合并与作废
+
+在 04–13 授权基础上应用 [14 合并授权](../sql/14_merge_grants.sql)，只增加 merged_into_id 字段的更新权限。使用独立测试工单，不要修改历史验收数据。
+
+1. 辖区管理员在「辖区工单 → 待派单」打开详情。actions 中的 merge 和 void 分别对应合并、作废。两者都需填写原因并二次确认。
+2. POST /api/v1/orders/{id}/merge 传 requestId、version、targetOrderId、targetVersion、reason。源单只能是待派单，目标必须同点位、同类别、未结且不是源单。材料转入目标单，源单作废，双方版本递增。处理记录可追溯两个编号。
+3. POST /api/v1/orders/{id}/void 传 requestId、version、reason。误报作废保留原单材料，上报人看到未受理。两个接口都返回原单 id、status、version、eventId。收到 409 后刷新，不自动重放。
+4. 运行 node tools/verify-mysql.cjs --campus --contract 检查 T14 的权限、版本、来源迁移、通知失败回滚和并发派单。运行 node tools/build-preview.cjs 后执行 node tools/check-dispatch.cjs，检查候选、原因、取消和确认。
+
+## 个人消息中心
+
+在 04–14 授权基础上应用 [15 消息授权](../sql/15_notice_grants.sql)，只允许更新 ci_notice 的 read_at 和 version。无需重建开发库。以下路径统一加 /api/v1 前缀。
+
+1. 已绑定账号以 mode=live 进入首页，GET /me 返回 unreadCount。点右上角铃铛，GET /notices?page=1&size=20 获取本人消息，按创建时间和编号倒序。unread=true 只看未读，false 只看已读，不传则显示全部。每页最多 100 条。total 随筛选变化，unreadCount 始终统计本人所有未读消息。
+2. POST /notices/read 使用 requestId 和 selection。ids 传 1 至 100 个消息编号字符串。任一消息不属于本人或不存在时整批返回 404。through 传列表最新消息的 createdAt，包含该时刻，不能使用未来时间。两个条件只能选一个。返回 changed，表示实际变更条数。相同请求号和内容重试返回原结果，换内容返回 409。
+3. 点未读消息先标记，再进入对应工单、上报或班次。scope 仅决定建议视图，业务服务重新校验权限。原负责人从转派前消息进入会被拒绝。已读消息仍保留在全部列表。
+4. 从根目录执行 node tools/verify-mysql.cjs --campus --contract，T19 在临时库验证同一事件多收件人、重复写入、并发重试、分页和截止时间。运行 node tools/build-preview.cjs 后执行 node tools/check-inbox.cjs，用模拟响应验证三种屏宽、失权提示和网络重试。

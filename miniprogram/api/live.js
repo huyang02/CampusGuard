@@ -1,4 +1,5 @@
 // Only the WeChat runtime uses this transport. No local demo fallback.
+const inbox=require('./inbox')
 const drafts=require('./drafts')
 const changes=require('./point-changes')
 const {base,request,upload,login,previewPhoto}=require('./transport')
@@ -78,6 +79,7 @@ function decorate(t){
 }
 module.exports={
   ...changes(request,upload),
+  ...inbox(request),
   changeSequence:0,
   openDispatch(e){
     if(!this.data.busy)wx.navigateTo({url:'/pages/dispatch/index?scope='+e.currentTarget.dataset.scope})
@@ -385,7 +387,7 @@ module.exports={
       const admin=me.grants.some(g=>g.role==='admin')
       const student=me.grants.some(g=>g.role==='student')
       const worker=me.grants.some(g=>g.role==='worker')
-      this.setData({student,inspector,worker})
+      this.setData({student,inspector,worker,unreadCount:me.unreadCount||0})
       if(!inspector&&!admin){
         this.checks={}
         this.attempts={}

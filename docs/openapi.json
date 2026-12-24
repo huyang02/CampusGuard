@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "CampusGuard 校园安全巡检业务接口",
-    "version": "2.4.0",
+    "version": "2.5.0",
     "description": "设计评审用，未部署。以服务端当前账号判定权限。ID 为字符串，日期范围两端含当日，时间戳携带时区偏移。写操作重试复用 requestId。"
   },
   "servers": [
@@ -3133,6 +3133,7 @@
         ],
         "operationId": "mergeOrder",
         "summary": "合并未派重复单",
+        "description": "辖区管理员按双方版本将待派单工单并入同点位同类未结单。迁移全部来源，双方版本递增，返回已作废的源单。",
         "parameters": [
           {
             "name": "id",
@@ -3195,6 +3196,7 @@
         ],
         "operationId": "voidOrder",
         "summary": "作废未派误报",
+        "description": "仅辖区管理员可按版本作废待派单工单。保留关联材料，上报人进度为 rejected。",
         "parameters": [
           {
             "name": "id",
@@ -3466,6 +3468,10 @@
                     "total": {
                       "type": "integer",
                       "minimum": 0
+                    },
+                    "unreadCount": {
+                      "type": "integer",
+                      "minimum": 0
                     }
                   },
                   "required": [
@@ -3495,7 +3501,8 @@
           "503": {
             "$ref": "#/components/responses/Error503"
           }
-        }
+        },
+        "description": "仅本人消息，默认全部，unread=true 只看未读，false 只看已读。按创建时间和编号倒序。unreadCount 为本人全部未读数。"
       }
     },
     "/notices/read": {
@@ -3555,7 +3562,8 @@
               }
             }
           }
-        }
+        },
+        "description": "ids 与 through 二选一。仅处理本人消息，through 使用列表中最新消息的创建时间，包含该时刻。按 requestId 重试返回原结果。"
       }
     },
     "/statistics/overview": {
@@ -4099,6 +4107,10 @@
                 "areaId"
               ]
             }
+          },
+          "unreadCount": {
+            "type": "integer",
+            "minimum": 0
           }
         },
         "required": [
@@ -5077,6 +5089,14 @@
                   "minLength": 1,
                   "maxLength": 128
                 },
+                "sourceCode": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "targetCode": {
+                  "type": "string",
+                  "maxLength": 64
+                },
                 "oldAssigneeName": {
                   "type": "string",
                   "minLength": 1,
@@ -5206,6 +5226,14 @@
           },
           "read": {
             "type": "boolean"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "mine",
+              "managed"
+            ],
+            "description": "建议打开的业务视图。详情按当前授权重新校验。"
           }
         },
         "required": [
@@ -6240,10 +6268,11 @@
                     "items": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 20,
-                      "pattern": "^[1-9][0-9]{0,19}$"
+                      "maxLength": 19,
+                      "pattern": "^[1-9][0-9]{0,18}$"
                     },
-                    "minItems": 1
+                    "minItems": 1,
+                    "maxItems": 100
                   }
                 },
                 "required": [

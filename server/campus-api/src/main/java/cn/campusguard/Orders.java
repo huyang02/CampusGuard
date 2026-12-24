@@ -107,6 +107,82 @@ public class Orders {
         return result;
     }
 
+    public record Merge(@NotBlank @Size(max=80) String requestId,@NotNull @PositiveOrZero Long version,
+        @NotNull @Pattern(regexp="[1-9][0-9]{0,19}") String targetOrderId,@NotNull @PositiveOrZero Long targetVersion,
+        @NotBlank @Size(max=500) String reason) {}
+    public record VoidOrder(@NotBlank @Size(max=80) String requestId,@NotNull @PositiveOrZero Long version,
+        @NotBlank @Size(max=500) String reason) {}
+
+    @Transactional(isolation=Isolation.READ_COMMITTED,rollbackFor=Exception.class)
+    public Object merge(long actor,long id,Merge input) throws Exception {
+        long target=Long.parseLong(input.targetOrderId());
+        if(target==id)throw invalid("不能合并到当前工单");
+        return retire(actor,id,input.requestId(),input.version(),input.reason().strip(),input,target);
+    }
+
+    @Transactional(isolation=Isolation.READ_COMMITTED,rollbackFor=Exception.class)
+    public Object voidOrder(long actor,long id,VoidOrder input) throws Exception {
+        return retire(actor,id,input.requestId(),input.version(),input.reason().strip(),input,null);
+    }
+
+    private record Candidate(long id,String code,String status,String category,long version) {}
+
+    private Object retire(long actor,long id,String key,long version,String reason,Object input,Long target) throws Exception {
+        var points=sql.queryForList("SELECT point_id FROM ci_work_order WHERE id=?",Long.class,id);
+        if(points.isEmpty())throw new Problem(404,"RESOURCE_MISSING","工单不存在");
+        long point=points.get(0);
+        // Serialize changes to the report set with report intake on the same point.
+        queries.require(actor,"admin",sql.queryForObject("SELECT area_id FROM ci_point WHERE id=? FOR UPDATE",Long.class,point));
+        String action=target==null?"void":"merge",op=action+"Order/"+id;
+        String payload=json.writeValueAsString(input);
+        Object prior=catalog.receipt(actor,op,key,payload);
+        if(prior!=null)return prior;
+        var rows=sql.query("""
+            SELECT id,code,status,category,version FROM ci_work_order
+            WHERE point_id=? AND id IN (?,?) ORDER BY id FOR UPDATE
+            """,(rs,i)->new Candidate(rs.getLong(1),rs.getString(2),rs.getString(3),rs.getString(4),rs.getLong(5)),point,id,target);
+        var source=rows.stream().filter(o->o.id()==id).findFirst().orElseThrow();
+        if(!"unassigned".equals(source.status())||source.version()!=version)
+            throw new Problem(409,"VERSION_CONFLICT","工单已变更，仅可处理待派单工单");
+        var changes=new LinkedHashMap<String,String>();
+        changes.put("sourceOrderId",String.valueOf(id));
+        changes.put("sourceCode",source.code());
+        if(input instanceof Merge merge){
+            var dest=rows.stream().filter(o->o.id()==target).findFirst().orElse(null);
+            if(dest==null||!dest.category().equals(source.category())||dest.version()!=merge.targetVersion()
+                ||!Set.of("unassigned","assigned","review").contains(dest.status()))
+                throw new Problem(409,"VERSION_CONFLICT","目标工单不可合并，请重新核对");
+            changes.put("targetOrderId",target.toString());
+            changes.put("targetCode",dest.code());
+            sql.update("UPDATE ci_work_order SET version=version+1 WHERE id=?",target);
+            sql.update("""
+                INSERT INTO ci_order_event(order_id,actor_id,action,from_state,to_state,reason,payload)
+                VALUES(?,?,'merge',?,?,?,CAST(? AS JSON))
+                """,target,actor,dest.status(),dest.status(),reason,json.writeValueAsString(changes));
+        }
+        String history=json.writeValueAsString(changes);
+        var reports=sql.queryForList("SELECT id,reporter_id FROM ci_report WHERE order_id=? ORDER BY id FOR UPDATE",id);
+        for(var report:reports){
+            Object reportId=report.get("id");
+            sql.update("UPDATE ci_report SET order_id=?,version=version+1 WHERE id=?",target==null?id:target,reportId);
+            sql.update("""
+                INSERT INTO ci_report_event(report_id,actor_id,action,from_state,to_state,reason,payload)
+                VALUES(?,?,?,'linked','linked',?,CAST(? AS JSON))
+                """,reportId,actor,action,reason,history);
+            String event=sql.queryForObject("SELECT LAST_INSERT_ID()",String.class);
+            sql.update("""
+                INSERT INTO ci_notice(recipient_id,event_key,title,target_type,target_id) VALUES(?,?,?,'report',?)
+                """,report.get("reporter_id"),"report-event:"+event,target==null?"关联工单已作废":"上报已合并处理",reportId);
+        }
+        sql.update("UPDATE ci_work_order SET status='void',merged_into_id=?,version=version+1 WHERE id=?",target,id);
+        sql.update("""
+            INSERT INTO ci_order_event(order_id,actor_id,action,from_state,to_state,reason,payload)
+            VALUES(?,?,?,'unassigned','void',?,CAST(? AS JSON))
+            """,id,actor,action,reason,history);
+        String event=sql.queryForObject("SELECT LAST_INSERT_ID()",String.class);
+        return save(actor,op,key,payload,id,Map.of("id",String.valueOf(id),"version",version+1,"status","void","eventId",event));
+    }
+
     private record State(long point,long version,String status,Long worker) {
         void check(String expected,long input){
             if(!expected.equals(status)||input!=version)

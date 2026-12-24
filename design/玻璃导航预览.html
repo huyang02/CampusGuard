@@ -213,6 +213,13 @@ button.circle{position:relative}
 .dispatch-event:last-child{border-bottom:0;padding-bottom:0}
 .dispatch-event .muted{margin-top:calc(10 * var(--u))}
 
+.inbox-tools{margin:calc(20 * var(--u)) calc(8 * var(--u)) calc(8 * var(--u))}
+.inbox-tools button{width:auto;line-height:calc(80 * var(--u));margin:0;background:transparent;font-size:calc(28 * var(--u));padding:0 calc(12 * var(--u))}
+.inbox .name{min-width:0;overflow-wrap:anywhere}
+.inbox .muted{margin-top:calc(8 * var(--u))}
+.inbox .inbox-read{color:#63636a;font-weight:450}
+.inbox .pin{flex:none;margin:0}
+
 .app{min-height:100%;padding-bottom:118px}
 #toast{position:absolute;z-index:20;bottom:108px;left:50%;transform:translateX(-50%);background:#111114ed;color:white;white-space:nowrap;max-width:95%;font-size:14px;padding:12px 18px;border-radius:24px}
 dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;border-radius:20px}dialog img{width:100%;max-height:78vh;object-fit:contain}
@@ -220,7 +227,39 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
 </style><div class="screen"><header><b>校安巡检</b><span>本地演示</span></header><main></main><div id="toast" hidden></div></div>
 <dialog><img alt="现场照片"><button>关闭大图</button></dialog><template id="home"><div class="app">
   <div data-if="{{live}}" class="rise">
-    <div class="brand">CampusGuard · {{liveName || '微信登录'}}</div>
+    <div class="brand flex">
+      <span>CampusGuard · {{liveName || '微信登录'}}</span>
+      <button data-if="{{liveName && !inboxOpen && !detail}}" class="circle" aria-label="消息中心，{{unreadCount}} 条未读" data-tap="openInbox" disabled="{{busy}}">
+        <div class="bell"></div><div data-if="{{unreadCount}}" class="unread"></div>
+      </button>
+    </div>
+    <div data-if="{{inboxOpen}}" class="rise inbox">
+      <div class="title">消息中心</div>
+      <div class="pair segment">
+        <div class="slider {{unreadOnly?'bad':'good'}}"></div>
+        <button class="{{unreadOnly?'':'ok'}}" data-tap="filterInbox" data-filter="all" disabled="{{messageBusy}}">全部</button>
+        <button class="{{unreadOnly?'warn':''}}" data-tap="filterInbox" data-filter="unread" disabled="{{messageBusy}}">未读 {{unreadCount}}</button>
+      </div>
+      <div class="flex inbox-tools">
+        <button data-tap="refreshInbox" disabled="{{messageBusy}}" loading="{{messageBusy}}">刷新</button>
+        <button data-tap="readInbox" disabled="{{messageBusy || !unreadCount || !messages.length}}">全部已读</button>
+      </div>
+      <div data-if="{{messageError}}" class="panel check-error">{{messageError}}</div>
+      <div data-if="{{messages.length}}" class="panel list">
+        <div data-for="{{messages}}" wx:key="id" class="line message" data-id="{{item.id}}" data-tap="visitMessage">
+          <div class="name {{item.read?'inbox-read':''}}">
+            <div>{{item.title}}</div>
+            <div class="muted">{{item.label}} · {{item.time}}</div>
+          </div>
+          <div data-if="{{!item.read}}" class="pin" aria-label="未读"></div>
+          <span class="muted">›</span>
+        </div>
+      </div>
+      <div data-if="{{!messages.length && !messageBusy && !messageError}}" class="panel muted">{{unreadOnly?'没有未读消息':'暂时没有消息'}}</div>
+      <button data-if="{{messageMore && messages.length}}" data-tap="moreInbox" disabled="{{messageBusy}}">加载更多</button>
+      <button data-tap="closeInbox" disabled="{{messageBusy}}">返回首页</button>
+    </div>
+    <div data-else>
     <div data-if="{{binding && binding!=='approved'}}" class="rise">
       <div class="title">{{binding==='noTasks'?(student||worker?'校园安全':'我的身份'):'绑定校园身份'}}</div>
       <div data-if="{{binding==='noTasks' && worker}}" class="panel">
@@ -393,6 +432,7 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
         <div class="flex muted">{{managed?"辖区已查":"本人已查"}} {{item.checked}} / {{item.total}}<span>查看路线 ›</span></div>
       </div>
     </div>
+  </div>
   </div>
   </div>
   <div data-if="{{!live}}">
@@ -767,7 +807,7 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
         <div class="flex"><span>{{detail.assigneeName}}</span><span class="muted">{{detail.urgent?'优先处理':'普通优先级'}}</span></div>
         <div class="hint {{detail.overdue?'dispatch-late':''}}">{{detail.overdue?'已逾期':'整改期限'}} · {{detail.due}}</div>
       </div>
-      <button data-if="{{(operation==='assign' || operation==='transfer') && !editing}}" class="primary" data-tap="begin" disabled="{{selecting}}" loading="{{selecting}}">{{operation==='assign'?'安排整改':'转派工单'}}</button>
+      <button data-if="{{(operation==='assign' || operation==='transfer') && !editing && !retiring}}" class="primary" data-tap="begin" disabled="{{selecting}}" loading="{{selecting}}">{{operation==='assign'?'安排整改':'转派工单'}}</button>
     </div>
     <div data-if="{{editing}}" class="reveal">
       <div class="panel">
@@ -834,6 +874,33 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
       </div>
     </div>
     <div data-if="{{managed && detail.status==='review' && !operation}}" class="panel muted">参与过本单整改，请由其他辖区管理员复查。</div>
+    <div data-if="{{operation==='assign' && !editing && (detail.canMerge || detail.canVoid)}}" class="panel">
+      <div class="intake-heading">{{retiring==='merge'?'选择要保留的工单':retiring==='void'?'作废误报':'重复或误报处理'}}</div>
+      <div data-if="{{!retiring}}" class="pair">
+        <button data-if="{{detail.canMerge}}" data-id="merge" data-tap="prepareRetire" disabled="{{selecting}}">合并重复单</button>
+        <button data-if="{{detail.canVoid}}" data-id="void" data-tap="prepareRetire" disabled="{{selecting}}">作废误报</button>
+      </div>
+      <div data-if="{{retiring}}" class="reveal">
+        <div class="hint">当前工单 {{detail.code}} · {{detail.type}} · {{detail.pointName}}</div>
+        <div data-if="{{retiring==='merge'}}">
+          <div data-if="{{selecting}}" class="hint">正在查找同点位、同类别的未结工单…</div>
+          <div data-if="{{!selecting && !targets.length && !error}}" class="hint">没有可合并的工单</div>
+          <div data-for="{{targets}}" wx:key="id" class="line" data-tap="choose" data-field="targetId" data-id="{{item.id}}">
+            <div class="name">
+              <div>{{item.code}} · {{item.label}}</div>
+              <div class="hint">{{item.date}} {{item.originalNote}}</div>
+            </div>
+            <div class="radio {{targetId===item.id?'selected':''}}"></div>
+          </div>
+        </div>
+        <textarea data-if="{{retiring==='void' || targets.length}}" data-field="reason" bindinput="input" value="{{reason}}" maxlength="500" disabled="{{writing}}" placeholder="请填写处理原因"></textarea>
+        <div data-if="{{error}}" class="hint check-error">{{error}}</div>
+        <div class="pair">
+          <button data-tap="cancelRetire" disabled="{{writing || selecting}}">取消</button>
+          <button data-if="{{retiring==='void' || targets.length}}" class="primary" data-tap="retire" disabled="{{writing}}" loading="{{writing}}">{{retiring==='merge'?'合并工单':'作废工单'}}</button>
+        </div>
+      </div>
+    </div>
     <div data-if="{{detail.events.length}}" class="panel">
       <div class="intake-heading">处理记录</div>
       <div data-for="{{detail.events}}" wx:key="id" class="dispatch-event">
@@ -844,7 +911,7 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
       </div>
     </div>
   </div>
-  <div data-if="{{error && !editing && operation!=='submit' && operation!=='review'}}" class="hint check-error">{{error}}</div>
+  <div data-if="{{error && !retiring && !editing && operation!=='submit' && operation!=='review'}}" class="hint check-error">{{error}}</div>
   <button data-if="{{error && !detail}}" data-tap="retry">重新加载</button>
   <button data-if="{{detail}}" data-tap="back" disabled="{{writing || uploading}}">返回列表</button>
 </div>
@@ -1303,7 +1370,101 @@ function restore(page,point){
 module.exports={save,clear,restore}
 
 return module.exports})({});
+modules["./inbox"]=(function(module){const labels={task:'巡检班次',order:'隐患工单',report:'现场上报'}
+const time=value=>new Date(Date.parse(value.replace(/(\.\d{3})\d+Z$/,'$1Z'))+28800000).toISOString().slice(0,16).replace('T',' ')
+const empty={messages:[],messagePage:0,messageMore:false,messageError:'',messageBusy:false}
+
+module.exports=request=>({
+  openInbox(){
+    if(this.data.busy||!this.session||this.data.detail)return
+    this.setData({...empty,inboxOpen:true,unreadOnly:false})
+    return this.loadInbox()
+  },
+  closeInbox(){
+    if(this.data.messageBusy)return
+    this.setData({...empty,inboxOpen:false})
+    this.readAttempt=null
+    if(!this.session)return this.loadLive()
+  },
+  filterInbox(e){
+    if(this.data.messageBusy)return
+    this.setData({...empty,unreadOnly:e.currentTarget.dataset.filter==='unread'})
+    return this.loadInbox()
+  },
+  moreInbox(){return this.loadInbox(true)},
+  refreshInbox(){return this.loadInbox()},
+  inboxFailure(err){
+    if([401,403].includes(err.statusCode)){
+      this.session=null
+      this.readAttempt=null
+      this.setData({...empty,liveName:'',tasks:[],detail:null,unreadCount:0,messageError:'登录或权限已变化，请返回首页重新登录'})
+    }else this.setData({messageError:err.message,messageBusy:false})
+  },
+  async loadInbox(append=false){
+    if(this.data.messageBusy||!this.session||!this.data.inboxOpen)return
+    const {unreadOnly,messagePage,messages}=this.data
+    const page=append?messagePage+1:1
+    const token=this.session
+    this.setData({messageBusy:true,messageError:''})
+    try{
+      const result=await request('/notices?size=20&page='+page+(unreadOnly?'&unread=true':''),token)
+      if(token!==this.session||!this.data.inboxOpen)return
+      const rows=append?messages.slice():[]
+      const ids=new Set(rows.map(n=>n.id))
+      for(const n of result.items){
+        if(!ids.has(n.id))rows.push({...n,label:labels[n.targetType]||'站内消息',time:time(n.createdAt)})
+      }
+      this.setData({messages:rows,messagePage:page,unreadCount:result.unreadCount,
+        messageBusy:false,messageMore:result.items.length>0&&page*20<result.total})
+    }catch(err){if(token===this.session)this.inboxFailure(err)}
+  },
+  async markMessages(selection){
+    const token=this.session
+    const payload=JSON.stringify(selection)
+    if(this.readAttempt?.payload!==payload)this.readAttempt={payload,requestId:'notice-'+Date.now()+'-'+Math.random()}
+    this.setData({messageBusy:true,messageError:''})
+    try{
+      await request('/notices/read',token,{requestId:this.readAttempt.requestId,selection})
+      if(token!==this.session)return false
+      this.readAttempt=null
+      this.setData({messageBusy:false})
+      return true
+    }catch(err){
+      if(token===this.session)this.inboxFailure(err)
+      return false
+    }
+  },
+  async readInbox(){
+    const {messages,messageBusy,unreadCount}=this.data
+    if(messageBusy||!unreadCount||!messages.length||!this.session)return
+    if(await this.markMessages({through:messages[0].createdAt}))return this.loadInbox()
+  },
+  async visitMessage(e){
+    if(this.data.messageBusy||!this.session)return
+    const item=this.data.messages.find(n=>n.id===e.currentTarget.dataset.id)
+    if(!item)return
+    if(!item.read){
+      if(!await this.markMessages({ids:[item.id]}))return
+      const messages=this.data.messages.map(n=>n.id===item.id?{...n,read:true}:n)
+      this.setData({messages:messages.filter(n=>!this.data.unreadOnly||!n.read),
+        unreadCount:Math.max(0,this.data.unreadCount-1)})
+    }
+    const managed=item.scope==='managed'
+    if(item.targetType==='task'){
+      this.setData({...empty,inboxOpen:false,managed,tasks:[]})
+      return this.loadLive(item.targetId)
+    }
+    const page=item.targetType==='report'?'intake':item.targetType==='order'?'dispatch':''
+    if(!page)return this.setData({messageError:'该消息暂无可打开的详情'})
+    const scope=managed?(page==='intake'?'inbox':'managed'):'mine'
+    wx.navigateTo({url:'/pages/'+page+'/index?scope='+scope+'&noticeId='+item.targetId,
+      fail:()=>this.setData({messageError:'无法打开详情，请稍后重试'})})
+  }
+})
+
+return module.exports})({});
 modules["../../api/live"]=(function(module){// Only the WeChat runtime uses this transport. No local demo fallback.
+const inbox=require('./inbox')
 const drafts=require('./drafts')
 const changes=require('./point-changes')
 const {base,request,upload,login,previewPhoto}=require('./transport')
@@ -1383,6 +1544,7 @@ function decorate(t){
 }
 module.exports={
   ...changes(request,upload),
+  ...inbox(request),
   changeSequence:0,
   openDispatch(e){
     if(!this.data.busy)wx.navigateTo({url:'/pages/dispatch/index?scope='+e.currentTarget.dataset.scope})
@@ -1690,7 +1852,7 @@ module.exports={
       const admin=me.grants.some(g=>g.role==='admin')
       const student=me.grants.some(g=>g.role==='student')
       const worker=me.grants.some(g=>g.role==='worker')
-      this.setData({student,inspector,worker})
+      this.setData({student,inspector,worker,unreadCount:me.unreadCount||0})
       if(!inspector&&!admin){
         this.checks={}
         this.attempts={}
@@ -1770,9 +1932,12 @@ const ui=require('../../utils/ui')
 const live=require('../../api/live')
 Page({
   ...live,
-  data:{worker:false,student:false,inspector:false,managed:false,dualRole:false,changeForm:null,previewing:'',submitting:false,live:false,scanning:false,scanError:'',busy:false,liveError:'',liveName:'',expanded:null,binding:'',personNo:'',organization:null,organizations:[],tasks:[],detail:null,roles:api.roles,tab:0,filter:0,ticks:Array.from({length:48},(_,i)=>i),choosing:false,error:''},
+  data:{inboxOpen:false,messageBusy:false,messageMore:false,messageError:'',unreadOnly:false,unreadCount:0,messages:[],worker:false,student:false,inspector:false,managed:false,dualRole:false,changeForm:null,previewing:'',submitting:false,live:false,scanning:false,scanError:'',busy:false,liveError:'',liveName:'',expanded:null,binding:'',personNo:'',organization:null,organizations:[],tasks:[],detail:null,roles:api.roles,tab:0,filter:0,ticks:Array.from({length:48},(_,i)=>i),choosing:false,error:''},
   onLoad(q){if(q.mode==='live')return this.startLive();this.setData({tab:Number(q.tab)||0})},
-  onShow(){if(!this.data.live)this.refresh()},
+  onShow(){
+    if(!this.data.live)return this.refresh()
+    if(this.data.inboxOpen)return this.refreshInbox()
+  },
   refresh(enter=false){
     const d=new Date()
     const info=api.dashboard()
@@ -1943,6 +2108,7 @@ Page({
     action:'',actionTitle:'',reason:'',orders:[],orderId:'',previewing:'',uploading:false
   },
   onLoad(q){
+    this.noticeTarget=/^[1-9][0-9]{0,19}$/.test(q.noticeId||'')?q.noticeId:null
     this.scope=q.scope==='inbox'?'inbox':'mine'
     this.newReport=q.scope==='new'
     this.seq=0
@@ -1968,6 +2134,11 @@ Page({
       this.session=token
       this.setData({student,loading:false})
       if(this.newReport&&student)return this.compose()
+      if(this.noticeTarget){
+        const id=this.noticeTarget
+        this.noticeTarget=null
+        return this.open({currentTarget:{dataset:{id}}})
+      }
       return this.list()
     }catch(err){if(seq===this.seq)this.fail(err)}
   },
@@ -2130,13 +2301,14 @@ function describe(o){
       fileIds:r.fileIds,review:r.decision?((r.decision==='return'?'退回整改':'通过复查')+' · '+time(r.reviewedAt)):'待复查',reason:r.reason||''}))
   ]
   return {...decorate(o),evidence,events:o.events.map(e=>({...e,label:events[e.action]||e.action,date:time(e.at),
-    change:(e.oldAssigneeName?e.oldAssigneeName+' → ':'')+(e.assigneeName||'')}))}
+    change:e.targetCode?e.sourceCode+' → '+e.targetCode:(e.oldAssigneeName?e.oldAssigneeName+' → ':'')+(e.assigneeName||'')}))}
 }
 Page({
-  data:{photos:[],uploading:false,managed:false,filter:'',filters:[],loading:true,writing:false,rows:[],page:0,total:0,
+  data:{retiring:'',targets:[],targetId:'',photos:[],uploading:false,managed:false,filter:'',filters:[],loading:true,writing:false,rows:[],page:0,total:0,
     detail:null,operation:'',people:[],assigneeId:'',priority:'regular',date:'',clock:'',today:'',
     reason:'',error:'',notice:'',conflictReason:'',previewing:'',selecting:false,editing:false},
   onLoad(q){
+    this.noticeTarget=/^[1-9][0-9]{0,19}$/.test(q.noticeId||'')?q.noticeId:null
     const managed=q.scope==='managed'
     this.scope=managed?'managed':'mine'
     this.seq=0
@@ -2161,6 +2333,11 @@ Page({
       const token=await login()
       if(seq!==this.seq)return
       this.session=token
+      if(this.noticeTarget){
+        const id=this.noticeTarget
+        this.noticeTarget=null
+        return this.read(id)
+      }
       return this.list()
     }catch(err){if(seq===this.seq)this.fail(err)}
   },
@@ -2170,7 +2347,7 @@ Page({
     if(clear){
       this.session=null
       this.pending=null
-      this.setData({detail:null,photos:[],editing:false,conflictReason:'',rows:[],total:0,operation:'',people:[],notice:'',reason:''})
+      this.setData({detail:null,targets:[],retiring:'',photos:[],editing:false,conflictReason:'',rows:[],total:0,operation:'',people:[],notice:'',reason:''})
     }
     this.setData({loading:false,writing:false,selecting:false,error:err.message})
   },
@@ -2183,7 +2360,7 @@ Page({
     const seq=++this.seq
     const {filter}=this.data
     const page=append?this.data.page+1:1
-    this.setData({detail:null,photos:[],reason:'',editing:false,conflictReason:'',loading:true,error:'',operation:'',people:[],selecting:false,
+    this.setData({detail:null,targets:[],retiring:'',photos:[],reason:'',editing:false,conflictReason:'',loading:true,error:'',operation:'',people:[],selecting:false,
       ...(!append?{rows:[],page:0,total:0}:{})})
     try{
       const result=await request('/orders?scope='+this.scope+'&page='+page+'&size=20'+(filter?'&status='+filter:''),this.session)
@@ -2213,7 +2390,7 @@ Page({
   async read(id){
     const {detail,photos,reason,operation:previous}=this.data
     const seq=++this.seq
-    this.setData({loading:true,detail:null,error:'',operation:'',people:[],editing:false,selecting:false,rows:[],
+    this.setData({loading:true,detail:null,targets:[],retiring:'',error:'',operation:'',people:[],editing:false,selecting:false,rows:[],
       page:0,total:0,assigneeId:'',priority:'regular',today:china(Date.now()).slice(0,10),date:'',clock:'',reason:''})
     wx.pageScrollTo({scrollTop:0,duration:0})
     try{
@@ -2223,8 +2400,51 @@ Page({
       const operation=order.actions.find(a=>allowed.includes(a))||''
       const keep=['submit','review'].includes(operation)&&detail?.id===id&&detail.version===order.version&&operation===previous
       this.setData({photos:keep?photos:[],reason:keep?reason:''})
-      this.setData({loading:false,detail:describe(order),operation})
+      this.setData({loading:false,detail:{...describe(order),canMerge:order.actions.includes('merge'),canVoid:order.actions.includes('void')},operation})
     }catch(err){if(seq===this.seq)this.fail(err)}
+  },
+  async prepareRetire(e){
+    const {detail,operation,writing,selecting,editing}=this.data
+    const action=e.currentTarget.dataset.id
+    if(operation!=='assign'||editing||writing||selecting||!detail.actions.includes(action))return
+    const seq=this.seq
+    this.setData({retiring:action,targets:[],targetId:'',error:'',notice:'',reason:''})
+    if(action!=='merge')return
+    this.setData({selecting:true})
+    try{
+      const targets=[]
+      const query='/orders?scope=managed&openOnly=true&pointId='+detail.pointId+'&category='+encodeURIComponent(detail.category)
+      for(let page=1;;page++){
+        const group=await request(query+'&size=100&page='+page,this.session)
+        if(seq!==this.seq)return
+        targets.push(...group.items)
+        if(!group.items.length||targets.length>=group.total)break
+      }
+      this.setData({selecting:false,targets:targets.filter(o=>o.id!==detail.id).map(o=>({...decorate(o),date:time(o.originalTime)}))})
+    }catch(err){if(seq===this.seq)this.fail(err)}
+  },
+  cancelRetire(){
+    if(!this.data.writing&&!this.data.selecting)this.setData({retiring:'',reason:'',targets:[],error:''})
+  },
+  async retire(){
+    const {retiring,detail,targets,targetId,reason,writing,selecting}=this.data
+    if(!detail||!retiring||writing||selecting||!this.session)return
+    const merge=retiring==='merge'
+    const target=targets.find(o=>o.id===targetId)
+    if(merge&&!target)return this.setData({error:'请选择要保留的工单'})
+    if(!reason.trim())return this.setData({error:'请填写处理原因'})
+    const data={version:detail.version,reason:reason.trim()}
+    if(merge)Object.assign(data,{targetOrderId:target.id,targetVersion:target.version})
+    this.setData({writing:true,error:''})
+    const confirmed=await new Promise(resolve=>wx.showModal({
+      title:merge?'确认合并工单':'确认作废工单',
+      content:merge?('将 '+detail.code+' 的全部上报移至 '+target.code+'，原工单将作废。'):
+        ('作废 '+detail.code+' 后，关联上报将显示未受理。'),
+      confirmText:merge?'合并':'作废',success:r=>resolve(r.confirm),fail:()=>resolve(false)
+    }))
+    if(this.gone)return
+    if(!confirmed)return this.setData({writing:false})
+    return this.send('/orders/'+detail.id+'/'+retiring,data,merge?'已并入 '+target.code:'工单已作废')
   },
   async begin(){
     const {detail,writing,operation,selecting}=this.data
@@ -2427,7 +2647,8 @@ function show(url,resume){
   const name=route.split('/')[2]
   let p
   factories[name](page=>{p=page})
-  if(resume)p.data=resume.p.data
+  if(resume&&name==='home'&&resume.p.data.live)p=resume.p
+  else if(resume)p.data=resume.p.data
   current={p,url}
   root.replaceChildren(document.getElementById(name).content.cloneNode(true))
   root.scrollTop=0

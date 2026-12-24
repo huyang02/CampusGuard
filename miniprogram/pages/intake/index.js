@@ -22,6 +22,7 @@ Page({
     action:'',actionTitle:'',reason:'',orders:[],orderId:'',previewing:'',uploading:false
   },
   onLoad(q){
+    this.noticeTarget=/^[1-9][0-9]{0,19}$/.test(q.noticeId||'')?q.noticeId:null
     this.scope=q.scope==='inbox'?'inbox':'mine'
     this.newReport=q.scope==='new'
     this.seq=0
@@ -47,6 +48,11 @@ Page({
       this.session=token
       this.setData({student,loading:false})
       if(this.newReport&&student)return this.compose()
+      if(this.noticeTarget){
+        const id=this.noticeTarget
+        this.noticeTarget=null
+        return this.open({currentTarget:{dataset:{id}}})
+      }
       return this.list()
     }catch(err){if(seq===this.seq)this.fail(err)}
   },

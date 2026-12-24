@@ -1,0 +1,85 @@
+const {chromium}=require('../.vendor/browser/node_modules/playwright-core')
+const assert=require('node:assert/strict')
+const path=require('node:path')
+const {pathToFileURL}=require('node:url')
+
+function simulate(){
+  const messages=['收到整改工单，请查看期限','上报已受理，请查看进度','工单已转派给其他人'].map((title,i)=>({
+    id:String(i+1),title,createdAt:'2026-12-24T0'+(6-i)+':12:00.000000Z',
+    targetId:String(41+i),targetType:i===1?'report':'order',scope:'mine',read:i===2
+  }))
+  window.attempts=[]
+  wx.login=o=>o.success({code:'test'})
+  wx.request=o=>{
+    const route=o.url.split('/api/v1')[1].split('?')[0]
+    const ok=data=>o.success({statusCode:200,data:JSON.parse(JSON.stringify(data))})
+    const unreadCount=messages.filter(n=>!n.read).length
+    if(route==='/sessions/wechat')return ok({sessionToken:'test'})
+    if(route==='/me')return ok({id:'5',name:'周宁',binding:'approved',unreadCount,grants:[{role:'worker'},{role:'student'}]})
+    if(route==='/notices'){
+      const items=messages.filter(n=>!o.url.includes('unread=true')||!n.read)
+      return ok({items,page:1,total:items.length,unreadCount})
+    }
+    if(route==='/notices/read'){
+      attempts.push(o.data)
+      if(attempts.length===1)return o.fail()
+      const {ids,through}=o.data.selection
+      for(const item of messages)if(ids?.includes(item.id)||item.createdAt<=through)item.read=true
+      return ok({changed:1})
+    }
+    if(route==='/orders/41')return ok({id:'41',code:'CG-41',category:'light',status:'assigned',pointName:'一楼大厅',
+      actions:['submit'],sources:[],rounds:[],events:[],version:1})
+    if(route==='/reports/42')return ok({id:'42',createdAt:messages[1].createdAt,category:'passage',
+      pointName:'二楼楼梯口',status:'linked',progress:'handling',note:'通道堆放纸箱',fileIds:[],actions:[]})
+    if(route==='/orders/43')return o.success({statusCode:403,data:{message:'无权访问该记录'}})
+    throw new Error(route)
+  }
+  show('/pages/home/index?mode=live')
+}
+
+async function run(){
+  const browser=await chromium.launch({channel:'chrome'})
+  try{
+    for(const width of [320,375,430]){
+      const p=await browser.newPage({viewport:{width,height:850}})
+      const errors=[]
+      p.on('pageerror',e=>{errors.push(e.message);console.error(e.message)})
+      p.setDefaultTimeout(5000)
+      const tap=(action,attr='')=>p.locator('[data-tap='+action+']'+attr+':visible').first().click()
+      const wait=text=>p.getByText(text,{exact:true}).first().waitFor()
+      const back=()=>p.locator('header b').click()
+      await p.goto(pathToFileURL(path.resolve('design/玻璃导航预览.html')).href)
+      await p.evaluate(simulate)
+      await tap('openInbox')
+      await wait('未读 2')
+      await p.evaluate(()=>Promise.all(document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).map(a=>a.finished)))
+      assert.deepEqual(await p.locator('main').evaluate(m=>[m.clientWidth,m.scrollWidth]),[width,width])
+      await p.screenshot({path:'.vendor/inbox-'+width+'.png'})
+      await tap('visitMessage','[data-id="1"]')
+      await wait('无法连接服务器，请检查网络后重试')
+      await tap('visitMessage','[data-id="1"]')
+      await wait('工单详情')
+      await back()
+      await wait('未读 1')
+      await tap('visitMessage','[data-id="3"]')
+      await wait('无权访问该记录')
+      await back()
+      await tap('filterInbox','[data-filter=unread]')
+      await tap('readInbox')
+      await wait('没有未读消息')
+      const attempts=await p.evaluate(()=>window.attempts)
+      assert.deepEqual(attempts[0],attempts[1])
+      assert.equal(attempts[2].selection.through,'2026-12-24T05:12:00.000000Z')
+      await tap('filterInbox','[data-filter=all]')
+      await tap('visitMessage','[data-id="2"]')
+      await wait('通道堆放纸箱')
+      await back()
+      await tap('closeInbox')
+      await wait('校园安全')
+      assert.deepEqual(errors,[])
+      console.log('PASS inbox, retry, order, revoked access, cutoff and report '+width+' CSS px')
+      await p.close()
+    }
+  }finally{await browser.close()}
+}
+run().catch(e=>{console.error(e);process.exitCode=1})

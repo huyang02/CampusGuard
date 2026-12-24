@@ -15,13 +15,14 @@ function describe(o){
       fileIds:r.fileIds,review:r.decision?((r.decision==='return'?'退回整改':'通过复查')+' · '+time(r.reviewedAt)):'待复查',reason:r.reason||''}))
   ]
   return {...decorate(o),evidence,events:o.events.map(e=>({...e,label:events[e.action]||e.action,date:time(e.at),
-    change:(e.oldAssigneeName?e.oldAssigneeName+' → ':'')+(e.assigneeName||'')}))}
+    change:e.targetCode?e.sourceCode+' → '+e.targetCode:(e.oldAssigneeName?e.oldAssigneeName+' → ':'')+(e.assigneeName||'')}))}
 }
 Page({
-  data:{photos:[],uploading:false,managed:false,filter:'',filters:[],loading:true,writing:false,rows:[],page:0,total:0,
+  data:{retiring:'',targets:[],targetId:'',photos:[],uploading:false,managed:false,filter:'',filters:[],loading:true,writing:false,rows:[],page:0,total:0,
     detail:null,operation:'',people:[],assigneeId:'',priority:'regular',date:'',clock:'',today:'',
     reason:'',error:'',notice:'',conflictReason:'',previewing:'',selecting:false,editing:false},
   onLoad(q){
+    this.noticeTarget=/^[1-9][0-9]{0,19}$/.test(q.noticeId||'')?q.noticeId:null
     const managed=q.scope==='managed'
     this.scope=managed?'managed':'mine'
     this.seq=0
@@ -46,6 +47,11 @@ Page({
       const token=await login()
       if(seq!==this.seq)return
       this.session=token
+      if(this.noticeTarget){
+        const id=this.noticeTarget
+        this.noticeTarget=null
+        return this.read(id)
+      }
       return this.list()
     }catch(err){if(seq===this.seq)this.fail(err)}
   },
@@ -55,7 +61,7 @@ Page({
     if(clear){
       this.session=null
       this.pending=null
-      this.setData({detail:null,photos:[],editing:false,conflictReason:'',rows:[],total:0,operation:'',people:[],notice:'',reason:''})
+      this.setData({detail:null,targets:[],retiring:'',photos:[],editing:false,conflictReason:'',rows:[],total:0,operation:'',people:[],notice:'',reason:''})
     }
     this.setData({loading:false,writing:false,selecting:false,error:err.message})
   },
@@ -68,7 +74,7 @@ Page({
     const seq=++this.seq
     const {filter}=this.data
     const page=append?this.data.page+1:1
-    this.setData({detail:null,photos:[],reason:'',editing:false,conflictReason:'',loading:true,error:'',operation:'',people:[],selecting:false,
+    this.setData({detail:null,targets:[],retiring:'',photos:[],reason:'',editing:false,conflictReason:'',loading:true,error:'',operation:'',people:[],selecting:false,
       ...(!append?{rows:[],page:0,total:0}:{})})
     try{
       const result=await request('/orders?scope='+this.scope+'&page='+page+'&size=20'+(filter?'&status='+filter:''),this.session)
@@ -98,7 +104,7 @@ Page({
   async read(id){
     const {detail,photos,reason,operation:previous}=this.data
     const seq=++this.seq
-    this.setData({loading:true,detail:null,error:'',operation:'',people:[],editing:false,selecting:false,rows:[],
+    this.setData({loading:true,detail:null,targets:[],retiring:'',error:'',operation:'',people:[],editing:false,selecting:false,rows:[],
       page:0,total:0,assigneeId:'',priority:'regular',today:china(Date.now()).slice(0,10),date:'',clock:'',reason:''})
     wx.pageScrollTo({scrollTop:0,duration:0})
     try{
@@ -108,8 +114,51 @@ Page({
       const operation=order.actions.find(a=>allowed.includes(a))||''
       const keep=['submit','review'].includes(operation)&&detail?.id===id&&detail.version===order.version&&operation===previous
       this.setData({photos:keep?photos:[],reason:keep?reason:''})
-      this.setData({loading:false,detail:describe(order),operation})
+      this.setData({loading:false,detail:{...describe(order),canMerge:order.actions.includes('merge'),canVoid:order.actions.includes('void')},operation})
     }catch(err){if(seq===this.seq)this.fail(err)}
+  },
+  async prepareRetire(e){
+    const {detail,operation,writing,selecting,editing}=this.data
+    const action=e.currentTarget.dataset.id
+    if(operation!=='assign'||editing||writing||selecting||!detail.actions.includes(action))return
+    const seq=this.seq
+    this.setData({retiring:action,targets:[],targetId:'',error:'',notice:'',reason:''})
+    if(action!=='merge')return
+    this.setData({selecting:true})
+    try{
+      const targets=[]
+      const query='/orders?scope=managed&openOnly=true&pointId='+detail.pointId+'&category='+encodeURIComponent(detail.category)
+      for(let page=1;;page++){
+        const group=await request(query+'&size=100&page='+page,this.session)
+        if(seq!==this.seq)return
+        targets.push(...group.items)
+        if(!group.items.length||targets.length>=group.total)break
+      }
+      this.setData({selecting:false,targets:targets.filter(o=>o.id!==detail.id).map(o=>({...decorate(o),date:time(o.originalTime)}))})
+    }catch(err){if(seq===this.seq)this.fail(err)}
+  },
+  cancelRetire(){
+    if(!this.data.writing&&!this.data.selecting)this.setData({retiring:'',reason:'',targets:[],error:''})
+  },
+  async retire(){
+    const {retiring,detail,targets,targetId,reason,writing,selecting}=this.data
+    if(!detail||!retiring||writing||selecting||!this.session)return
+    const merge=retiring==='merge'
+    const target=targets.find(o=>o.id===targetId)
+    if(merge&&!target)return this.setData({error:'请选择要保留的工单'})
+    if(!reason.trim())return this.setData({error:'请填写处理原因'})
+    const data={version:detail.version,reason:reason.trim()}
+    if(merge)Object.assign(data,{targetOrderId:target.id,targetVersion:target.version})
+    this.setData({writing:true,error:''})
+    const confirmed=await new Promise(resolve=>wx.showModal({
+      title:merge?'确认合并工单':'确认作废工单',
+      content:merge?('将 '+detail.code+' 的全部上报移至 '+target.code+'，原工单将作废。'):
+        ('作废 '+detail.code+' 后，关联上报将显示未受理。'),
+      confirmText:merge?'合并':'作废',success:r=>resolve(r.confirm),fail:()=>resolve(false)
+    }))
+    if(this.gone)return
+    if(!confirmed)return this.setData({writing:false})
+    return this.send('/orders/'+detail.id+'/'+retiring,data,merge?'已并入 '+target.code:'工单已作废')
   },
   async begin(){
     const {detail,writing,operation,selecting}=this.data

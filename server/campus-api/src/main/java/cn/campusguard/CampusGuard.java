@@ -32,6 +32,8 @@ public class CampusGuard {
                 "/api/v1/areas", "/api/v1/points", "/api/v1/points/*/reissue",
                 "/api/v1/reports", "/api/v1/reports/*", "/api/v1/orders",
                 "/api/v1/orders/*", "/api/v1/orders/*/assign", "/api/v1/orders/*/transfer",
+                "/api/v1/notices", "/api/v1/notices/read",
+                "/api/v1/orders/*/merge", "/api/v1/orders/*/void",
                 "/api/v1/orders/*/rounds", "/api/v1/rounds/*/review",
                 "/api/v1/reports/*/accept", "/api/v1/reports/*/link", "/api/v1/reports/*/reject", "/api/v1/reports/*/withdraw",
                 "/api/v1/attachments", "/api/v1/attachments/*", "/api/v1/attachments/*/image/*",

@@ -206,3 +206,10 @@ button.circle{position:relative}
 .dispatch-event{padding:24rpx 0;border-bottom:1rpx solid #eeeef0}
 .dispatch-event:last-child{border-bottom:0;padding-bottom:0}
 .dispatch-event .muted{margin-top:10rpx}
+
+.inbox-tools{margin:20rpx 8rpx 8rpx}
+.inbox-tools button{width:auto;line-height:80rpx;margin:0;background:transparent;font-size:28rpx;padding:0 12rpx}
+.inbox .name{min-width:0;overflow-wrap:anywhere}
+.inbox .muted{margin-top:8rpx}
+.inbox .inbox-read{color:#63636a;font-weight:450}
+.inbox .pin{flex:none;margin:0}
