@@ -15,11 +15,11 @@ public class ReportQueries {
 
     // Keep role and area together, including for accounts with several campus jobs.
     static final String ACCESS="""
-        WITH RECURSIVE allowed(job,area) AS (
-          SELECT r.role_code,g.area_id FROM ci_account_role r
+        WITH RECURSIVE allowed(job,area,uid) AS (
+          SELECT r.role_code,g.area_id,r.user_id FROM ci_account_role r
           JOIN ci_account_area g ON g.account_role_id=r.id JOIN ci_account u ON u.id=r.user_id
           WHERE u.id=? AND u.binding='approved'
-          UNION DISTINCT SELECT a.job,b.id FROM allowed a JOIN ci_area b ON b.parent_id=a.area
+          UNION DISTINCT SELECT a.job,b.id,a.uid FROM allowed a JOIN ci_area b ON b.parent_id=a.area
         )
         """;
 
@@ -125,8 +125,14 @@ public class ReportQueries {
         row.put("overdue",((Number)row.get("overdue")).intValue()!=0);
         boolean admin=row.remove("managed")!=null;
         String status=(String)row.get("status");
-        row.put("actions",admin&&"unassigned".equals(status)?List.of("assign"):
-            admin&&"assigned".equals(status)?List.of("transfer"):List.of());
+        boolean owner=row.remove("owned")!=null;
+        boolean involved=row.remove("involved") instanceof Number n && n.intValue()!=0;
+        var actions=new ArrayList<String>();
+        if(admin&&"unassigned".equals(status))actions.add("assign");
+        if(admin&&"assigned".equals(status))actions.add("transfer");
+        if(owner&&"assigned".equals(status))actions.add("submit");
+        if(admin&&!involved&&"review".equals(status))actions.add("review");
+        row.put("actions",actions);
     }
 
     private static final String ORDER_SCOPE="""
@@ -137,7 +143,8 @@ public class ReportQueries {
         LEFT JOIN allowed own ON own.area=p.area_id AND own.job='worker' AND o.assignee_id=?
         """;
     private static final String ORDER_INFO=ORDER+", "+PLACE+" AS pointName, "+"""
-        CAST(p.area_id AS CHAR) AS areaId,person.display_name AS assigneeName,mgr.area AS managed
+        CAST(p.area_id AS CHAR) AS areaId,person.display_name AS assigneeName,mgr.area AS managed,own.area AS owned,
+        (SELECT COUNT(*) FROM ci_repair_round rr WHERE rr.order_id=o.id AND rr.worker_id=mgr.uid) AS involved
         """;
 
     public Object orders(long actor,String scope,Long point,String category,String status,boolean open,Boolean overdue,int page,int size) {
@@ -167,6 +174,7 @@ public class ReportQueries {
             "COALESCE((SELECT MAX(e.created_at) FROM ci_order_event e WHERE e.order_id=o.id),o.created_at) DESC,o.id DESC";
         return page(select,from,args,sort,page,size,row->{
             if(mine){row.remove("managed");row.remove("originalNote");row.remove("originalTime");}
+            if("managed".equals(scope))row.remove("owned");
             formatOrder(row);
         });
     }

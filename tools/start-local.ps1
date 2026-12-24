@@ -41,5 +41,27 @@ if (!$env:CAMPUS_QR_KEY) {
 $runtimeJar=Join-Path $dir 'campus-api.jar'
 Copy-Item -LiteralPath $jar -Destination $runtimeJar -Force
 $jar=$runtimeJar
-$app=Start-Process java.exe -ArgumentList "-Dfile.encoding=UTF-8 -jar `"$jar`" --server.address=127.0.0.1 --server.port=8080 --campus.integration-port=0" -WorkingDirectory $dir -WindowStyle Hidden -RedirectStandardOutput (Join-Path $dir 'campus.log') -RedirectStandardError (Join-Path $dir 'campus-error.log') -PassThru
+# Only the Java child needs the local WeChat credential. Keep it out of command lines.
+$wechatFile=Join-Path $dir 'wechat.xml'
+$useLocalWechat=(!$env:CAMPUS_WECHAT_APPID -and !$env:CAMPUS_WECHAT_SECRET -and (Test-Path -LiteralPath $wechatFile))
+if ((!$env:CAMPUS_WECHAT_APPID) -ne (!$env:CAMPUS_WECHAT_SECRET)) {
+  throw 'Set both CAMPUS_WECHAT_APPID and CAMPUS_WECHAT_SECRET, or neither to use the local file.'
+}
+try {
+  if ($useLocalWechat) {
+    $projectFile=Join-Path $PSScriptRoot '..\miniprogram\project.config.json'
+    $appId=(Get-Content -LiteralPath $projectFile -Raw -Encoding UTF8 | ConvertFrom-Json).appid
+    if ($appId -cnotmatch '^wx[0-9a-fA-F]{16}$') {throw 'Set a valid AppID in the local mini program project.'}
+    $wechatKey=Import-Clixml -LiteralPath $wechatFile
+    if ($wechatKey -isnot [SecureString] -or !$wechatKey.Length) {throw 'Invalid local WeChat credential.'}
+    $env:CAMPUS_WECHAT_APPID=$appId
+    $env:CAMPUS_WECHAT_SECRET=[PSCredential]::new('wechat',$wechatKey).GetNetworkCredential().Password
+  }
+  $app=Start-Process java.exe -ArgumentList "-Dfile.encoding=UTF-8 -jar `"$jar`" --server.address=127.0.0.1 --server.port=8080 --campus.integration-port=0" -WorkingDirectory $dir -WindowStyle Hidden -RedirectStandardOutput (Join-Path $dir 'campus.log') -RedirectStandardError (Join-Path $dir 'campus-error.log') -PassThru
+} finally {
+  if ($useLocalWechat) {
+    if ($wechatKey -is [SecureString]) {$wechatKey.Dispose()}
+    Remove-Item Env:CAMPUS_WECHAT_APPID,Env:CAMPUS_WECHAT_SECRET -ErrorAction SilentlyContinue
+  }
+}
 Write-Output "CampusGuard PID $($app.Id)"

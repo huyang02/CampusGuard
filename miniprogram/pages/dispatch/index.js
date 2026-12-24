@@ -18,7 +18,7 @@ function describe(o){
     change:(e.oldAssigneeName?e.oldAssigneeName+' → ':'')+(e.assigneeName||'')}))}
 }
 Page({
-  data:{managed:false,filter:'',filters:[],loading:true,writing:false,rows:[],page:0,total:0,
+  data:{photos:[],uploading:false,managed:false,filter:'',filters:[],loading:true,writing:false,rows:[],page:0,total:0,
     detail:null,operation:'',people:[],assigneeId:'',priority:'regular',date:'',clock:'',today:'',
     reason:'',error:'',notice:'',conflictReason:'',previewing:'',selecting:false,editing:false},
   onLoad(q){
@@ -33,7 +33,8 @@ Page({
   onShow(){
     if(!this.hidden)return
     this.hidden=false
-    if(!this.data.managed&&!this.data.loading&&this.session){
+    if(!this.data.loading&&!this.data.writing&&!this.data.uploading&&!this.data.selecting&&this.session){
+      if(this.data.managed&&this.data.operation!=='review')return
       return this.data.detail?this.read(this.data.detail.id):this.list()
     }
   },
@@ -54,7 +55,7 @@ Page({
     if(clear){
       this.session=null
       this.pending=null
-      this.setData({detail:null,editing:false,conflictReason:'',rows:[],total:0,operation:'',people:[],notice:'',reason:''})
+      this.setData({detail:null,photos:[],editing:false,conflictReason:'',rows:[],total:0,operation:'',people:[],notice:'',reason:''})
     }
     this.setData({loading:false,writing:false,selecting:false,error:err.message})
   },
@@ -67,7 +68,7 @@ Page({
     const seq=++this.seq
     const {filter}=this.data
     const page=append?this.data.page+1:1
-    this.setData({detail:null,editing:false,conflictReason:'',loading:true,error:'',operation:'',people:[],selecting:false,
+    this.setData({detail:null,photos:[],reason:'',editing:false,conflictReason:'',loading:true,error:'',operation:'',people:[],selecting:false,
       ...(!append?{rows:[],page:0,total:0}:{})})
     try{
       const result=await request('/orders?scope='+this.scope+'&page='+page+'&size=20'+(filter?'&status='+filter:''),this.session)
@@ -78,7 +79,7 @@ Page({
   },
   more(){if(!this.data.loading)return this.list(true)},
   back(){
-    if(this.data.writing)return
+    if(this.data.writing||this.data.uploading)return
     this.pending=null
     this.setData({notice:''})
     if(!this.session)return this.start()
@@ -95,6 +96,7 @@ Page({
     return this.read(e.currentTarget.dataset.id)
   },
   async read(id){
+    const {detail,photos,reason,operation:previous}=this.data
     const seq=++this.seq
     this.setData({loading:true,detail:null,error:'',operation:'',people:[],editing:false,selecting:false,rows:[],
       page:0,total:0,assigneeId:'',priority:'regular',today:china(Date.now()).slice(0,10),date:'',clock:'',reason:''})
@@ -102,7 +104,10 @@ Page({
     try{
       const order=await request('/orders/'+id,this.session)
       if(seq!==this.seq)return
-      const operation=this.data.managed&&order.actions.find(a=>['assign','transfer'].includes(a))||''
+      const allowed=this.data.managed?['assign','transfer','review']:['submit']
+      const operation=order.actions.find(a=>allowed.includes(a))||''
+      const keep=['submit','review'].includes(operation)&&detail?.id===id&&detail.version===order.version&&operation===previous
+      this.setData({photos:keep?photos:[],reason:keep?reason:''})
       this.setData({loading:false,detail:describe(order),operation})
     }catch(err){if(seq===this.seq)this.fail(err)}
   },
@@ -134,12 +139,32 @@ Page({
     if(!this.data.writing)this.setData({[e.currentTarget.dataset.field]:e.detail.value,error:''})
   },
   async preview(e){
-    if(this.data.previewing)return
+    if(this.data.previewing||!e.currentTarget.dataset.id||this.data.writing)return
     const id=e.currentTarget.dataset.id,seq=this.seq
     this.setData({previewing:id})
     try{await previewPhoto(id,this.session,()=>seq===this.seq&&!this.hidden)}
     catch(err){if(seq===this.seq)this.fail(err)}
     finally{if(!this.gone)this.setData({previewing:''})}
+  },
+  photo:require('../../api/evidence').photo,
+  async finishRound(e){
+    const {operation,detail,reason,photos,writing,uploading}=this.data
+    if(!detail||writing||uploading||!this.session)return
+    const data={version:detail.version}
+    const invalid=error=>this.setData({error})
+    if(operation==='submit'){
+      if(!reason.trim())return invalid('请填写整改说明')
+      if(!photos.length||photos.some(p=>!p.fileId))return invalid('请上传至少一张照片，并处理上传失败的照片')
+      data.note=reason.trim()
+      data.fileIds=photos.map(p=>p.fileId)
+      return this.send('/orders/'+detail.id+'/rounds',data,'整改已提交，等待复查')
+    }
+    if(operation!=='review')return
+    const decision=e.currentTarget.dataset.id
+    if(decision==='return'&&!reason.trim())return invalid('请填写退回原因')
+    data.review={decision}
+    if(reason.trim())data.review.reason=reason.trim()
+    return this.send('/rounds/'+detail.rounds[0].id+'/review',data,decision==='approve'?'复查通过，工单已关闭':'已退回整改')
   },
   async submit(){
     const {detail,operation,people,assigneeId,date,clock,priority,reason,writing,editing}=this.data
@@ -157,6 +182,10 @@ Page({
       data.reason=reason.trim()
     }
     const route='/orders/'+detail.id+'/'+operation
+    return this.send(route,data,operation==='assign'?'已派单给'+worker.name:'已转派给'+worker.name+'，期限不变')
+  },
+  async send(route,data,notice){
+    const {detail,reason}=this.data
     const payload=route+JSON.stringify(data)
     if(this.pending?.payload!==payload)this.pending={payload,requestId:'dispatch-'+Date.now()+'-'+Math.random()}
     this.setData({writing:true,error:''})
@@ -164,13 +193,13 @@ Page({
       await request(route,this.session,{...data,requestId:this.pending.requestId})
       if(this.gone)return
       this.pending=null
-      this.setData({writing:false,conflictReason:'',notice:operation==='assign'?'已派单给'+worker.name:'已转派给'+worker.name+'，期限不变'})
+      this.setData({writing:false,conflictReason:'',notice,photos:[],reason:''})
       return this.read(detail.id)
     }catch(err){
       if(this.gone)return
       if(err.statusCode===409){
         this.pending=null
-        this.setData({writing:false,notice:err.message,conflictReason:operation==='transfer'?reason:''})
+        this.setData({writing:false,notice:err.message,conflictReason:reason})
         return this.read(detail.id)
       }
       this.fail(err)

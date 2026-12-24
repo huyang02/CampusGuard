@@ -143,6 +143,7 @@ async function checkCampus({work,password,port,start,run,delay}) {
   run(read('sql/10_point_changes_grants.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
   run(read('sql/11_report_grants.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
   run(read('sql/12_order_grants.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
+  run(read('sql/13_round_grants.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
   const stub=http.createServer((req,res)=>{
     const code=new URL(req.url,'http://localhost').searchParams.get('js_code')
     res.end(JSON.stringify({openid:'fixture-'+code}))
@@ -345,13 +346,13 @@ async function checkCampus({work,password,port,start,run,delay}) {
       await testReports(url,request,run,await login('S1'),await login('S2'),m,outside,i,
         async token=>(await upload(token,randomUUID(),photo)).fileId,image)
       await testIntakePage(url,photo)
-      await testDispatch(request,run,login,image,m,outside)
+      await testDispatch(request,run,login,image,m,outside,async token=>(await upload(token,randomUUID(),photo)).fileId)
       run('DELETE FROM ci_account_area WHERE account_role_id=15 AND area_id=2')
       await image(adminPreview.url,m,403)
       console.log('PASS preview: uploaded, expired, linked, session isolation, wrong ticket, jurisdiction revoked')
       console.log('PASS photo: authentication, scope, format, size, concurrent retry, conflict, expiration')
     }
-    if(validate){assert.equal(validated,42); console.log('PASS OpenAPI responses: '+validated+' endpoints')}
+    if(validate){assert.equal(validated,44); console.log('PASS OpenAPI responses: '+validated+' endpoints')}
     run("UPDATE ci_account SET binding='disabled' WHERE id=2")
     await request('/me',other,401)
     console.log('PASS CampusGuard M1 HTTP: simulated WeChat, grants, dates, ownership, snapshots, revocation')
@@ -811,7 +812,7 @@ async function testReports(url,request,run,s1,s2,admin,outside,inspector,upload,
   await request(path(w)+'/withdraw',s1,200,reason)
   assert.equal((await request(path(w),s1)).progress,'withdrawn')
   for(let attempt=0;attempt<5;attempt++){
-    const race=await more()
+    const race=await request('/reports',s1,200,{...await create(s1),note:'并发撤回验证'})
     const send=(op,token,data)=>fetch(url+'/api/v1'+path(race)+'/'+op,{method:'POST',
       headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(data)})
     const results=await Promise.all([send('accept',admin,accept),send('withdraw',s1,reason)])
@@ -922,7 +923,7 @@ async function testIntakePage(url,photo){
     const first=await enter('mine','W1')
     assert.ok(first.data.rows.some(o=>o.id===found.id))
     await first.open(event({id:found.id}))
-    assert.equal(first.data.operation,'')
+    assert.equal(first.data.operation,'submit')
     const due=first.data.detail.due
     first.onHide()
     await manager.begin()
@@ -937,11 +938,27 @@ async function testIntakePage(url,photo){
     await next.open(event({id:found.id}))
     assert.equal(next.data.detail.due,due)
     assert.equal(next.data.detail.evidence[0].note,'独立派单验证')
+    for(const decision of ['return','approve']){
+      await next.photo(event({}))
+      assert.equal(next.data.error,'','上传 '+next.data.error)
+      next.setData({reason:'照片已补齐'})
+      await next.finishRound()
+      assert.equal(next.data.detail?.status,'review','提交 '+next.data.error)
+      await manager.read(found.id)
+      assert.equal(manager.data.operation,'review')
+      manager.setData({reason:decision==='return'?'请清理角落':''})
+      await manager.finishRound(event({id:decision}))
+      assert.equal(manager.data.error,'','复查 '+manager.data.error)
+      await next.read(found.id)
+      assert.equal(next.data.error,'','刷新 '+next.data.error)
+    }
+    assert.equal(next.data.detail.status,'closed')
+    assert.equal(next.data.detail.rounds.length,2)
     console.log('PASS mobile HTTP dispatch -> transfer -> previous worker refresh denied -> new worker detail')
   }finally{delete global.Page;delete global.wx}
 }
 
-async function testDispatch(request,run,login,image,admin,outside){
+async function testDispatch(request,run,login,image,admin,outside,upload){
   const first=await login('W1'),second=await login('W2'),dual=await login('M2')
   const history=await request('/orders/620',admin)
   assert.deepEqual(history.rounds.map(r=>r.decision),['approve','return'])
@@ -979,7 +996,7 @@ async function testDispatch(request,run,login,image,admin,outside){
   const assigned=await request(path,first)
   assert.equal(assigned.priority,'priority')
   assert.equal(Date.parse(assigned.dueAt),Date.parse(dueAt))
-  assert.deepEqual(assigned.actions,[])
+  assert.deepEqual(assigned.actions,['submit'])
   assert.ok((await request('/orders?scope=mine&status=assigned',first)).items.some(r=>r.id===target.id))
   assert.equal(assigned.sources[0].reporterId,undefined)
   const photo='/attachments/'+assigned.sources[0].fileIds[0]
@@ -1013,5 +1030,61 @@ async function testDispatch(request,run,login,image,admin,outside){
   await request(path,second,403)
   await request(photo,second,403)
   run('INSERT INTO ci_account_area(account_role_id,area_id) VALUES(14,2)')
+  const submit=path+'/rounds'
+  const body={requestId:randomUUID(),version:2,note:'移走纸箱',fileIds:[await upload(second)]}
+  await request(submit,null,401,body)
+  await request(submit,first,403,body)
+  await request(submit,second,422,{...body,fileIds:body.fileIds.concat(body.fileIds)})
+  await request(submit,second,422,{...body,fileIds:body.fileIds.concat(await upload(first))})
+  const r1=await request(submit,second,200,body)
+  assert.equal(r1.roundNo,1)
+  assert.deepEqual(await request(submit,second,200,body),r1)
+  await request(submit,second,409,{...body,note:'不同内容'})
+  const review=r=>'/rounds/'+r.roundId+'/review'
+  const decision=(version,decision,reason)=>({version,requestId:randomUUID(),review:{decision,reason}})
+  await request(review(r1),null,401,decision(3,'approve'))
+  await request(review(r1),admin,422,decision(3,'return',' '))
+  await request(review(r1),outside,403,decision(3,'approve'))
+  await image((await request('/attachments/'+body.fileIds[0],admin)).url,admin,200)
+  const reject=decision(3,'return','补拍远景')
+  const returned=await request(review(r1),admin,200,reject)
+  assert.equal(returned.status,'assigned')
+  assert.deepEqual(await request(review(r1),admin,200,reject),returned)
+  const again={...body,version:4,requestId:randomUUID()}
+  await request(submit,second,422,again)
+  const r2=await request(submit,second,200,{...again,fileIds:[await upload(second)]})
+  assert.equal(r2.roundNo,2)
+  await request(review(r1),admin,409,decision(5,'approve'))
+  const votes=await Promise.all([request(review(r2),admin,[200,409],decision(5,'approve')),
+    request(review(r2),dual,[200,409],decision(5,'return','继续清理'))])
+  assert.equal(votes.filter(v=>v.code==='VERSION_CONFLICT').length,1)
+  assert.equal(run('SELECT COUNT(*) FROM ci_review WHERE round_id='+r2.roundId),'1')
+  const after=await request(path,admin)
+  assert.equal(after.version,6)
+  assert.equal(after.rounds[1].reason,'补拍远景')
+  assert.deepEqual(after.rounds[1].fileIds,body.fileIds)
+  assert.equal(after.rounds.length,2)
+  const student=await login('S1')
+  const report=await request('/reports',student,200,{requestId:randomUUID(),pointId:'102',category:'other',
+    note:'独立复查验证',fileIds:[await upload(student)]})
+  const other=await request('/reports/'+report.id+'/accept',admin,200,{requestId:randomUUID(),version:report.version})
+  const otherPath='/orders/'+other.id
+  await request(otherPath+'/assign',admin,200,{...assign,assigneeId:'6',version:other.version,requestId:randomUUID()})
+  const mine=await request(otherPath+'/rounds',dual,200,{...body,version:other.version+1,fileIds:[await upload(dual)]})
+  assert.deepEqual((await request(otherPath,dual)).actions,[])
+  await request(review(mine),dual,403,decision(mine.version,'approve'))
+  const back=await request(review(mine),admin,200,decision(mine.version,'return','再拍一张'))
+  const movedAgain=await request(otherPath+'/transfer',admin,200,{...transfer,version:back.version,requestId:randomUUID()})
+  const final=await request(otherPath+'/rounds',second,200,{...body,version:movedAgain.version,fileIds:[await upload(second)]})
+  await request(review(final),dual,403,decision(final.version,'approve'))
+  const approve=decision(final.version,'approve')
+  run("CREATE TRIGGER fail_review_notice BEFORE INSERT ON ci_notice FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='test rollback'")
+  try{await request(review(final),admin,503,approve)}
+  finally{run('DROP TRIGGER fail_review_notice')}
+  assert.equal((await request(otherPath,admin)).status,'review')
+  assert.equal(run('SELECT COUNT(*) FROM ci_review WHERE round_id='+final.roundId),'0')
+  assert.equal((await request(review(final),admin,200,approve)).status,'closed')
+  assert.equal((await request('/reports/'+report.id,student)).progress,'resolved')
+  console.log('PASS T15-T18 transfer, photo ownership, rounds, historical separation and concurrent review')
   console.log('PASS dispatch: concurrent assignment, replay, transfer, evidence revocation, deadlines and history')
 }

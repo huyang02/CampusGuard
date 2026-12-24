@@ -117,7 +117,7 @@ public class Photos {
             if(((Number)row.get("uploader_id")).longValue()!=actor ||
                sql.queryForObject("""
                     SELECT COUNT(*) FROM ci_account a JOIN ci_account_role r ON r.user_id=a.id
-                    WHERE a.id=? AND a.binding='approved' AND r.role_code IN ('inspector','student')
+                    WHERE a.id=? AND a.binding='approved' AND r.role_code IN ('inspector','student','worker')
                     """,Integer.class,actor)==0)
                 throw new Problem(403,"OUT_OF_SCOPE","无权查看该照片");
         } else if(!reports.canReadOrderPhoto(actor,id)) {

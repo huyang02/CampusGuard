@@ -11,6 +11,8 @@ function simulate(){
     rounds:[],events:[{id:'1',action:'create',at:'2026-12-24T03:00:00Z',actor:'周宁'}]}
   window.sent=[]
   window.role='admin'
+  wx.chooseMedia=o=>o.success({tempFiles:[{tempFilePath:'/assets/after.svg',size:100}]})
+  wx.uploadFile=o=>o.success({statusCode:200,data:JSON.stringify({fileId:'11'})})
   wx.login=o=>o.success({code:'mock'})
   wx.request=o=>{
     const route=o.url.split('/api/v1')[1].split('?')[0]
@@ -20,12 +22,27 @@ function simulate(){
     if(route==='/me')return ok({id:role==='admin'?'5':'4',name:'测试用户',binding:'approved',grants:[{role}]})
     if(route==='/tasks')return page([])
     if(route==='/orders')return page([order])
-    if(route==='/orders/42')return ok({...order,actions:role==='admin'?order.actions:[]})
+    if(route==='/orders/42')return ok({...order,actions:role==='admin'?order.actions:order.status==='assigned'?['submit']:[]})
     if(route==='/assignees')return page(people)
     if(o.method==='POST'){
       sent.push({route,...o.data})
       if(sent.length===1)return o.fail()
       if(sent.length===3)return o.success({statusCode:409,data:{message:'工单已变更，请刷新后重新核对'}})
+      if(route==='/orders/42/rounds'){
+        const roundNo=order.rounds.length+1
+        order.rounds.unshift({...o.data,id:String(roundNo),roundNo,workerName:'方桐',submittedAt:new Date().toISOString()})
+        order.status='review'
+        order.actions=['review']
+        order.version++
+        return ok({})
+      }
+      if(route==='/rounds/'+order.rounds[0]?.id+'/review'){
+        Object.assign(order.rounds[0],o.data.review,{reviewedAt:new Date().toISOString()})
+        order.status=o.data.review.decision==='return'?'assigned':'closed'
+        order.actions=order.status==='assigned'?['transfer']:[]
+        order.version++
+        return ok({})
+      }
       const {assigneeId,reason,dueAt,priority}=o.data
       const assigneeName=people.find(p=>p.id===assigneeId).name
       order.events.unshift({id:String(sent.length),at:new Date().toISOString(),action:reason?'transfer':'assign',
@@ -86,7 +103,7 @@ async function run(){
         if(n)await snapshot('transfer')
         await tap('submit')
         await wait(n?'已转派给方桐，期限不变':'工单已变更，请刷新后重新核对')
-        if(!n)await wait('上次填写的原因未提交，可长按复制')
+        if(!n)await wait('上次填写的内容未提交，可长按复制')
       }
       await wait('陈航 → 方桐')
       assert.equal(await p.locator('.dispatch-meta .hint:visible').innerText(),due)
@@ -106,6 +123,33 @@ async function run(){
       await wait('查看照片 1')
       assert.equal(await p.locator('[data-tap=begin]:visible').count(),0)
       await snapshot('worker')
+      const switchRole=async role=>{
+        await p.evaluate(r=>{window.role=r;show('/pages/home/index?mode=live')},role)
+        await tap('openDispatch')
+        await tap('open')
+      }
+      for(const decision of ['return','approve']){
+        await tap('finishRound')
+        await wait('请填写整改说明')
+        await p.locator('textarea:visible').fill('已清理楼道')
+        await tap('photo')
+        await wait('已上传')
+        await snapshot('repair')
+        await tap('finishRound')
+        await wait('整改已提交，等待复查')
+        await switchRole('admin')
+        if(decision==='return'){
+          await click('[data-id=return]')
+          await wait('请填写退回原因')
+          await p.locator('textarea:visible').fill('请补拍远景')
+          await snapshot('review-round')
+        }
+        await click('[data-id='+decision+']')
+        await wait(decision==='return'?'已退回整改':'复查通过，工单已关闭')
+        await switchRole('worker')
+      }
+      await wait('第 2 轮整改 · 方桐')
+      await wait('已关闭')
       assert.deepEqual(errors,[])
       console.log('PASS assign, retry, transfer, conflict and worker view '+width+' CSS px')
     }

@@ -1863,7 +1863,7 @@
         ],
         "operationId": "uploadAttachment",
         "summary": "上传单个暂存附件",
-        "description": "当前开放师生与巡检员照片暂存。单张 JPEG 或 PNG，原图与处理后均不超过 5 MiB，最多 1600 万像素。24 小时过期。重试保留原 requestId 和相同文件。",
+        "description": "当前开放师生、巡检员和整改员照片暂存。单张 JPEG 或 PNG，原图与处理后均不超过 5 MiB，最多 1600 万像素。24 小时过期。重试保留原 requestId 和相同文件。",
         "parameters": [],
         "responses": {
           "200": {
@@ -3257,6 +3257,7 @@
         ],
         "operationId": "submitRound",
         "summary": "提交本轮整改",
+        "description": "仅限有辖区整改权限的当前负责人。提交工单版本、非空说明及 1 至 6 张本人未绑定且未过期的照片，成功后进入待复查。",
         "parameters": [
           {
             "name": "id",
@@ -3391,7 +3392,7 @@
             "$ref": "#/components/responses/Error503"
           }
         },
-        "description": "version 为所属工单当前版本；退回需要原因。",
+        "description": "version 为所属工单当前版本。仅未参与此工单任何一轮整改的辖区管理员可复查最新轮次。退回需要原因，通过即关闭。",
         "requestBody": {
           "required": true,
           "content": {

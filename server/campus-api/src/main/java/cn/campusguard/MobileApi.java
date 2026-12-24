@@ -345,6 +345,18 @@ public class MobileApi {
         return orders.transfer(administrator(header),id,body);
     }
 
+    @PostMapping("/orders/{id}/rounds")
+    public Object submitRound(@RequestHeader(value="Authorization",required=false) String header,@PathVariable long id,
+                              @Valid @RequestBody Orders.Round body) throws Exception {
+        return orders.submitRound(participant(header,"worker"),id,body);
+    }
+
+    @PostMapping("/rounds/{id}/review")
+    public Object reviewRound(@RequestHeader(value="Authorization",required=false) String header,@PathVariable long id,
+                              @Valid @RequestBody Orders.Review body) throws Exception {
+        return orders.reviewRound(administrator(header),id,body);
+    }
+
     @GetMapping("/orders")
     public Object orders(@RequestHeader(value="Authorization",required=false) String header,
                          @RequestParam(required=false) String scope,
@@ -377,7 +389,7 @@ public class MobileApi {
     @PostMapping("/attachments")
     public Object upload(@RequestHeader(value="Authorization",required=false) String header,
                          org.springframework.web.multipart.MultipartHttpServletRequest request) throws Exception {
-        long actor=participant(header,"student","inspector");
+        long actor=participant(header,"student","inspector","worker");
         String key=request.getParameter("requestId");
         if(key==null || key.isBlank() || key.length()>80 || request.getParameterMap().size()!=1
             || request.getParameterValues("requestId").length!=1 || request.getFileMap().size()!=1

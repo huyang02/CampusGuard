@@ -3,7 +3,7 @@
   <view class="title">{{detail?'工单详情':managed?'辖区工单':'我的工单'}}</view>
   <view wx:if="{{notice}}" class="{{conflictReason?'panel':'intake-notice'}} reveal">
     <view>{{notice}}</view>
-    <view class="hint" wx:if="{{conflictReason}}">上次填写的原因未提交，可长按复制</view>
+    <view class="hint" wx:if="{{conflictReason}}">上次填写的内容未提交，可长按复制</view>
     <text wx:if="{{conflictReason}}" user-select="true">{{conflictReason}}</text>
   </view>
   <view wx:if="{{!detail}}">
@@ -33,7 +33,7 @@
         <view class="flex"><text>{{detail.assigneeName}}</text><text class="muted">{{detail.urgent?'优先处理':'普通优先级'}}</text></view>
         <view class="hint {{detail.overdue?'dispatch-late':''}}">{{detail.overdue?'已逾期':'整改期限'}} · {{detail.due}}</view>
       </view>
-      <button wx:if="{{operation && !editing}}" class="primary" bindtap="begin" disabled="{{selecting}}" loading="{{selecting}}">{{operation==='assign'?'安排整改':'转派工单'}}</button>
+      <button wx:if="{{(operation==='assign' || operation==='transfer') && !editing}}" class="primary" bindtap="begin" disabled="{{selecting}}" loading="{{selecting}}">{{operation==='assign'?'安排整改':'转派工单'}}</button>
     </view>
     <view wx:if="{{editing}}" class="reveal">
       <view class="panel">
@@ -79,6 +79,27 @@
       </view>
       <view class="hint" wx:if="{{item.review}}">{{item.review}} {{item.reason}}</view>
     </view>
+    <view wx:if="{{operation==='submit' || operation==='review'}}" class="panel reveal">
+      <view class="intake-heading">{{operation==='submit'?'整改说明':'复查意见 · 第 '+detail.rounds[0].roundNo+' 轮'}}</view>
+      <textarea data-field="reason" bindinput="input" value="{{reason}}" maxlength="500" disabled="{{writing}}"
+        placeholder="{{operation==='submit'?'说明处理措施和整改结果':'退回时请说明需补充的内容'}}"></textarea>
+      <view wx:if="{{operation==='submit'}}">
+      <view wx:for="{{photos}}" wx:key="requestId" class="check-photo">
+        <image src="{{item.path}}" mode="aspectFill" data-id="{{item.fileId}}" bindtap="preview"></image>
+        <view class="muted">{{item.fileId?'已上传':item.failed?'上传失败':'上传中…'}}</view>
+        <button wx:if="{{item.failed}}" bindtap="photo" data-id="{{item.requestId}}">重试</button>
+        <button bindtap="photo" data-id="{{item.requestId}}" data-remove="yes">移除</button>
+      </view>
+      <button wx:if="{{photos.length!==6}}" class="intake-soft" bindtap="photo" disabled="{{writing || uploading}}" loading="{{uploading}}">添加照片 · {{photos.length}}/6</button>
+      </view>
+      <view wx:if="{{error}}" class="hint check-error">{{error}}</view>
+      <button wx:if="{{operation==='submit'}}" class="primary" bindtap="finishRound" disabled="{{writing || uploading}}" loading="{{writing}}">提交复查</button>
+      <view wx:else class="pair">
+        <button bindtap="finishRound" data-id="return" disabled="{{writing}}">退回整改</button>
+        <button class="primary" bindtap="finishRound" data-id="approve" disabled="{{writing}}">复查通过</button>
+      </view>
+    </view>
+    <view wx:if="{{managed && detail.status==='review' && !operation}}" class="panel muted">参与过本单整改，请由其他辖区管理员复查。</view>
     <view wx:if="{{detail.events.length}}" class="panel">
       <view class="intake-heading">处理记录</view>
       <view wx:for="{{detail.events}}" wx:key="id" class="dispatch-event">
@@ -89,7 +110,7 @@
       </view>
     </view>
   </view>
-  <view wx:if="{{error && !editing}}" class="hint check-error">{{error}}</view>
+  <view wx:if="{{error && !editing && operation!=='submit' && operation!=='review'}}" class="hint check-error">{{error}}</view>
   <button wx:if="{{error && !detail}}" bindtap="retry">重新加载</button>
-  <button wx:if="{{detail}}" bindtap="back" disabled="{{writing}}">返回列表</button>
+  <button wx:if="{{detail}}" bindtap="back" disabled="{{writing || uploading}}">返回列表</button>
 </view>

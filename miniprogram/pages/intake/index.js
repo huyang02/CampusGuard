@@ -1,4 +1,4 @@
-const {request,upload,login,previewPhoto}=require('../../api/transport')
+const {request,login,previewPhoto}=require('../../api/transport')
 const kinds={passage:'通道占用',light:'照明故障',other:'其他隐患'}
 const progress={received:'已收到',accepted:'已受理',handling:'处理中',resolved:'已处理',rejected:'未受理',withdrawn:'已撤回'}
 const orderState={unassigned:'待派发',assigned:'整改中',review:'待复查'}
@@ -144,36 +144,7 @@ Page({
     catch(err){if(seq===this.seq)this.fail(err)}
     finally{if(!this.gone)this.setData({previewing:''})}
   },
-  async photo(e){
-    if(this.data.uploading||this.data.writing)return
-    const {id,remove}=e.currentTarget.dataset
-    const photos=this.data.photos
-    let photo=photos.find(p=>p.requestId===id)
-    if(remove){this.setData({photos:photos.filter(p=>p!==photo),error:''});return}
-    this.setData({uploading:true,error:''})
-    try{
-      if(!photo){
-        if(photos.length>=6)return
-        const file=await new Promise((resolve,reject)=>wx.chooseMedia({
-          count:1,mediaType:['image'],sourceType:['camera','album'],sizeType:['compressed'],
-          success:r=>resolve(r.tempFiles[0]),
-          fail:r=>/cancel/i.test(r.errMsg||'')?resolve(null):reject(new Error('请检查照片权限'))
-        }))
-        if(!file||this.gone)return
-        if(file.size>5242880)throw new Error('照片超过 5 MB，请重新选择')
-        photo={requestId:'report-photo-'+key(),path:file.tempFilePath}
-        photos.push(photo)
-      }
-      photo.failed=false
-      this.setData({photos})
-      Object.assign(photo,await upload(this.session,photo))
-    }catch(err){
-      if(photo)photo.failed=true
-      this.fail(err)
-    }finally{
-      if(!this.gone)this.setData({uploading:false,photos:this.session?photos:[]})
-    }
-  },
+  photo:require('../../api/evidence').photo,
   async submit(){
     const {writing,uploading,loading,detail,action,orders,orderId,reason,compose,pointId,category,note,photos}=this.data
     if(writing||uploading||loading||!this.session)return

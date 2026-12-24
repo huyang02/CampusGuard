@@ -7,7 +7,14 @@ function request(route, token, data) {
       if(statusCode===200) return resolve(data)
       reject(Object.assign(new Error((data && data.message)||'服务暂不可用'),{statusCode}))
     },
-    fail:()=>reject(new Error('无法连接服务器，请检查网络后重试'))
+    fail:({errMsg=''}={})=>{
+      const kind=/domain|合法域名/i.test(errMsg)?'域名校验失败':
+        /ssl|tls|https certificate|证书/i.test(errMsg)?'证书校验失败':
+        /refused/i.test(errMsg)?'连接被拒绝':/timeout|timed.out/i.test(errMsg)?'请求超时':''
+      const resource=route.split('/')[1].split('?')[0]
+      console.warn('[CampusGuard]',data?'POST':'GET',/^[a-z-]+$/.test(resource)?resource:'api',kind||'网络错误')
+      reject(new Error(kind?kind+'，请检查网络设置后重试':'无法连接服务器，请检查网络后重试'))
+    }
   }))
 }
 function upload(token,photo){

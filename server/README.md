@@ -17,9 +17,23 @@ node tools/verify-mysql.cjs --campus
 
 1. 在独立空库 campus_guard 执行 [建表](../sql/01_schema.sql)。仅在空白演示环境导入 [样例](../sql/02_demo.sql)。开发库账号默认为 campus_guard，读取班次只需查询权限，绑定功能还需下文的列级授权。此前临时测试库不可复用。
 2. 在启动进程环境配置 CAMPUS_DB_PASSWORD。连接地址、账号可分别用 SPRING_DATASOURCE_URL、SPRING_DATASOURCE_USERNAME 覆盖。Redis 默认 127.0.0.1:6379，按需配置 SPRING_DATA_REDIS_HOST、SPRING_DATA_REDIS_PORT 和 SPRING_DATA_REDIS_PASSWORD。
-3. 配置服务端 CAMPUS_WECHAT_APPID、CAMPUS_WECHAT_SECRET，确保与微信端项目一致。将受控测试人员在该应用下的 OpenID 预先映射到 ci_account.binding_key，binding 需为 approved。未匹配时进入绑定申请。不要提交凭据、真实 OpenID 或测试账号映射。
+3. 直接运行 Java 时成对配置服务端 CAMPUS_WECHAT_APPID、CAMPUS_WECHAT_SECRET，确保与微信端项目一致。使用 Windows 本机启动脚本时也可按下节从加密文件读取。将受控测试人员在该应用下的 OpenID 预先映射到 ci_account.binding_key，binding 需为 approved。未匹配时进入绑定申请。不要提交凭据、真实 OpenID 或测试账号映射。
 4. 运行 `java -jar server/campus-api/target/campus-api.jar`。默认只监听 127.0.0.1:8080，GET / 返回 CampusGuard。在微信开发者工具中以 pages/home/index 和参数 mode=live 启动。默认无参数仍进入独立演示。联调开放身份申请和本人任务查询，选择 2026-12-22 可核对样例早班。
 5. 本地回环地址仅适用于同机工具。真机前须在 [请求模块](../miniprogram/api/transport.js) 配置可访问的 HTTPS 服务地址和小程序请求域名。发布前需移除演示入口、切换正式地址并复测，当前版本仅供开发。
+
+### Windows 本机微信登录
+
+在微信开发者工具中为本地项目选择对应的小程序 AppID。已有开发环境可在当前 Windows 用户的 PowerShell 中运行以下命令，按提示输入对应的 AppSecret。只需在首次配置或更换密钥时保存。不要将密钥写入仓库、脚本或聊天记录。
+
+```powershell
+$dir = Join-Path $env:LOCALAPPDATA 'CampusGuard'
+New-Item -ItemType Directory -Path $dir -Force | Out-Null
+Read-Host 'WeChat AppSecret' -AsSecureString | Export-Clixml -LiteralPath (Join-Path $dir 'wechat.xml')
+```
+
+从项目根目录运行 `powershell.exe -NoProfile -File tools/start-local.ps1`。如果项目已经运行，重启本项目后端才会重新读取。成对设置的环境变量优先。两项均未设置时，启动脚本读取本地 miniprogram/project.config.json 的 appid 和当前用户的加密文件。没有文件时仍可启动服务，微信登录会提示尚未配置。更换项目 AppID 时需同步更换密钥。
+
+用自定义编译打开 `pages/home/index`，启动参数为 `mode=live`。首次成功换码且尚无对应档案时应出现「绑定校园身份」。管理员由维护人员核实后另行绑定，不能通过填写演示管理员编号自行授权。仅看到服务首页或用无效 code 收到 401，不能证明真实微信登录已成功。
 
 ## 接口范围
 
@@ -99,12 +113,12 @@ GET /api/v1/attachments/{id} 返回 url 和 expiresAt。预览使用已去除原
 
 ## M4 随手拍与上报受理
 
-在 04–10 的基础上应用 [11 上报授权](../sql/11_report_grants.sql)。只补充上报的处理字段和两类事件的新增字段。无需重新建库。已接入 42 / 50 个操作。以下路径统一加 /api/v1 前缀。
+在 04–10 的基础上应用 [11 上报授权](../sql/11_report_grants.sql)。只补充上报的处理字段和两类事件的新增字段。无需重新建库。已接入 44 / 50 个操作。以下路径统一加 /api/v1 前缀。
 
 1. 师生以 mode=live 进入「随手拍」，通过 GET /points?scope=report 选取本人授权区域内的启用点位。接口仅返回编号和位置。填写类型和说明，用 POST /attachments 上传 1–6 张照片，再 POST /reports。网络超时后在当前表单重试相同内容沿用原请求号。
 2. GET /reports?scope=mine 查看本人记录，GET /reports/{id} 查看进度和材料。本人可在待受理阶段 POST /reports/{id}/withdraw，须填写原因。巡检异常不能撤回。
 3. 管理员在辖区班次页进入「上报受理」。GET /reports?scope=inbox&status=pending 查询辖区队列。GET /orders?pointId=102&category=passage&openOnly=true 可对照相同点位、同类未结单，按最近事件排序。候选列表中的上报说明和时间只向辖区管理员展示。整改员查询仅限本人负责且在授权区内的工单。
-4. POST /reports/{id}/accept 新建待派工单，/link 关联已有工单，/reject 驳回。各动作带 requestId 和 version，关联还需 orderId、orderVersion 和 reason，驳回须填 reason。并发冲突返回 409，重新查看最新状态。已写站内通知，收件箱及整改复查接口仍待开发。
+4. POST /reports/{id}/accept 新建待派工单，/link 关联已有工单，/reject 驳回。各动作带 requestId 和 version，关联还需 orderId、orderVersion 和 reason，驳回须填 reason。并发冲突返回 409，重新查看最新状态。已写站内通知，收件箱仍待开发。
 5. 从仓库根目录运行 `node tools/verify-mysql.cjs --campus --contract` 验证隔离后端。运行 `node tools/build-preview.cjs` 后执行 `node tools/check-intake.cjs`，浏览器用模拟响应检查表单、失败重试、候选选择和三种屏宽。真机需另验微信登录、选图、上传及跨账号消息。
 
 ## M4 工单详情、派单和转派
@@ -118,3 +132,12 @@ GET /api/v1/attachments/{id} 返回 url 和 expiresAt。预览使用已去除原
 3. 当 actions 含 assign 时，GET /assignees?role=worker&areaId=12 查询该区域可选整改员。POST /orders/{id}/assign 携带 requestId、version、assigneeId、priority 和 dueAt。优先级为 regular 或 priority。页面按北京时间选择，接口发送含时区的未来时间。
 4. 当 actions 含 transfer 时，POST /orders/{id}/transfer 携带 requestId、version、assigneeId 和非空 reason。须改派给不同的有效整改员。原期限和优先级保持不变，新旧负责人分别收到通知记录。原负责人无独立权限时不能再查看该工单和照片。
 5. 超时重试复用原请求号和原载荷。状态冲突返回 409，页面刷新工单，保留本次转派意见供复制，不自动重放。浏览器复测运行 `node tools/build-preview.cjs` 和 `node tools/check-dispatch.cjs`。隔离联调沿用 `node tools/verify-mysql.cjs --campus --contract`，覆盖并发派单、跨账号转派、旧照片地址失权及授权撤销。真实微信登录与真机原生日期选择器仍需验收。
+
+## 整改与复查
+
+在 04–12 授权基础上应用 [13 整改授权](../sql/13_round_grants.sql)，无需重建库。以下路径统一加 /api/v1 前缀。
+
+1. 整改员打开「我的工单」，详情 actions 包含 submit 时填写说明并上传 1 至 6 张本人照片。POST /orders/{id}/rounds 传 requestId、version、note、fileIds。返回 roundId、roundNo、orderId 与新版本。转派后原负责人无法提交。
+2. 管理员在「辖区工单 → 全部」打开待复查工单，对照现场与历次照片。actions 包含 review 时，向 POST /rounds/{id}/review 传最新轮次编号，正文使用 requestId、工单 version 和 review。decision 为 return 时需填 reason，为 approve 时可省略意见。参与过本单任一轮整改的账号不能复查。
+3. 退回后原期限不变，整改员重新提交新的照片。通过后工单关闭，所有关联上报的公开进度同步显示已处理。冲突刷新后需重新核对。[请求样例](../docs/09-关键业务时序与接口.md)与[验证步骤](../docs/21-工单派单与转派联调.md)。
+4. 微信开发者工具出现连接错误时查看 Console 的 [CampusGuard] 记录，按请求方法、资源和错误类别定位。不要复制会话、登录码或其他个人信息。同机访问 HTTP 回环地址若提示「域名校验失败」，仅在开发者工具本项目的本地设置中勾选「不校验合法域名」并重新编译，对应本机 project.private.config.json 的 urlCheck 为 false。真机和正式环境需配置可访问的 HTTPS 服务及合法域名。超时或连接拒绝时检查代理和服务监听。
