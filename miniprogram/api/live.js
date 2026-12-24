@@ -1,4 +1,5 @@
 // Only the WeChat runtime uses this transport. No local demo fallback.
+const statistics=require('./statistics')
 const inbox=require('./inbox')
 const drafts=require('./drafts')
 const changes=require('./point-changes')
@@ -80,6 +81,7 @@ function decorate(t){
 module.exports={
   ...changes(request,upload),
   ...inbox(request),
+  ...statistics(request),
   changeSequence:0,
   openDispatch(e){
     if(!this.data.busy)wx.navigateTo({url:'/pages/dispatch/index?scope='+e.currentTarget.dataset.scope})
@@ -356,9 +358,18 @@ module.exports={
     }
   },
   openTask(e){return this.loadLive(e.currentTarget.dataset.id)},
-  backToTasks(){this.setData({detail:null});return this.loadLive()},
+  backToTasks(){
+    const stats=this.statsReturn
+    this.statsReturn=null
+    this.setData({detail:null})
+    if(!stats||!this.session||!this.data.managed)return this.loadLive()
+    this.liveTaskId=null
+    this.setData({stats:{...stats,rows:[],page:0,total:0}})
+    return this.loadStatsRows(stats.metric,1)
+  },
   retryLive(){return this.loadLive(this.liveTaskId)},
   async loadLive(taskId){
+    if(!taskId)this.statsReturn=null
     this.liveTaskId=taskId
     const seq=this.seq=(this.seq||0)+1
     this.setData({busy:true,liveError:'',scanError:'',changeForm:null})
@@ -421,5 +432,5 @@ module.exports={
       this.setData({busy:false,liveError:e.message,...(clear?{detail:null,tasks:[],liveName:''}:{})})
     }
   },
-  onUnload(){this.unloaded=true;this.seq=(this.seq||0)+1;this.session=null}
+  onUnload(){this.statsSeq++;this.unloaded=true;this.seq=(this.seq||0)+1;this.session=null}
 }

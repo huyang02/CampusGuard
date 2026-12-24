@@ -39,7 +39,9 @@ public class MobileApi {
     private final PointChanges changes;
     private final Verification verification;
     private final Notices notices;
-    public MobileApi(Notices notices,Orders orders,Reports reports,ReportQueries reportQueries,PointChanges changes, Inspections inspections, Photos photos, Verification verification, PlanQueries queries, Planning planning, PointCatalog catalog, Bindings bindings, CampusMapper db, RedisCache sessions, ObjectMapper json) {
+    private final Statistics statistics;
+    public MobileApi(Statistics statistics,Notices notices,Orders orders,Reports reports,ReportQueries reportQueries,PointChanges changes, Inspections inspections, Photos photos, Verification verification, PlanQueries queries, Planning planning, PointCatalog catalog, Bindings bindings, CampusMapper db, RedisCache sessions, ObjectMapper json) {
+        this.statistics=statistics;
         this.notices=notices;
         this.orders=orders;
         this.reports=reports;
@@ -75,7 +77,7 @@ public class MobileApi {
 
     @ExceptionHandler({NumberFormatException.class,org.springframework.validation.BindException.class,
         org.springframework.http.converter.HttpMessageNotReadableException.class,
-        org.springframework.beans.TypeMismatchException.class})
+        org.springframework.web.bind.MissingServletRequestParameterException.class,org.springframework.beans.TypeMismatchException.class})
     ResponseEntity<?> invalid() {
         return error(new Problem(422,"INVALID_INPUT","请检查请求参数"));
     }
@@ -142,6 +144,21 @@ public class MobileApi {
         long id=user(header);
         if(!"approved".equals(db.profile(id).get("binding")))throw denied();
         return id;
+    }
+
+    @GetMapping("/statistics/overview")
+    public Object statistics(@RequestHeader(value="Authorization",required=false) String header,
+        @RequestParam long areaId,@RequestParam LocalDate from,@RequestParam LocalDate to,
+        @RequestParam(required=false) Instant asOf){
+        return statistics.overview(administrator(header),areaId,from,to,asOf);
+    }
+
+    @GetMapping("/statistics/details")
+    public Object statisticRows(@RequestHeader(value="Authorization",required=false) String header,
+        @RequestParam long areaId,@RequestParam LocalDate from,@RequestParam LocalDate to,
+        @RequestParam Instant asOf,@RequestParam String metric,
+        @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="20") int size){
+        return statistics.details(administrator(header),areaId,from,to,asOf,metric,page,size);
     }
 
     @GetMapping("/notices")

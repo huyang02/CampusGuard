@@ -158,8 +158,8 @@ button.circle{position:relative}
 .shift-tag{flex:none;padding:8rpx 18rpx;border-radius:40rpx;background:#f3f4f6;color:#45454a;font-size:24rpx}
 .shift-hours{font-size:42rpx;font-weight:600;font-variant-numeric:tabular-nums;margin:22rpx 0;letter-spacing:-1rpx}
 .shift-count{font-size:26rpx;color:#63636a}
-.shift-card .track{height:10rpx;background:#ececf0;border-radius:12rpx;overflow:hidden;margin:24rpx 0}
-.shift-card .fill{height:100%;background:#19191c;border-radius:12rpx}
+.shift-card .track,.stat-rate .track{height:10rpx;background:#ececf0;border-radius:12rpx;overflow:hidden;margin:24rpx 0}
+.shift-card .fill,.stat-rate .fill{height:100%;background:#19191c;border-radius:12rpx}
 .route-stop .name,.check-standard{overflow-wrap:anywhere;min-width:0}
 .route-stop .initial{margin-right:0;width:64rpx;height:64rpx;border-radius:22rpx}
 .route-stop .line{min-height:132rpx}
@@ -213,3 +213,17 @@ button.circle{position:relative}
 .inbox .muted{margin-top:8rpx}
 .inbox .inbox-read{color:#63636a;font-weight:450}
 .inbox .pin{flex:none;margin:0}
+
+.stats-view .name{min-width:0;overflow-wrap:anywhere}
+.stats-view .line .muted{flex:none}
+.stat-number{font-variant-numeric:tabular-nums;font-weight:650;font-size:36rpx}
+.stat-rate+.stat-rate{margin-top:30rpx}
+.stat-rate .muted{margin-top:10rpx;text-align:right}
+.stat-rate .track{margin:14rpx 0 0}
+.stats-view .dispatch-date picker:first-child{flex:1}
+.stats-view .intake-heading{font-size:34rpx;font-weight:650;margin:8rpx 0 12rpx}
+.stats-view .line{min-height:92rpx}
+.stats-view .line:not(:last-child)::after{left:0}
+.stat-tools{margin-top:18rpx}
+.stat-tools button{background:#f3f4f6;font-size:27rpx;line-height:76rpx}
+.stat-tools button:last-child{background:#252528;color:#fff}

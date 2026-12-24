@@ -216,6 +216,7 @@ async function checkCampus({work,password,port,start,run,delay}) {
     console.log('PASS binding application, scope, rejection, retry, approval, session renewal')
     const i=await login('I1'),other=await login('I2'),m=await login('M1')
     assert.deepEqual((await request('/me',m)).grants,[{role:'admin',areaId:'2'},{role:'inspector',areaId:'3'}])
+    await testStatistics(request,m,i,outside)
     const day='/tasks?from=2026-12-22&to=2026-12-22'
     assert.equal((await request(day,i)).items[0].id,'500')
     assert.equal((await request(day,other)).total,0)
@@ -356,7 +357,7 @@ async function checkCampus({work,password,port,start,run,delay}) {
       console.log('PASS preview: uploaded, expired, linked, session isolation, wrong ticket, jurisdiction revoked')
       console.log('PASS photo: authentication, scope, format, size, concurrent retry, conflict, expiration')
     }
-    if(validate){assert.equal(validated,48); console.log('PASS OpenAPI responses: '+validated+' endpoints')}
+    if(validate){assert.equal(validated,50); console.log('PASS OpenAPI responses: '+validated+' endpoints')}
     run("UPDATE ci_account SET binding='disabled' WHERE id=2")
     await request('/me',other,401)
     console.log('PASS CampusGuard M1 HTTP: simulated WeChat, grants, dates, ownership, snapshots, revocation')
@@ -395,6 +396,26 @@ async function testMobile(url) {
     assert.equal(page.data.liveError,'')
     page.onUnload()
     assert.equal(page.session,null)
+    global.wx.login=({success})=>success({code:'M1'})
+    global.wx.pageScrollTo=()=>{}
+    const manager={...require('../miniprogram/api/live'),data:{managed:true},setData(d){Object.assign(this.data,d)}}
+    await manager.startLive()
+    await manager.changeDate({detail:{value:'2026-12-21'}})
+    await manager.openStats()
+    assert.deepEqual(manager.data.stats.report.rates.map(r=>r.value),['100.0%','50.0%','50.0%'])
+    await manager.loadStatsRows('missedPoints',1)
+    await manager.statsRecord({currentTarget:{dataset:{id:'3003'}}})
+    assert.equal(manager.data.detail.id,'300')
+    assert.equal(manager.data.expanded,'3003')
+    assert.ok(manager.data.detail.points.find(p=>p.id==='3003').record)
+    await manager.backToTasks()
+    assert.equal(manager.data.stats.total,1)
+    manager.statsBack()
+    await manager.statsFilter({currentTarget:{dataset:{field:'area'}},detail:{value:1}})
+    assert.equal(manager.data.stats.report.rates[0].value,'暂无数据')
+    manager.closeStats()
+    manager.onUnload()
+    console.log('PASS mobile HTTP statistics -> missed stop -> submitted inspection -> area filter')
     global.wx.login=({success})=>success({code:'first-visit'})
     const first={...require('../miniprogram/api/live'),data:{},setData(d){Object.assign(this.data,d)}}
     await first.startLive()
@@ -1235,4 +1256,50 @@ async function testNotices(request,run,login){
   assert.equal(left.items[0].title,'新消息')
   assert.equal((await request('/notices?unread=true',b)).total,other.total)
   console.log('PASS T19 personal inbox, duplicate event, scoped read, concurrent receipt, cutoff and pagination')
+}
+
+async function testStatistics(request,admin,inspector,outside){
+  const query='areaId=2&from=2026-12-21&to=2026-12-21'
+  const path='/statistics/overview?'+query
+  const detail='/statistics/details?'+query
+  const cut='2026-12-21T13:00:00Z'
+  const at='&asOf='+cut
+  await request(path,null,401)
+  await request(path,inspector,403)
+  await request(path,outside,403)
+  await request(path.replace('areaId=2','areaId=3'),admin,403)
+  await request(path.replace('areaId=2','areaId=1'),admin,403)
+  await request(path.replace('to=2026-12-21','to=2026-12-20'),admin,422)
+  await request(path+'&asOf=2099-01-01T00:00:00Z',admin,422)
+  await request(detail+'&metric=dueTasks',admin,422)
+  await request(detail+at+'&metric=other',admin,422)
+  await request(detail+at+'&metric=dueTasks&size=101',admin,422)
+  await request(detail+at+'&metric=dueTasks',outside,403)
+  const snapshot=await request(path+at,admin)
+  const expected={dueTasks:2,completedTasks:2,onTimeTasks:1,missedPoints:1,outstandingPoints:0,
+    validOrders:2,closedOrders:1,overdueOrders:1,unassignedOrders:0}
+  assert.equal(Date.parse(snapshot.asOf),Date.parse(cut))
+  for(const [metric,count] of Object.entries(expected)){
+    assert.equal(snapshot[metric],count,metric)
+    const rows=await request(detail+'&asOf='+encodeURIComponent(snapshot.asOf)+'&metric='+metric,admin)
+    assert.equal(rows.total,count,metric)
+    assert.equal(rows.items.length,count)
+    if(metric==='missedPoints')assert.deepEqual([rows.items[0].id,rows.items[0].taskId],['3003','300'])
+    if(metric==='overdueOrders')assert.equal(rows.items[0].id,'621')
+  }
+  const second=await request(detail+at+'&metric=dueTasks&size=1&page=2',admin)
+  assert.equal(second.items[0].id,'300')
+  const before=await request(path+'&asOf=2026-12-21T12:00:00Z',admin)
+  assert.equal(before.completedTasks,1)
+  assert.equal(before.outstandingPoints,1)
+  assert.equal(before.closedOrders,0)
+  const pending=await request(path+'&asOf=2026-12-21T12:20:00Z',admin)
+  assert.equal(pending.validOrders,3)
+  assert.equal(pending.unassignedOrders,2)
+  const floor=await request(path.replace('areaId=2','areaId=11')+at,admin)
+  assert.equal(floor.validOrders,1)
+  assert.equal(floor.dueTasks,0)
+  const empty=await request(path.replaceAll('2026-12-21','2020-01-01'),admin)
+  for(const metric of Object.keys(expected))assert.equal(empty[metric],0)
+  console.log('PASS T20/T23 admin metrics, historical cutoff, area isolation, pagination, drilldown and empty day')
 }

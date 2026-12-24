@@ -2,9 +2,70 @@
   <view wx:if="{{live}}" class="rise">
     <view class="brand flex">
       <text>CampusGuard · {{liveName || '微信登录'}}</text>
-      <button wx:if="{{liveName && !inboxOpen && !detail}}" class="circle" aria-label="消息中心，{{unreadCount}} 条未读" bindtap="openInbox" disabled="{{busy}}">
+      <button wx:if="{{liveName && !inboxOpen && !detail && !stats}}" class="circle" aria-label="消息中心，{{unreadCount}} 条未读" bindtap="openInbox" disabled="{{busy}}">
         <view class="bell"></view><view wx:if="{{unreadCount}}" class="unread"></view>
       </button>
+    </view>
+    <view wx:if="{{stats}}" class="rise stats-view">
+      <view class="title">{{stats.metric?stats.heading:'辖区统计'}}</view>
+      <view wx:if="{{!stats.metric}}">
+        <view wx:if="{{stats.area}}" class="panel">
+          <picker range="{{stats.areas}}" range-key="title" bindchange="statsFilter" data-field="area" disabled="{{stats.busy}}">
+            <view class="line"><view class="name">{{stats.area.title}}</view><text class="muted">切换辖区 ›</text></view>
+          </picker>
+          <view class="pair dispatch-date">
+            <picker mode="date" value="{{stats.from}}" bindchange="statsFilter" data-field="from" disabled="{{stats.busy}}"><view>{{stats.from}}</view></picker>
+            <text class="muted">至</text>
+            <picker mode="date" value="{{stats.to}}" bindchange="statsFilter" data-field="to" disabled="{{stats.busy}}"><view>{{stats.to}}</view></picker>
+          </view>
+          <view class="pair stat-tools">
+            <button data-days="1" bindtap="statsRange" disabled="{{stats.busy}}">今天</button>
+            <button data-days="7" bindtap="statsRange" disabled="{{stats.busy}}">近 7 天</button>
+            <button bindtap="statsRefresh" disabled="{{stats.busy}}">刷新</button>
+          </view>
+        </view>
+        <view wx:if="{{stats.report}}" class="reveal">
+          <view class="hint gutter">截至 {{stats.report.stamp}} · 北京时间</view>
+          <view class="panel">
+            <view wx:for="{{stats.report.rates}}" wx:key="key" class="stat-rate" bindtap="statsMetric" data-key="{{item.key}}">
+              <view class="flex"><text>{{item.label}}</text><text class="stat-number">{{item.value}}</text></view>
+              <view wx:if="{{item.d}}" class="track"><view class="fill" style="width:{{item.value}}"></view></view>
+              <view wx:if="{{item.d}}" class="muted">{{item.n}} / {{item.d}}　查看明细 ›</view>
+            </view>
+          </view>
+          <view class="panel">
+            <view class="intake-heading">巡检班次</view>
+            <view wx:for="{{stats.report.tasks}}" wx:key="key" class="line" bindtap="statsMetric" data-key="{{item.key}}">
+              <text>{{item.label}}</text><view class="stat-number">{{item.count}}　<text class="muted">›</text></view>
+            </view>
+          </view>
+          <view class="panel">
+            <view class="intake-heading">隐患工单</view>
+            <view wx:for="{{stats.report.orders}}" wx:key="key" class="line" bindtap="statsMetric" data-key="{{item.key}}">
+              <text>{{item.label}}</text><view class="stat-number">{{item.count}}　<text class="muted">›</text></view>
+            </view>
+          </view>
+        </view>
+      </view>
+      <view wx:else>
+        <view class="name gutter">{{stats.area.title}}</view>
+        <view class="hint gutter">{{stats.from}} 至 {{stats.to}}</view>
+        <view class="muted gutter">截至 {{stats.report.stamp}} · 共 {{stats.total}} 条</view>
+        <view wx:if="{{stats.rows.length}}" class="panel list">
+          <view wx:for="{{stats.rows}}" wx:key="id" class="line message" data-id="{{item.id}}" bindtap="statsRecord">
+            <view class="name">{{item.label}}</view><text class="muted">›</text>
+          </view>
+        </view>
+        <view wx:if="{{!stats.rows.length && !stats.busy && !stats.error}}" class="panel muted">暂无符合条件的记录</view>
+        <button wx:if="{{stats.rows.length && stats.rows.length!==stats.total}}" bindtap="statsMore" disabled="{{stats.busy}}">加载更多</button>
+      </view>
+      <view wx:if="{{stats.busy}}" class="panel muted">正在读取统计数据…</view>
+      <view wx:if="{{stats.error}}" class="panel">
+        <view class="check-error">{{stats.error}}</view>
+        <button wx:if="{{!stats.metric}}" bindtap="statsRefresh">重试</button>
+      </view>
+      <button wx:if="{{stats.metric}}" bindtap="statsBack">返回统计概览</button>
+      <button wx:else bindtap="closeStats">返回辖区班次</button>
     </view>
     <view wx:if="{{inboxOpen}}" class="rise inbox">
       <view class="title">消息中心</view>
@@ -32,7 +93,7 @@
       <button wx:if="{{messageMore && messages.length}}" bindtap="moreInbox" disabled="{{messageBusy}}">加载更多</button>
       <button bindtap="closeInbox" disabled="{{messageBusy}}">返回首页</button>
     </view>
-    <view wx:else>
+    <view wx:if="{{!inboxOpen && !stats}}">
     <view wx:if="{{binding && binding!=='approved'}}" class="rise">
       <view class="title">{{binding==='noTasks'?(student||worker?'校园安全':'我的身份'):'绑定校园身份'}}</view>
       <view wx:if="{{binding==='noTasks' && worker}}" class="panel">
@@ -78,6 +139,7 @@
     <view wx:if="{{!detail && !busy && !liveError && (managed || worker)}}" class="pair dispatch-entry">
       <button wx:if="{{managed}}" bindtap="openDispatch" data-scope="managed">辖区工单 ›</button>
       <button wx:if="{{worker}}" bindtap="openDispatch" data-scope="mine">我的工单 ›</button>
+      <button wx:if="{{managed}}" bindtap="openStats">辖区统计 ›</button>
     </view>
     <picker disabled="{{submitting}}" mode="date" value="{{liveDate}}" bindchange="changeDate">
       <view class="panel flex">{{liveDate}}<text class="muted">更改日期 ›</text></view>
@@ -97,7 +159,7 @@
       </view>
       <view class="section">巡检路线</view>
       <view class="panel">
-        <view wx:for="{{detail.points}}" wx:key="id" class="route-stop">
+        <view wx:for="{{detail.points}}" wx:key="id" id="route-{{item.id}}" class="route-stop">
           <view class="line" bindtap="toggleStop" data-id="{{item.id}}">
             <view class="initial">{{index+1}}</view>
             <view class="name">{{item.name}}<view class="muted">{{item.items.length}} 项检查 · {{item.label}}{{item.overdue?" · 已逾期":""}}</view></view>

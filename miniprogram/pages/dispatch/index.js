@@ -22,7 +22,8 @@ Page({
     detail:null,operation:'',people:[],assigneeId:'',priority:'regular',date:'',clock:'',today:'',
     reason:'',error:'',notice:'',conflictReason:'',previewing:'',selecting:false,editing:false},
   onLoad(q){
-    this.noticeTarget=/^[1-9][0-9]{0,19}$/.test(q.noticeId||'')?q.noticeId:null
+    const target=q.targetId||q.noticeId
+    this.noticeTarget=/^[1-9][0-9]{0,19}$/.test(target||'')?target:null
     const managed=q.scope==='managed'
     this.scope=managed?'managed':'mine'
     this.seq=0

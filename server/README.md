@@ -113,7 +113,7 @@ GET /api/v1/attachments/{id} 返回 url 和 expiresAt。预览使用已去除原
 
 ## M4 随手拍与上报受理
 
-在 04–10 的基础上应用 [11 上报授权](../sql/11_report_grants.sql)。只补充上报的处理字段和两类事件的新增字段。无需重新建库。已接入 48 / 50 个操作。以下路径统一加 /api/v1 前缀。
+在 04–10 的基础上应用 [11 上报授权](../sql/11_report_grants.sql)。只补充上报的处理字段和两类事件的新增字段。无需重新建库。50 个操作均已接入。以下路径统一加 /api/v1 前缀。
 
 1. 师生以 mode=live 进入「随手拍」，通过 GET /points?scope=report 选取本人授权区域内的启用点位。接口仅返回编号和位置。填写类型和说明，用 POST /attachments 上传 1–6 张照片，再 POST /reports。网络超时后在当前表单重试相同内容沿用原请求号。
 2. GET /reports?scope=mine 查看本人记录，GET /reports/{id} 查看进度和材料。本人可在待受理阶段 POST /reports/{id}/withdraw，须填写原因。巡检异常不能撤回。
@@ -159,3 +159,9 @@ GET /api/v1/attachments/{id} 返回 url 和 expiresAt。预览使用已去除原
 2. POST /notices/read 使用 requestId 和 selection。ids 传 1 至 100 个消息编号字符串。任一消息不属于本人或不存在时整批返回 404。through 传列表最新消息的 createdAt，包含该时刻，不能使用未来时间。两个条件只能选一个。返回 changed，表示实际变更条数。相同请求号和内容重试返回原结果，换内容返回 409。
 3. 点未读消息先标记，再进入对应工单、上报或班次。scope 仅决定建议视图，业务服务重新校验权限。原负责人从转派前消息进入会被拒绝。已读消息仍保留在全部列表。
 4. 从根目录执行 node tools/verify-mysql.cjs --campus --contract，T19 在临时库验证同一事件多收件人、重复写入、并发重试、分页和截止时间。运行 node tools/build-preview.cjs 后执行 node tools/check-inbox.cjs，用模拟响应验证三种屏宽、失权提示和网络重试。
+
+## 管理员统计概览与明细
+
+M5 的统计接口和首页卡片已接通。管理员只能统计当前授权区域及其下级区域，选择 1、7 或 30 日范围。GET /api/v1/statistics/overview 返回固定 asOf 快照及九项计数；GET /api/v1/statistics/details 使用相同的 areaId、日期范围和 asOf，按 metric 分页返回原始任务点位或工单。班次按开始日，工单按北京时间创建日归属。详情链接还会重新检查当前权限。
+
+在隔离数据库运行 `node tools/verify-mysql.cjs --campus --contract`，T20/T23 覆盖历史截止、区域隔离、分页、空日期及从统计 HTTP 结果下钻；浏览器复测运行 `node tools/build-preview.cjs` 和 `node tools/check-statistics.cjs`，检查失败重试、空状态、点位/工单详情及 320、375、430 CSS px。真实微信、生产库和部署环境尚待验收。

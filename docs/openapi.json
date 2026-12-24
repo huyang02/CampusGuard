@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "CampusGuard 校园安全巡检业务接口",
-    "version": "2.5.0",
+    "version": "2.6.0",
     "description": "设计评审用，未部署。以服务端当前账号判定权限。ID 为字符串，日期范围两端含当日，时间戳携带时区偏移。写操作重试复用 requestId。"
   },
   "servers": [
@@ -3653,6 +3653,14 @@
                     "overdueOrders": {
                       "type": "integer",
                       "minimum": 0
+                    },
+                    "outstandingPoints": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "unassignedOrders": {
+                      "type": "integer",
+                      "minimum": 0
                     }
                   },
                   "required": [
@@ -3663,7 +3671,9 @@
                     "missedPoints",
                     "validOrders",
                     "closedOrders",
-                    "overdueOrders"
+                    "overdueOrders",
+                    "outstandingPoints",
+                    "unassignedOrders"
                   ]
                 }
               }
@@ -3687,7 +3697,8 @@
           "503": {
             "$ref": "#/components/responses/Error503"
           }
-        }
+        },
+        "description": "按管理员授权区域及其下级统计。班次按开始日，工单按北京时间创建日，日期两端均包含。asOf 默认当前时间，统计截至该时刻。"
       }
     },
     "/statistics/details": {
@@ -3770,7 +3781,9 @@
                 "missedPoints",
                 "validOrders",
                 "closedOrders",
-                "overdueOrders"
+                "overdueOrders",
+                "outstandingPoints",
+                "unassignedOrders"
               ]
             }
           }
@@ -3809,6 +3822,10 @@
                             "minLength": 1,
                             "maxLength": 128,
                             "pattern": "\\S"
+                          },
+                          "taskId": {
+                            "type": "string",
+                            "pattern": "^[1-9][0-9]{0,19}$"
                           }
                         },
                         "required": [
@@ -3855,7 +3872,8 @@
           "503": {
             "$ref": "#/components/responses/Error503"
           }
-        }
+        },
+        "description": "使用概览返回的 asOf 和相同区域、日期。漏巡明细附 taskId 供打开所属班次，其他类型用 id 打开。"
       }
     },
     "/bindings/organizations": {
