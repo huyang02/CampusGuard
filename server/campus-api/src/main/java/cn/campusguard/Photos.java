@@ -97,7 +97,7 @@ public class Photos {
         return result;
     }
 
-    // Ready files are private to the uploader. Bound evidence follows its inspection.
+    // Ready files are private to the uploader. Bound evidence follows its business record.
     @Transactional(readOnly=true)
     public Path readable(long actor,long id) {
         var rows=sql.queryForList("""
@@ -120,7 +120,7 @@ public class Photos {
                     WHERE a.id=? AND a.binding='approved' AND r.role_code IN ('inspector','student')
                     """,Integer.class,actor)==0)
                 throw new Problem(403,"OUT_OF_SCOPE","无权查看该照片");
-        } else {
+        } else if(!reports.canReadOrderPhoto(actor,id)) {
             if(row.get("inspector_id")!=null){
                 inspections.requireReader(actor,row.get("area_id"),row.get("inspector_id"));
             }else{

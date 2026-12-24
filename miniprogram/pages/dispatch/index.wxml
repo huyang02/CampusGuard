@@ -1,0 +1,95 @@
+<view class="app intake dispatch rise">
+  <view class="brand">CampusGuard · {{managed?'辖区管理':'现场整改'}}</view>
+  <view class="title">{{detail?'工单详情':managed?'辖区工单':'我的工单'}}</view>
+  <view wx:if="{{notice}}" class="{{conflictReason?'panel':'intake-notice'}} reveal">
+    <view>{{notice}}</view>
+    <view class="hint" wx:if="{{conflictReason}}">上次填写的原因未提交，可长按复制</view>
+    <text wx:if="{{conflictReason}}" user-select="true">{{conflictReason}}</text>
+  </view>
+  <view wx:if="{{!detail}}">
+    <view class="pair segment filters">
+      <view class="slider good {{!filter?'shift2':filter===(managed?'assigned':'review')?'shift1':''}}"></view>
+      <button wx:for="{{filters}}" wx:key="label" bindtap="filterBy" data-id="{{item.id}}" class="{{filter===item.id?'ok':''}}">{{item.label}}</button>
+    </view>
+    <view wx:if="{{!loading}}" class="intake-head flex">
+      <text>{{managed?'辖区内':'本人负责'}} · {{total}} 张</text>
+      <button bindtap="back">刷新</button>
+    </view>
+    <view wx:if="{{!loading && !error && !rows.length}}" class="panel muted">暂无符合条件的工单</view>
+    <view wx:for="{{rows}}" wx:key="id" class="panel reveal ticket" data-id="{{item.id}}" bindtap="open">
+      <view class="flex"><view class="place">{{item.type}}</view><text class="badge {{item.overdue?'dispatch-late':''}}">{{item.overdue?'已逾期':item.label}}</text></view>
+      <view class="hint">{{item.pointName}}</view>
+      <view class="dispatch-meta">{{item.urgent?'优先 · ':''}}{{item.assigneeName || '尚未派单'}}{{item.due?' · '+item.due:''}}</view>
+      <view class="flex muted"><text>{{item.code}}</text><text>查看详情 ›</text></view>
+    </view>
+    <button wx:if="{{!loading && rows.length!==total}}" bindtap="more">加载更多</button>
+  </view>
+  <view wx:if="{{loading}}" class="panel muted">正在读取…</view>
+  <view wx:if="{{detail}}" class="reveal">
+    <view class="panel">
+      <view class="flex"><view class="place">{{detail.type}}</view><text class="badge">{{detail.label}}</text></view>
+      <view class="hint">{{detail.pointName}} · {{detail.code}}</view>
+      <view wx:if="{{detail.assigneeId}}" class="dispatch-meta">
+        <view class="flex"><text>{{detail.assigneeName}}</text><text class="muted">{{detail.urgent?'优先处理':'普通优先级'}}</text></view>
+        <view class="hint {{detail.overdue?'dispatch-late':''}}">{{detail.overdue?'已逾期':'整改期限'}} · {{detail.due}}</view>
+      </view>
+      <button wx:if="{{operation && !editing}}" class="primary" bindtap="begin" disabled="{{selecting}}" loading="{{selecting}}">{{operation==='assign'?'安排整改':'转派工单'}}</button>
+    </view>
+    <view wx:if="{{editing}}" class="reveal">
+      <view class="panel">
+        <view class="intake-heading">{{operation==='assign'?'选择整改员':'新负责人'}}</view>
+        <view wx:if="{{!people.length}}" class="hint">该区域暂无可选整改员，请核对岗位授权。</view>
+        <view class="change-people intake-choices">
+          <button wx:for="{{people}}" wx:key="id" data-field="assigneeId" data-id="{{item.id}}" bindtap="choose" class="{{item.id===assigneeId?'selected':''}}">{{item.name}}</button>
+        </view>
+        <view wx:if="{{operation==='assign'}}">
+          <view class="pair segment">
+            <view class="slider {{priority==='regular'?'good':'bad'}}"></view>
+            <button class="{{priority==='regular'?'ok':''}}" data-id="regular" data-field="priority" bindtap="choose">普通</button>
+            <button class="{{priority==='priority'?'warn':''}}" data-id="priority" data-field="priority" bindtap="choose">优先</button>
+          </view>
+          <view class="dispatch-caption">整改期限 · 北京时间</view>
+          <view class="pair dispatch-date">
+            <picker mode="date" value="{{date || today}}" start="{{today}}" data-field="date" bindchange="input" disabled="{{writing}}">
+              <view>{{date || '选择日期'}} ›</view>
+            </picker>
+            <picker mode="time" value="{{clock || '18:00'}}" data-field="clock" bindchange="input" disabled="{{writing}}">
+              <view>{{clock || '选择时间'}} ›</view>
+            </picker>
+          </view>
+          <view class="change-people intake-choices">
+            <button data-id="2" data-field="hours" bindtap="choose">2 小时后</button>
+            <button data-id="24" data-field="hours" bindtap="choose">24 小时后</button>
+          </view>
+        </view>
+        <view wx:if="{{operation==='transfer'}}">
+          <view class="dispatch-caption">转派原因 · 保留原期限</view>
+          <textarea data-field="reason" bindinput="input" value="{{reason}}" maxlength="500" disabled="{{writing}}" placeholder="请说明转派原因"></textarea>
+        </view>
+        <view wx:if="{{error}}" class="hint check-error">{{error}}</view>
+        <button class="primary" bindtap="submit" disabled="{{writing || !people.length}}" loading="{{writing}}">{{operation==='assign'?'确认派单':'确认转派'}}</button>
+      </view>
+    </view>
+    <view wx:for="{{detail.evidence}}" wx:key="key" class="panel">
+      <view class="intake-heading">{{item.title}}</view>
+      <view class="hint">{{item.date}}</view>
+      <view class="intake-note">{{item.note}}</view>
+      <view class="record-photos">
+        <button wx:for="{{item.fileIds}}" wx:key="*this" class="intake-soft" bindtap="preview" data-id="{{item}}" loading="{{previewing===item}}">查看照片 {{index+1}}</button>
+      </view>
+      <view class="hint" wx:if="{{item.review}}">{{item.review}} {{item.reason}}</view>
+    </view>
+    <view wx:if="{{detail.events.length}}" class="panel">
+      <view class="intake-heading">处理记录</view>
+      <view wx:for="{{detail.events}}" wx:key="id" class="dispatch-event">
+        <view>{{item.actor}} · {{item.label}}</view>
+        <view wx:if="{{item.change}}" class="hint">{{item.change}}</view>
+        <view wx:if="{{item.reason}}" class="hint">{{item.reason}}</view>
+        <view class="muted">{{item.date}}</view>
+      </view>
+    </view>
+  </view>
+  <view wx:if="{{error && !editing}}" class="hint check-error">{{error}}</view>
+  <button wx:if="{{error && !detail}}" bindtap="retry">重新加载</button>
+  <button wx:if="{{detail}}" bindtap="back" disabled="{{writing}}">返回列表</button>
+</view>

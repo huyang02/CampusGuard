@@ -1,0 +1,114 @@
+const {chromium}=require('../.vendor/browser/node_modules/playwright-core')
+const assert=require('node:assert/strict')
+const path=require('node:path')
+const {pathToFileURL}=require('node:url')
+
+function simulate(){
+  const people=[{id:'3',name:'陈航'},{id:'4',name:'方桐'}]
+  const order={id:'42',code:'CG-R-42',version:0,category:'passage',areaId:'2',pointId:'7',
+    status:'unassigned',priority:'regular',pointName:'教学楼 A 栋 · 三楼 · 东侧楼梯口',actions:['assign'],
+    sources:[{id:'5',createdAt:'2026-12-24T02:30:00Z',note:'楼梯间纸箱堆积，影响通行。',fileIds:['8']}],
+    rounds:[],events:[{id:'1',action:'create',at:'2026-12-24T03:00:00Z',actor:'周宁'}]}
+  window.sent=[]
+  window.role='admin'
+  wx.login=o=>o.success({code:'mock'})
+  wx.request=o=>{
+    const route=o.url.split('/api/v1')[1].split('?')[0]
+    const ok=data=>o.success({statusCode:200,data:JSON.parse(JSON.stringify(data))})
+    const page=items=>ok({total:items.length,items,page:1})
+    if(route==='/sessions/wechat')return ok({sessionToken:'test'})
+    if(route==='/me')return ok({id:role==='admin'?'5':'4',name:'测试用户',binding:'approved',grants:[{role}]})
+    if(route==='/tasks')return page([])
+    if(route==='/orders')return page([order])
+    if(route==='/orders/42')return ok({...order,actions:role==='admin'?order.actions:[]})
+    if(route==='/assignees')return page(people)
+    if(o.method==='POST'){
+      sent.push({route,...o.data})
+      if(sent.length===1)return o.fail()
+      if(sent.length===3)return o.success({statusCode:409,data:{message:'工单已变更，请刷新后重新核对'}})
+      const {assigneeId,reason,dueAt,priority}=o.data
+      const assigneeName=people.find(p=>p.id===assigneeId).name
+      order.events.unshift({id:String(sent.length),at:new Date().toISOString(),action:reason?'transfer':'assign',
+        reason,actor:'周宁',oldAssigneeName:order.assigneeName,assigneeName})
+      Object.assign(order,{assigneeId,assigneeName,status:'assigned',version:order.version+1,actions:['transfer']})
+      if(dueAt)Object.assign(order,{dueAt,priority})
+      return ok({id:order.id,version:order.version,status:order.status})
+    }
+    throw new Error(route)
+  }
+  show('/pages/home/index?mode=live')
+}
+
+async function run(){
+  const browser=await chromium.launch({channel:'chrome'})
+  try{
+    const p=await browser.newPage()
+    const errors=[]
+    p.on('pageerror',e=>{errors.push(e.message);console.error(e.message)})
+    p.setDefaultTimeout(5000)
+    const click=sel=>p.locator(sel+':visible').first().click()
+    const tap=action=>click('[data-tap='+action+']')
+    const wait=text=>p.getByText(text,{exact:true}).first().waitFor()
+    for(const width of [320,375,430]){
+      await p.setViewportSize({width,height:850})
+      await p.goto(pathToFileURL(path.resolve('design/玻璃导航预览.html')).href)
+      const snapshot=async stage=>{
+        await p.evaluate(async()=>{root.scrollTop=0;await Promise.all(document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).map(a=>a.finished))})
+        assert.deepEqual(await p.locator('main').evaluate(m=>[m.clientWidth,m.scrollWidth]),[width,width],stage)
+        await p.screenshot({path:'.vendor/'+stage+'-'+width+'.png'})
+      }
+      await p.evaluate(simulate)
+      await tap('openDispatch')
+      await click('[data-tap=filterBy][data-id=""]')
+      await click('[data-tap=filterBy][data-id=unassigned]')
+      await tap('open')
+      await tap('begin')
+      await tap('submit')
+      await wait('请选择整改员')
+      await click('[data-id="3"]')
+      await tap('submit')
+      await wait('请选择将来的整改期限')
+      await click('[data-id=priority]')
+      await click('[data-id="24"]')
+      await snapshot('assign')
+      await tap('submit')
+      await wait('无法连接服务器，请检查网络后重试')
+      await tap('submit')
+      await wait('已派单给陈航')
+      const due=await p.locator('.dispatch-meta .hint:visible').innerText()
+      for(let n=0;n<2;n++){
+        await tap('begin')
+        assert.equal(await p.locator('[data-field=assigneeId][data-id="3"]:visible').count(),0)
+        await click('[data-id="4"]')
+        await tap('submit')
+        await wait('请填写转派原因')
+        await p.locator('textarea:visible').fill('夜班交接，继续清理东侧楼梯。')
+        if(n)await snapshot('transfer')
+        await tap('submit')
+        await wait(n?'已转派给方桐，期限不变':'工单已变更，请刷新后重新核对')
+        if(!n)await wait('上次填写的原因未提交，可长按复制')
+      }
+      await wait('陈航 → 方桐')
+      assert.equal(await p.locator('.dispatch-meta .hint:visible').innerText(),due)
+      const sent=await p.evaluate(()=>window.sent)
+      assert.deepEqual(sent[0],sent[1])
+      assert.equal(sent[1].priority,'priority')
+      assert.equal(sent[1].route,'/orders/42/assign')
+      assert.equal(sent[3].route,'/orders/42/transfer')
+      assert.equal(sent[3].version,1)
+      assert.equal(sent[3].dueAt,undefined)
+      assert.notEqual(sent[2].requestId,sent[3].requestId)
+      await tap('back')
+      await p.evaluate(()=>{window.role='worker';show('/pages/home/index?mode=live')})
+      await tap('openDispatch')
+      await tap('open')
+      await wait('方桐')
+      await wait('查看照片 1')
+      assert.equal(await p.locator('[data-tap=begin]:visible').count(),0)
+      await snapshot('worker')
+      assert.deepEqual(errors,[])
+      console.log('PASS assign, retry, transfer, conflict and worker view '+width+' CSS px')
+    }
+  }finally{await browser.close()}
+}
+run().catch(e=>{console.error(e);process.exitCode=1})

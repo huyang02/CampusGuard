@@ -142,6 +142,7 @@ async function checkCampus({work,password,port,start,run,delay}) {
   run(read('sql/09_inspection_grants.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
   run(read('sql/10_point_changes_grants.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
   run(read('sql/11_report_grants.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
+  run(read('sql/12_order_grants.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
   const stub=http.createServer((req,res)=>{
     const code=new URL(req.url,'http://localhost').searchParams.get('js_code')
     res.end(JSON.stringify({openid:'fixture-'+code}))
@@ -168,8 +169,8 @@ async function checkCampus({work,password,port,start,run,delay}) {
       const response=await fetch(url+'/api/v1'+route,{method:body?'POST':'GET',
         headers:{Authorization:'Bearer '+(token||''),'Content-Type':'application/json'},body:JSON.stringify(body)})
       const data=await response.json()
-      assert.equal(response.status,status,route+' '+(data.code||response.status))
-      if(validate)validated=validate(route,body?'post':'get',status,data)
+      assert.ok([].concat(status).includes(response.status),route+' '+response.status+' '+(data.code||''))
+      if(validate)validated=validate(route,body?'post':'get',response.status,data)
       return data
     }
     const login=async(code,status)=> (await request('/sessions/wechat',null,status,{code,requestId:randomUUID()})).sessionToken
@@ -344,12 +345,13 @@ async function checkCampus({work,password,port,start,run,delay}) {
       await testReports(url,request,run,await login('S1'),await login('S2'),m,outside,i,
         async token=>(await upload(token,randomUUID(),photo)).fileId,image)
       await testIntakePage(url,photo)
+      await testDispatch(request,run,login,image,m,outside)
       run('DELETE FROM ci_account_area WHERE account_role_id=15 AND area_id=2')
       await image(adminPreview.url,m,403)
       console.log('PASS preview: uploaded, expired, linked, session isolation, wrong ticket, jurisdiction revoked')
       console.log('PASS photo: authentication, scope, format, size, concurrent retry, conflict, expiration')
     }
-    if(validate){assert.equal(validated,39); console.log('PASS OpenAPI responses: '+validated+' endpoints')}
+    if(validate){assert.equal(validated,42); console.log('PASS OpenAPI responses: '+validated+' endpoints')}
     run("UPDATE ci_account SET binding='disabled' WHERE id=2")
     await request('/me',other,401)
     console.log('PASS CampusGuard M1 HTTP: simulated WeChat, grants, dates, ownership, snapshots, revocation')
@@ -841,7 +843,7 @@ async function testIntakePage(url,photo){
   let template,code
   global.Page=p=>{template=p}
   global.wx={
-    login:o=>o.success({code}),
+    login:o=>o.success({code}),pageScrollTo(){},
     chooseMedia:o=>o.success({tempFiles:[{size:photo.length,tempFilePath:'test.png'}]}),
     async request(opts){
       const res=await fetch(opts.url.replace('http://127.0.0.1:8080',url),{
@@ -893,5 +895,123 @@ async function testIntakePage(url,photo){
     assert.equal(student.data.detail.label,'已受理')
     assert.equal(student.data.detail.originalNote,undefined)
     console.log('PASS mobile report -> HTTP upload -> admin comparison and link -> student progress')
+    // Create an independent issue so the API concurrency test can use its own unassigned order.
+    await student.compose()
+    student.select(event({field:'pointId',id:'102'}))
+    student.select(event({field:'category',id:'other'}))
+    student.input({detail:{value:'独立派单验证'}})
+    await student.photo(event({}))
+    await student.submit()
+    const fresh=student.data.rows.find(r=>r.note==='独立派单验证')
+    await admin.open(event({id:fresh.id}))
+    admin.action(event({action:'accept'}))
+    await admin.submit()
+    assert.ok(admin.data.notice.includes('已创建工单'),admin.data.error)
+
+    require('../miniprogram/pages/dispatch/index')
+    const manager=await enter('managed','M1')
+    const found=manager.data.rows.find(o=>o.originalNote==='独立派单验证')
+    assert.ok(found)
+    await manager.open(event({id:found.id}))
+    assert.equal(manager.data.operation,'assign')
+    await manager.begin()
+    manager.choose(event({field:'assigneeId',id:'3'}))
+    manager.choose(event({field:'hours',id:'2'}))
+    await manager.submit()
+    assert.equal(manager.data.operation,'transfer',manager.data.error)
+    const first=await enter('mine','W1')
+    assert.ok(first.data.rows.some(o=>o.id===found.id))
+    await first.open(event({id:found.id}))
+    assert.equal(first.data.operation,'')
+    const due=first.data.detail.due
+    first.onHide()
+    await manager.begin()
+    manager.choose(event({field:'assigneeId',id:'4'}))
+    manager.input({currentTarget:{dataset:{field:'reason'}},detail:{value:'晚班换人'}})
+    await manager.submit()
+    assert.equal(manager.data.detail.assigneeId,'4',manager.data.error)
+    await first.onShow()
+    assert.equal(first.data.detail,null)
+    assert.ok(first.data.error)
+    const next=await enter('mine','W2')
+    await next.open(event({id:found.id}))
+    assert.equal(next.data.detail.due,due)
+    assert.equal(next.data.detail.evidence[0].note,'独立派单验证')
+    console.log('PASS mobile HTTP dispatch -> transfer -> previous worker refresh denied -> new worker detail')
   }finally{delete global.Page;delete global.wx}
+}
+
+async function testDispatch(request,run,login,image,admin,outside){
+  const first=await login('W1'),second=await login('W2'),dual=await login('M2')
+  const history=await request('/orders/620',admin)
+  assert.deepEqual(history.rounds.map(r=>r.decision),['approve','return'])
+  assert.deepEqual(history.rounds[0].fileIds,['905'])
+  assert.equal(history.sources.length,2)
+  assert.deepEqual(history.actions,[])
+  await request('/orders/620',outside,403)
+  await request('/orders/620',second,403)
+  await request('/orders?scope=managed',first,403)
+  assert.equal((await request('/orders?scope=mine',dual)).total,0)
+  const list=await request('/orders?scope=managed&status=unassigned&size=100',admin)
+  const target=list.items.find(o=>o.originalNote==='东侧堆物')
+  assert.ok(target)
+  const path='/orders/'+target.id
+  const detail=await request(path,admin)
+  assert.equal(detail.sources.length,3)
+  assert.deepEqual(detail.actions,['assign'])
+  const candidates=await request('/assignees?role=worker&areaId='+detail.areaId,admin)
+  assert.ok(candidates.items.some(w=>w.id==='3'))
+  const dueAt=new Date(Date.now()+3600000).toISOString()
+  const assign={assigneeId:'3',priority:'priority',dueAt,version:0,requestId:randomUUID()}
+  await request(path+'/assign',first,403,assign)
+  await request(path+'/assign',outside,403,assign)
+  await request(path+'/assign',admin,422,{...assign,assigneeId:'1'})
+  await request(path+'/assign',admin,422,{...assign,dueAt:'2000-01-01T00:00:00Z'})
+  const contenders=[admin,dual].map(token=>({token,body:{...assign,requestId:randomUUID()}}))
+  const outcomes=await Promise.all(contenders.map(c=>request(path+'/assign',c.token,[200,409],c.body)))
+  assert.equal(outcomes.filter(o=>o.status==='assigned').length,1)
+  const win=outcomes.findIndex(o=>o.status==='assigned')
+  const winner=contenders[win],loser=contenders[1-win]
+  assert.equal(outcomes[1-win].code,'VERSION_CONFLICT')
+  await request(path+'/assign',loser.token,409,loser.body)
+  assert.deepEqual(await request(path+'/assign',winner.token,200,winner.body),outcomes[win])
+  await request(path+'/assign',winner.token,409,{...winner.body,priority:'regular'})
+  const assigned=await request(path,first)
+  assert.equal(assigned.priority,'priority')
+  assert.equal(Date.parse(assigned.dueAt),Date.parse(dueAt))
+  assert.deepEqual(assigned.actions,[])
+  assert.ok((await request('/orders?scope=mine&status=assigned',first)).items.some(r=>r.id===target.id))
+  assert.equal(assigned.sources[0].reporterId,undefined)
+  const photo='/attachments/'+assigned.sources[0].fileIds[0]
+  await request(photo,second,403)
+  const transfer={assigneeId:'4',version:1,requestId:randomUUID(),reason:'换班交接'}
+  await request(path+'/transfer',first,403,transfer)
+  await request(path+'/transfer',admin,422,{...transfer,assigneeId:'3'})
+  await request(path+'/transfer',admin,422,{...transfer,reason:' '})
+  await request(path+'/transfer',admin,409,{...transfer,version:0})
+  await request('/orders/621/transfer',admin,409,{...transfer,version:3})
+  const link=(await request(photo,first)).url
+  await image(link,first,200)
+  const result=await request(path+'/transfer',admin,200,transfer)
+  await image(link,first,403)
+  assert.deepEqual(await request(path+'/transfer',admin,200,transfer),result)
+  await request(path,first,403)
+  await request(photo,first,403)
+  await image((await request(photo,second)).url,second,200)
+  const moved=await request(path,second)
+  assert.equal(moved.version,2)
+  assert.equal(moved.dueAt,assigned.dueAt)
+  assert.equal(moved.priority,assigned.priority)
+  assert.equal(moved.assigneeId,'4')
+  assert.equal(moved.events[0].oldAssigneeName,assigned.assigneeName)
+  assert.equal(moved.events[0].assigneeName,moved.assigneeName)
+  assert.equal(moved.events[0].reason,transfer.reason)
+  assert.deepEqual((await request(path,admin)).actions,['transfer'])
+  assert.equal(run("SELECT COUNT(*) FROM ci_order_event WHERE action IN ('assign','transfer') AND order_id="+target.id),'2')
+  assert.equal(run("SELECT COUNT(*) FROM ci_notice WHERE target_type='order' AND event_key LIKE 'order-event:%' AND target_id="+target.id),'3')
+  run('DELETE FROM ci_account_area WHERE account_role_id=14 AND area_id=2')
+  await request(path,second,403)
+  await request(photo,second,403)
+  run('INSERT INTO ci_account_area(account_role_id,area_id) VALUES(14,2)')
+  console.log('PASS dispatch: concurrent assignment, replay, transfer, evidence revocation, deadlines and history')
 }

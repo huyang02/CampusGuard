@@ -69,7 +69,7 @@ node tools/verify-mysql.cjs --campus
 
 1. 巡检员在当前班次核验点位，取得任务点位 id、最新 version 和全部检查项。按模板要求逐项填写，异常项先暂存本人照片。
 2. 在 Apifox 调用 POST /api/v1/task-points/{id}/submit。[提交请求与回执](../docs/09-关键业务时序与接口.md)中的编号和版本请换成当前班次的实际值。正常项只传 key 和 verdict。异常项还要填写 note 和 fileIds。照片不能跨项复用。超时后原样重试。
-3. 首次成功返回 inspectionId。同点位同类别已有未结工单时，新上报保留为 pending，管理员收到待核实通知。否则创建待派工单。一个点位只计一次实查，最后一处提交后班次完成。派单及后续处置仍待接入。
+3. 首次成功返回 inspectionId。同点位同类别已有未结工单时，新上报保留为 pending，管理员收到待核实通知。否则创建待派工单。一个点位只计一次实查，最后一处提交后班次完成。管理员可从辖区工单安排整改。
 4. 调用 GET /api/v1/inspections/{inspectionId}，原巡检员须仍有该点位权限，辖区管理员也可查。返回逐项结论、附件编号与原提交回执。旧样例缺少请求回执，按提交时间和记录编号还原当时剩余数。
 5. 运行 `node tools/verify-mysql.cjs --campus --contract`，脚本仅在隔离库模拟上报写入失败，验证回滚、原请求重试、分单、通知范围、并发和已完成班次的历史回执。真实库无需创建测试触发器。
 
@@ -99,10 +99,22 @@ GET /api/v1/attachments/{id} 返回 url 和 expiresAt。预览使用已去除原
 
 ## M4 随手拍与上报受理
 
-在 04–10 的基础上应用 [11 上报授权](../sql/11_report_grants.sql)。只补充上报的处理字段和两类事件的新增字段。无需重新建库。已接入 39 / 50 个操作。以下路径统一加 /api/v1 前缀。
+在 04–10 的基础上应用 [11 上报授权](../sql/11_report_grants.sql)。只补充上报的处理字段和两类事件的新增字段。无需重新建库。已接入 42 / 50 个操作。以下路径统一加 /api/v1 前缀。
 
 1. 师生以 mode=live 进入「随手拍」，通过 GET /points?scope=report 选取本人授权区域内的启用点位。接口仅返回编号和位置。填写类型和说明，用 POST /attachments 上传 1–6 张照片，再 POST /reports。网络超时后在当前表单重试相同内容沿用原请求号。
 2. GET /reports?scope=mine 查看本人记录，GET /reports/{id} 查看进度和材料。本人可在待受理阶段 POST /reports/{id}/withdraw，须填写原因。巡检异常不能撤回。
-3. 管理员在辖区班次页进入「上报受理」。GET /reports?scope=inbox&status=pending 查询辖区队列。GET /orders?pointId=102&category=passage&openOnly=true 可对照相同点位、同类未结单，按最近事件排序。原上报说明和时间只向辖区管理员展示。整改员查询仅限本人负责且在授权区内的工单。
-4. POST /reports/{id}/accept 新建待派工单，/link 关联已有工单，/reject 驳回。各动作带 requestId 和 version，关联还需 orderId、orderVersion 和 reason，驳回须填 reason。并发冲突返回 409，重新查看最新状态。已写站内通知，收件箱、派单和整改复查接口仍待开发。
+3. 管理员在辖区班次页进入「上报受理」。GET /reports?scope=inbox&status=pending 查询辖区队列。GET /orders?pointId=102&category=passage&openOnly=true 可对照相同点位、同类未结单，按最近事件排序。候选列表中的上报说明和时间只向辖区管理员展示。整改员查询仅限本人负责且在授权区内的工单。
+4. POST /reports/{id}/accept 新建待派工单，/link 关联已有工单，/reject 驳回。各动作带 requestId 和 version，关联还需 orderId、orderVersion 和 reason，驳回须填 reason。并发冲突返回 409，重新查看最新状态。已写站内通知，收件箱及整改复查接口仍待开发。
 5. 从仓库根目录运行 `node tools/verify-mysql.cjs --campus --contract` 验证隔离后端。运行 `node tools/build-preview.cjs` 后执行 `node tools/check-intake.cjs`，浏览器用模拟响应检查表单、失败重试、候选选择和三种屏宽。真机需另验微信登录、选图、上传及跨账号消息。
+
+## M4 工单详情、派单和转派
+
+[Apifox 请求示例和分角色验收](../docs/21-工单派单与转派联调.md)
+
+在 04–11 授权基础上应用 [12 工单授权](../sql/12_order_grants.sql)，仅补充 ci_work_order 的负责人、期限、优先级、状态、版本更新权限和 ci_order_event 的原因新增权限。无需重建开发库。以下接口沿用 /api/v1 和 Bearer 会话。
+
+1. 以 mode=live 进入，管理员打开「辖区工单」，GET /orders?scope=managed&status=unassigned 查待派单。整改员打开「我的工单」，GET /orders?scope=mine&status=assigned 先看最早到期的本人任务。双岗可切换两种入口。省略 scope 时保留原查询的授权并集。
+2. GET /orders/{id} 返回实际点位区域 areaId、来源说明与附件、处理记录和已存在的整改轮次。可查看者为辖区管理员和持有对应区域整改授权的当前负责人。处置照片在申请预览和下载时分别校验。初始样例 620、621 中的 demo 路径只用于验证数据关联，实图需用新上传的照片测试。
+3. 当 actions 含 assign 时，GET /assignees?role=worker&areaId=12 查询该区域可选整改员。POST /orders/{id}/assign 携带 requestId、version、assigneeId、priority 和 dueAt。优先级为 regular 或 priority。页面按北京时间选择，接口发送含时区的未来时间。
+4. 当 actions 含 transfer 时，POST /orders/{id}/transfer 携带 requestId、version、assigneeId 和非空 reason。须改派给不同的有效整改员。原期限和优先级保持不变，新旧负责人分别收到通知记录。原负责人无独立权限时不能再查看该工单和照片。
+5. 超时重试复用原请求号和原载荷。状态冲突返回 409，页面刷新工单，保留本次转派意见供复制，不自动重放。浏览器复测运行 `node tools/build-preview.cjs` 和 `node tools/check-dispatch.cjs`。隔离联调沿用 `node tools/verify-mysql.cjs --campus --contract`，覆盖并发派单、跨账号转派、旧照片地址失权及授权撤销。真实微信登录与真机原生日期选择器仍需验收。

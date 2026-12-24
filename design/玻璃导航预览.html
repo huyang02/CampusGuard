@@ -202,6 +202,16 @@ button.circle{position:relative}
 .intake .change-people button{padding:0 calc(18 * var(--u))}
 .intake-notice{margin:calc(20 * var(--u)) 0;background:#e2f1eb;border-radius:calc(24 * var(--u));color:#215b46;padding:calc(24 * var(--u))}
 .intake .check-error{color:#a0331c;padding:0 calc(12 * var(--u))}
+.dispatch-entry{margin-top:calc(14 * var(--u))}
+.dispatch .dispatch-late{color:#a0331c}
+.dispatch-meta{margin:calc(22 * var(--u)) 0;padding:calc(20 * var(--u)) calc(24 * var(--u));background:#f3f4f6;border-radius:calc(24 * var(--u));font-size:calc(28 * var(--u));font-variant-numeric:tabular-nums}
+.dispatch-meta .hint,.dispatch-event .hint{margin-top:calc(6 * var(--u))}
+.dispatch-caption{font-size:calc(28 * var(--u));font-weight:550;margin:calc(32 * var(--u)) 0 calc(16 * var(--u))}
+.dispatch-date picker{display:block;flex:1;min-width:0;text-align:center;border-radius:calc(24 * var(--u));line-height:calc(88 * var(--u));font-size:calc(28 * var(--u));background:#f3f4f6;font-variant-numeric:tabular-nums}
+.dispatch-date picker:first-child{flex:1.3}
+.dispatch-event{padding:calc(24 * var(--u)) 0;border-bottom:calc(1 * var(--u)) solid #eeeef0}
+.dispatch-event:last-child{border-bottom:0;padding-bottom:0}
+.dispatch-event .muted{margin-top:calc(10 * var(--u))}
 
 .app{min-height:100%;padding-bottom:118px}
 #toast{position:absolute;z-index:20;bottom:108px;left:50%;transform:translateX(-50%);background:#111114ed;color:white;white-space:nowrap;max-width:95%;font-size:14px;padding:12px 18px;border-radius:24px}
@@ -212,14 +222,19 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
   <div data-if="{{live}}" class="rise">
     <div class="brand">CampusGuard · {{liveName || '微信登录'}}</div>
     <div data-if="{{binding && binding!=='approved'}}" class="rise">
-      <div class="title">{{binding==='noTasks'?(student?'校园安全':'我的身份'):'绑定校园身份'}}</div>
+      <div class="title">{{binding==='noTasks'?(student||worker?'校园安全':'我的身份'):'绑定校园身份'}}</div>
+      <div data-if="{{binding==='noTasks' && worker}}" class="panel">
+        <div class="section">整改任务</div>
+        <div class="hint">查看分配给你的隐患、现场照片和整改期限。</div>
+        <button class="primary" data-tap="openDispatch" data-scope="mine">我的工单</button>
+      </div>
       <div data-if="{{binding==='noTasks' && student}}" class="panel">
         <div class="section">发现隐患</div>
         <div class="hint">选择现场点位，拍下异常情况。提交后可在我的上报中查看处理进度。</div>
         <button class="primary" data-tap="openReports" data-scope="new">随手拍</button>
         <button data-tap="openReports" data-scope="mine">我的上报</button>
       </div>
-      <div data-if="{{binding==='pending' || (binding==='noTasks' && !student)}}" class="panel">
+      <div data-if="{{binding==='pending' || (binding==='noTasks' && !student && !worker)}}" class="panel">
         <div class="section">{{binding==='pending'?'等待管理员审核':'身份已确认'}}</div>
         <div class="hint">{{binding==='pending'?'审核通过后，刷新即可查看本人班次。':'当前账号没有巡检岗位，暂时无法查看班次。'}}</div>
       </div>
@@ -235,7 +250,7 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
         <button class="primary" data-tap="submitBinding" disabled="{{busy}}" loading="{{busy}}">提交绑定申请</button>
       </div>
       <div data-if="{{liveError}}" class="hint gutter">{{liveError}}</div>
-      <button data-if="{{!student || binding!=='noTasks'}}" data-tap="refreshBinding" disabled="{{busy}}">刷新审核状态</button>
+      <button data-if="{{(!student && !worker) || binding!=='noTasks'}}" data-tap="refreshBinding" disabled="{{busy}}">刷新审核状态</button>
     </div>
     <div data-else>
     <div class="title">{{detail ? '班次详情' : managed?'辖区班次':'我的班次'}}</div>
@@ -247,6 +262,10 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
       <button data-if="{{managed}}" data-tap="openReports" data-scope="inbox">上报受理 ›</button>
       <button data-if="{{!managed || student}}" data-tap="openReports" data-scope="mine">我的上报 ›</button>
       <button data-if="{{student}}" data-tap="openReports" data-scope="new">随手拍</button>
+    </div>
+    <div data-if="{{!detail && !busy && !liveError && (managed || worker)}}" class="pair dispatch-entry">
+      <button data-if="{{managed}}" data-tap="openDispatch" data-scope="managed">辖区工单 ›</button>
+      <button data-if="{{worker}}" data-tap="openDispatch" data-scope="mine">我的工单 ›</button>
     </div>
     <picker disabled="{{submitting}}" mode="date" value="{{liveDate}}" bindchange="changeDate">
       <div class="panel flex">{{liveDate}}<span class="muted">更改日期 ›</span></div>
@@ -712,6 +731,101 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
   <div data-if="{{error}}" class="hint check-error">{{error}}</div>
   <button data-if="{{error && !detail && (!compose || !locations.length)}}" data-tap="retry">重新加载</button>
   <button data-if="{{detail || compose}}" data-tap="back" disabled="{{writing || uploading}}">返回列表</button>
+</div>
+</template><template id="dispatch"><div class="app intake dispatch rise">
+  <div class="brand">CampusGuard · {{managed?'辖区管理':'现场整改'}}</div>
+  <div class="title">{{detail?'工单详情':managed?'辖区工单':'我的工单'}}</div>
+  <div data-if="{{notice}}" class="{{conflictReason?'panel':'intake-notice'}} reveal">
+    <div>{{notice}}</div>
+    <div class="hint" data-if="{{conflictReason}}">上次填写的原因未提交，可长按复制</div>
+    <span data-if="{{conflictReason}}" user-select="true">{{conflictReason}}</span>
+  </div>
+  <div data-if="{{!detail}}">
+    <div class="pair segment filters">
+      <div class="slider good {{!filter?'shift2':filter===(managed?'assigned':'review')?'shift1':''}}"></div>
+      <button data-for="{{filters}}" wx:key="label" data-tap="filterBy" data-id="{{item.id}}" class="{{filter===item.id?'ok':''}}">{{item.label}}</button>
+    </div>
+    <div data-if="{{!loading}}" class="intake-head flex">
+      <span>{{managed?'辖区内':'本人负责'}} · {{total}} 张</span>
+      <button data-tap="back">刷新</button>
+    </div>
+    <div data-if="{{!loading && !error && !rows.length}}" class="panel muted">暂无符合条件的工单</div>
+    <div data-for="{{rows}}" wx:key="id" class="panel reveal ticket" data-id="{{item.id}}" data-tap="open">
+      <div class="flex"><div class="place">{{item.type}}</div><span class="badge {{item.overdue?'dispatch-late':''}}">{{item.overdue?'已逾期':item.label}}</span></div>
+      <div class="hint">{{item.pointName}}</div>
+      <div class="dispatch-meta">{{item.urgent?'优先 · ':''}}{{item.assigneeName || '尚未派单'}}{{item.due?' · '+item.due:''}}</div>
+      <div class="flex muted"><span>{{item.code}}</span><span>查看详情 ›</span></div>
+    </div>
+    <button data-if="{{!loading && rows.length!==total}}" data-tap="more">加载更多</button>
+  </div>
+  <div data-if="{{loading}}" class="panel muted">正在读取…</div>
+  <div data-if="{{detail}}" class="reveal">
+    <div class="panel">
+      <div class="flex"><div class="place">{{detail.type}}</div><span class="badge">{{detail.label}}</span></div>
+      <div class="hint">{{detail.pointName}} · {{detail.code}}</div>
+      <div data-if="{{detail.assigneeId}}" class="dispatch-meta">
+        <div class="flex"><span>{{detail.assigneeName}}</span><span class="muted">{{detail.urgent?'优先处理':'普通优先级'}}</span></div>
+        <div class="hint {{detail.overdue?'dispatch-late':''}}">{{detail.overdue?'已逾期':'整改期限'}} · {{detail.due}}</div>
+      </div>
+      <button data-if="{{operation && !editing}}" class="primary" data-tap="begin" disabled="{{selecting}}" loading="{{selecting}}">{{operation==='assign'?'安排整改':'转派工单'}}</button>
+    </div>
+    <div data-if="{{editing}}" class="reveal">
+      <div class="panel">
+        <div class="intake-heading">{{operation==='assign'?'选择整改员':'新负责人'}}</div>
+        <div data-if="{{!people.length}}" class="hint">该区域暂无可选整改员，请核对岗位授权。</div>
+        <div class="change-people intake-choices">
+          <button data-for="{{people}}" wx:key="id" data-field="assigneeId" data-id="{{item.id}}" data-tap="choose" class="{{item.id===assigneeId?'selected':''}}">{{item.name}}</button>
+        </div>
+        <div data-if="{{operation==='assign'}}">
+          <div class="pair segment">
+            <div class="slider {{priority==='regular'?'good':'bad'}}"></div>
+            <button class="{{priority==='regular'?'ok':''}}" data-id="regular" data-field="priority" data-tap="choose">普通</button>
+            <button class="{{priority==='priority'?'warn':''}}" data-id="priority" data-field="priority" data-tap="choose">优先</button>
+          </div>
+          <div class="dispatch-caption">整改期限 · 北京时间</div>
+          <div class="pair dispatch-date">
+            <picker mode="date" value="{{date || today}}" start="{{today}}" data-field="date" bindchange="input" disabled="{{writing}}">
+              <div>{{date || '选择日期'}} ›</div>
+            </picker>
+            <picker mode="time" value="{{clock || '18:00'}}" data-field="clock" bindchange="input" disabled="{{writing}}">
+              <div>{{clock || '选择时间'}} ›</div>
+            </picker>
+          </div>
+          <div class="change-people intake-choices">
+            <button data-id="2" data-field="hours" data-tap="choose">2 小时后</button>
+            <button data-id="24" data-field="hours" data-tap="choose">24 小时后</button>
+          </div>
+        </div>
+        <div data-if="{{operation==='transfer'}}">
+          <div class="dispatch-caption">转派原因 · 保留原期限</div>
+          <textarea data-field="reason" bindinput="input" value="{{reason}}" maxlength="500" disabled="{{writing}}" placeholder="请说明转派原因"></textarea>
+        </div>
+        <div data-if="{{error}}" class="hint check-error">{{error}}</div>
+        <button class="primary" data-tap="submit" disabled="{{writing || !people.length}}" loading="{{writing}}">{{operation==='assign'?'确认派单':'确认转派'}}</button>
+      </div>
+    </div>
+    <div data-for="{{detail.evidence}}" wx:key="key" class="panel">
+      <div class="intake-heading">{{item.title}}</div>
+      <div class="hint">{{item.date}}</div>
+      <div class="intake-note">{{item.note}}</div>
+      <div class="record-photos">
+        <button data-for="{{item.fileIds}}" wx:key="*this" class="intake-soft" data-tap="preview" data-id="{{item}}" loading="{{previewing===item}}">查看照片 {{index+1}}</button>
+      </div>
+      <div class="hint" data-if="{{item.review}}">{{item.review}} {{item.reason}}</div>
+    </div>
+    <div data-if="{{detail.events.length}}" class="panel">
+      <div class="intake-heading">处理记录</div>
+      <div data-for="{{detail.events}}" wx:key="id" class="dispatch-event">
+        <div>{{item.actor}} · {{item.label}}</div>
+        <div data-if="{{item.change}}" class="hint">{{item.change}}</div>
+        <div data-if="{{item.reason}}" class="hint">{{item.reason}}</div>
+        <div class="muted">{{item.date}}</div>
+      </div>
+    </div>
+  </div>
+  <div data-if="{{error && !editing}}" class="hint check-error">{{error}}</div>
+  <button data-if="{{error && !detail}}" data-tap="retry">重新加载</button>
+  <button data-if="{{detail}}" data-tap="back" disabled="{{writing}}">返回列表</button>
 </div>
 </template>
 <script>
@@ -1242,6 +1356,9 @@ function decorate(t){
 module.exports={
   ...changes(request,upload),
   changeSequence:0,
+  openDispatch(e){
+    if(!this.data.busy)wx.navigateTo({url:'/pages/dispatch/index?scope='+e.currentTarget.dataset.scope})
+  },
   openReports(e){
     if(!this.data.busy)wx.navigateTo({url:'/pages/intake/index?scope='+e.currentTarget.dataset.scope})
   },
@@ -1544,7 +1661,8 @@ module.exports={
       const inspector=me.grants.some(g=>g.role==='inspector')
       const admin=me.grants.some(g=>g.role==='admin')
       const student=me.grants.some(g=>g.role==='student')
-      this.setData({student,inspector})
+      const worker=me.grants.some(g=>g.role==='worker')
+      this.setData({student,inspector,worker})
       if(!inspector&&!admin){
         this.checks={}
         this.attempts={}
@@ -1587,7 +1705,7 @@ const ui=require('../../utils/ui')
 const live=require('../../api/live')
 Page({
   ...live,
-  data:{student:false,inspector:false,managed:false,dualRole:false,changeForm:null,previewing:'',submitting:false,live:false,scanning:false,scanError:'',busy:false,liveError:'',liveName:'',expanded:null,binding:'',personNo:'',organization:null,organizations:[],tasks:[],detail:null,roles:api.roles,tab:0,filter:0,ticks:Array.from({length:48},(_,i)=>i),choosing:false,error:''},
+  data:{worker:false,student:false,inspector:false,managed:false,dualRole:false,changeForm:null,previewing:'',submitting:false,live:false,scanning:false,scanError:'',busy:false,liveError:'',liveName:'',expanded:null,binding:'',personNo:'',organization:null,organizations:[],tasks:[],detail:null,roles:api.roles,tab:0,filter:0,ticks:Array.from({length:48},(_,i)=>i),choosing:false,error:''},
   onLoad(q){if(q.mode==='live')return this.startLive();this.setData({tab:Number(q.tab)||0})},
   onShow(){if(!this.data.live)this.refresh()},
   refresh(enter=false){
@@ -1955,6 +2073,186 @@ Page({
         this.setData({notice:err.message})
         await this.list()
       }
+    }
+  }
+})
+
+},dispatch:function(Page){const {login,request,previewPhoto}=require('../../api/transport')
+const states={unassigned:'待派单',assigned:'待整改',review:'待复查',closed:'已关闭',void:'已作废'}
+const categories={passage:'通道占用',light:'照明故障',other:'其他隐患'}
+const events={create:'创建工单',link:'关联上报',assign:'派单',transfer:'转派',submit:'提交整改',return:'退回整改',approve:'通过复查',void:'作废',merge:'合并工单'}
+const china=ms=>new Date(ms+8*3600000).toISOString()
+const time=v=>v?china(Date.parse(v)).slice(0,16).replace('T',' '):''
+function decorate(o){
+  return {...o,label:states[o.status],type:categories[o.category]||o.category,
+    due:time(o.dueAt),urgent:o.priority==='priority'}
+}
+function describe(o){
+  const evidence=[
+    ...o.sources.map((r,i)=>({key:'source-'+r.id,title:'现场记录 '+(i+1),note:r.note,date:time(r.createdAt),fileIds:r.fileIds})),
+    ...o.rounds.map(r=>({key:'round-'+r.id,title:'第 '+r.roundNo+' 轮整改 · '+r.workerName,note:r.note,date:time(r.submittedAt),
+      fileIds:r.fileIds,review:r.decision?((r.decision==='return'?'退回整改':'通过复查')+' · '+time(r.reviewedAt)):'待复查',reason:r.reason||''}))
+  ]
+  return {...decorate(o),evidence,events:o.events.map(e=>({...e,label:events[e.action]||e.action,date:time(e.at),
+    change:(e.oldAssigneeName?e.oldAssigneeName+' → ':'')+(e.assigneeName||'')}))}
+}
+Page({
+  data:{managed:false,filter:'',filters:[],loading:true,writing:false,rows:[],page:0,total:0,
+    detail:null,operation:'',people:[],assigneeId:'',priority:'regular',date:'',clock:'',today:'',
+    reason:'',error:'',notice:'',conflictReason:'',previewing:'',selecting:false,editing:false},
+  onLoad(q){
+    const managed=q.scope==='managed'
+    this.scope=managed?'managed':'mine'
+    this.seq=0
+    const filters=(managed?['unassigned','assigned','']:['assigned','review','']).map(id=>({id,label:states[id]||'全部'}))
+    this.setData({managed,filters,filter:filters[0].id})
+    return this.start()
+  },
+  onHide(){this.hidden=true},
+  onShow(){
+    if(!this.hidden)return
+    this.hidden=false
+    if(!this.data.managed&&!this.data.loading&&this.session){
+      return this.data.detail?this.read(this.data.detail.id):this.list()
+    }
+  },
+  onUnload(){this.seq++;this.gone=true;this.session=null},
+  async start(){
+    const seq=++this.seq
+    this.setData({loading:true,error:''})
+    try{
+      const token=await login()
+      if(seq!==this.seq)return
+      this.session=token
+      return this.list()
+    }catch(err){if(seq===this.seq)this.fail(err)}
+  },
+  fail(err){
+    if(this.gone)return
+    const clear=err.statusCode===401||err.statusCode===403
+    if(clear){
+      this.session=null
+      this.pending=null
+      this.setData({detail:null,editing:false,conflictReason:'',rows:[],total:0,operation:'',people:[],notice:'',reason:''})
+    }
+    this.setData({loading:false,writing:false,selecting:false,error:err.message})
+  },
+  retry(){
+    if(!this.session)return this.start()
+    if(this.data.detail)return this.read(this.data.detail.id)
+    return this.list()
+  },
+  async list(append=false){
+    const seq=++this.seq
+    const {filter}=this.data
+    const page=append?this.data.page+1:1
+    this.setData({detail:null,editing:false,conflictReason:'',loading:true,error:'',operation:'',people:[],selecting:false,
+      ...(!append?{rows:[],page:0,total:0}:{})})
+    try{
+      const result=await request('/orders?scope='+this.scope+'&page='+page+'&size=20'+(filter?'&status='+filter:''),this.session)
+      if(seq!==this.seq)return
+      const rows=result.items.map(decorate)
+      this.setData({loading:false,page,total:result.total,rows:append?this.data.rows.concat(rows):rows})
+    }catch(err){if(seq===this.seq)this.fail(err)}
+  },
+  more(){if(!this.data.loading)return this.list(true)},
+  back(){
+    if(this.data.writing)return
+    this.pending=null
+    this.setData({notice:''})
+    if(!this.session)return this.start()
+    return this.list()
+  },
+  filterBy(e){
+    if(this.data.loading)return
+    this.setData({filter:e.currentTarget.dataset.id})
+    return this.back()
+  },
+  open(e){
+    if(this.data.loading)return
+    this.setData({notice:''})
+    return this.read(e.currentTarget.dataset.id)
+  },
+  async read(id){
+    const seq=++this.seq
+    this.setData({loading:true,detail:null,error:'',operation:'',people:[],editing:false,selecting:false,rows:[],
+      page:0,total:0,assigneeId:'',priority:'regular',today:china(Date.now()).slice(0,10),date:'',clock:'',reason:''})
+    wx.pageScrollTo({scrollTop:0,duration:0})
+    try{
+      const order=await request('/orders/'+id,this.session)
+      if(seq!==this.seq)return
+      const operation=this.data.managed&&order.actions.find(a=>['assign','transfer'].includes(a))||''
+      this.setData({loading:false,detail:describe(order),operation})
+    }catch(err){if(seq===this.seq)this.fail(err)}
+  },
+  async begin(){
+    const {detail,writing,operation,selecting}=this.data
+    if(!operation||writing||selecting)return
+    const seq=this.seq
+    this.setData({selecting:true,error:'',notice:''})
+    try{
+      const people=[]
+      for(let page=1;;page++){
+        const group=await request('/assignees?role=worker&areaId='+detail.areaId+'&size=100&page='+page,this.session)
+        if(seq!==this.seq)return
+        people.push(...group.items)
+        if(!group.items.length||people.length>=group.total)break
+      }
+      this.setData({people:people.filter(p=>p.id!==detail.assigneeId),selecting:false,editing:true})
+    }catch(err){if(seq===this.seq)this.fail(err)}
+  },
+  choose(e){
+    if(this.data.writing)return
+    const {field,id}=e.currentTarget.dataset
+    if(field==='hours'){
+      const due=china(Date.now()+Number(id)*3600000)
+      this.setData({date:due.slice(0,10),clock:due.slice(11,16),error:''})
+    }else this.setData({[field]:id,error:''})
+  },
+  input(e){
+    if(!this.data.writing)this.setData({[e.currentTarget.dataset.field]:e.detail.value,error:''})
+  },
+  async preview(e){
+    if(this.data.previewing)return
+    const id=e.currentTarget.dataset.id,seq=this.seq
+    this.setData({previewing:id})
+    try{await previewPhoto(id,this.session,()=>seq===this.seq&&!this.hidden)}
+    catch(err){if(seq===this.seq)this.fail(err)}
+    finally{if(!this.gone)this.setData({previewing:''})}
+  },
+  async submit(){
+    const {detail,operation,people,assigneeId,date,clock,priority,reason,writing,editing}=this.data
+    if(!detail||!operation||!editing||writing||!this.session)return
+    const invalid=error=>this.setData({error})
+    const worker=people.find(p=>p.id===assigneeId)
+    if(!worker)return invalid('请选择整改员')
+    const data={version:detail.version,assigneeId}
+    if(operation==='assign'){
+      const due=Date.parse(date+'T'+clock+':00+08:00')
+      if(!date||!clock||!Number.isFinite(due)||due<=Date.now())return invalid('请选择将来的整改期限')
+      Object.assign(data,{priority,dueAt:new Date(due).toISOString()})
+    }else{
+      if(!reason.trim())return invalid('请填写转派原因')
+      data.reason=reason.trim()
+    }
+    const route='/orders/'+detail.id+'/'+operation
+    const payload=route+JSON.stringify(data)
+    if(this.pending?.payload!==payload)this.pending={payload,requestId:'dispatch-'+Date.now()+'-'+Math.random()}
+    this.setData({writing:true,error:''})
+    try{
+      await request(route,this.session,{...data,requestId:this.pending.requestId})
+      if(this.gone)return
+      this.pending=null
+      this.setData({writing:false,conflictReason:'',notice:operation==='assign'?'已派单给'+worker.name:'已转派给'+worker.name+'，期限不变'})
+      return this.read(detail.id)
+    }catch(err){
+      if(this.gone)return
+      if(err.statusCode===409){
+        this.pending=null
+        this.setData({writing:false,notice:err.message,conflictReason:operation==='transfer'?reason:''})
+        return this.read(detail.id)
+      }
+      this.fail(err)
     }
   }
 })

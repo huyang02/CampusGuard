@@ -3,7 +3,7 @@ const ui=require('../../utils/ui')
 const live=require('../../api/live')
 Page({
   ...live,
-  data:{student:false,inspector:false,managed:false,dualRole:false,changeForm:null,previewing:'',submitting:false,live:false,scanning:false,scanError:'',busy:false,liveError:'',liveName:'',expanded:null,binding:'',personNo:'',organization:null,organizations:[],tasks:[],detail:null,roles:api.roles,tab:0,filter:0,ticks:Array.from({length:48},(_,i)=>i),choosing:false,error:''},
+  data:{worker:false,student:false,inspector:false,managed:false,dualRole:false,changeForm:null,previewing:'',submitting:false,live:false,scanning:false,scanError:'',busy:false,liveError:'',liveName:'',expanded:null,binding:'',personNo:'',organization:null,organizations:[],tasks:[],detail:null,roles:api.roles,tab:0,filter:0,ticks:Array.from({length:48},(_,i)=>i),choosing:false,error:''},
   onLoad(q){if(q.mode==='live')return this.startLive();this.setData({tab:Number(q.tab)||0})},
   onShow(){if(!this.data.live)this.refresh()},
   refresh(enter=false){

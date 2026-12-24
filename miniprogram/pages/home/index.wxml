@@ -2,14 +2,19 @@
   <view wx:if="{{live}}" class="rise">
     <view class="brand">CampusGuard · {{liveName || '微信登录'}}</view>
     <view wx:if="{{binding && binding!=='approved'}}" class="rise">
-      <view class="title">{{binding==='noTasks'?(student?'校园安全':'我的身份'):'绑定校园身份'}}</view>
+      <view class="title">{{binding==='noTasks'?(student||worker?'校园安全':'我的身份'):'绑定校园身份'}}</view>
+      <view wx:if="{{binding==='noTasks' && worker}}" class="panel">
+        <view class="section">整改任务</view>
+        <view class="hint">查看分配给你的隐患、现场照片和整改期限。</view>
+        <button class="primary" bindtap="openDispatch" data-scope="mine">我的工单</button>
+      </view>
       <view wx:if="{{binding==='noTasks' && student}}" class="panel">
         <view class="section">发现隐患</view>
         <view class="hint">选择现场点位，拍下异常情况。提交后可在我的上报中查看处理进度。</view>
         <button class="primary" bindtap="openReports" data-scope="new">随手拍</button>
         <button bindtap="openReports" data-scope="mine">我的上报</button>
       </view>
-      <view wx:if="{{binding==='pending' || (binding==='noTasks' && !student)}}" class="panel">
+      <view wx:if="{{binding==='pending' || (binding==='noTasks' && !student && !worker)}}" class="panel">
         <view class="section">{{binding==='pending'?'等待管理员审核':'身份已确认'}}</view>
         <view class="hint">{{binding==='pending'?'审核通过后，刷新即可查看本人班次。':'当前账号没有巡检岗位，暂时无法查看班次。'}}</view>
       </view>
@@ -25,7 +30,7 @@
         <button class="primary" bindtap="submitBinding" disabled="{{busy}}" loading="{{busy}}">提交绑定申请</button>
       </view>
       <view wx:if="{{liveError}}" class="hint gutter">{{liveError}}</view>
-      <button wx:if="{{!student || binding!=='noTasks'}}" bindtap="refreshBinding" disabled="{{busy}}">刷新审核状态</button>
+      <button wx:if="{{(!student && !worker) || binding!=='noTasks'}}" bindtap="refreshBinding" disabled="{{busy}}">刷新审核状态</button>
     </view>
     <view wx:else>
     <view class="title">{{detail ? '班次详情' : managed?'辖区班次':'我的班次'}}</view>
@@ -37,6 +42,10 @@
       <button wx:if="{{managed}}" bindtap="openReports" data-scope="inbox">上报受理 ›</button>
       <button wx:if="{{!managed || student}}" bindtap="openReports" data-scope="mine">我的上报 ›</button>
       <button wx:if="{{student}}" bindtap="openReports" data-scope="new">随手拍</button>
+    </view>
+    <view wx:if="{{!detail && !busy && !liveError && (managed || worker)}}" class="pair dispatch-entry">
+      <button wx:if="{{managed}}" bindtap="openDispatch" data-scope="managed">辖区工单 ›</button>
+      <button wx:if="{{worker}}" bindtap="openDispatch" data-scope="mine">我的工单 ›</button>
     </view>
     <picker disabled="{{submitting}}" mode="date" value="{{liveDate}}" bindchange="changeDate">
       <view class="panel flex">{{liveDate}}<text class="muted">更改日期 ›</text></view>

@@ -1,0 +1,179 @@
+const {login,request,previewPhoto}=require('../../api/transport')
+const states={unassigned:'待派单',assigned:'待整改',review:'待复查',closed:'已关闭',void:'已作废'}
+const categories={passage:'通道占用',light:'照明故障',other:'其他隐患'}
+const events={create:'创建工单',link:'关联上报',assign:'派单',transfer:'转派',submit:'提交整改',return:'退回整改',approve:'通过复查',void:'作废',merge:'合并工单'}
+const china=ms=>new Date(ms+8*3600000).toISOString()
+const time=v=>v?china(Date.parse(v)).slice(0,16).replace('T',' '):''
+function decorate(o){
+  return {...o,label:states[o.status],type:categories[o.category]||o.category,
+    due:time(o.dueAt),urgent:o.priority==='priority'}
+}
+function describe(o){
+  const evidence=[
+    ...o.sources.map((r,i)=>({key:'source-'+r.id,title:'现场记录 '+(i+1),note:r.note,date:time(r.createdAt),fileIds:r.fileIds})),
+    ...o.rounds.map(r=>({key:'round-'+r.id,title:'第 '+r.roundNo+' 轮整改 · '+r.workerName,note:r.note,date:time(r.submittedAt),
+      fileIds:r.fileIds,review:r.decision?((r.decision==='return'?'退回整改':'通过复查')+' · '+time(r.reviewedAt)):'待复查',reason:r.reason||''}))
+  ]
+  return {...decorate(o),evidence,events:o.events.map(e=>({...e,label:events[e.action]||e.action,date:time(e.at),
+    change:(e.oldAssigneeName?e.oldAssigneeName+' → ':'')+(e.assigneeName||'')}))}
+}
+Page({
+  data:{managed:false,filter:'',filters:[],loading:true,writing:false,rows:[],page:0,total:0,
+    detail:null,operation:'',people:[],assigneeId:'',priority:'regular',date:'',clock:'',today:'',
+    reason:'',error:'',notice:'',conflictReason:'',previewing:'',selecting:false,editing:false},
+  onLoad(q){
+    const managed=q.scope==='managed'
+    this.scope=managed?'managed':'mine'
+    this.seq=0
+    const filters=(managed?['unassigned','assigned','']:['assigned','review','']).map(id=>({id,label:states[id]||'全部'}))
+    this.setData({managed,filters,filter:filters[0].id})
+    return this.start()
+  },
+  onHide(){this.hidden=true},
+  onShow(){
+    if(!this.hidden)return
+    this.hidden=false
+    if(!this.data.managed&&!this.data.loading&&this.session){
+      return this.data.detail?this.read(this.data.detail.id):this.list()
+    }
+  },
+  onUnload(){this.seq++;this.gone=true;this.session=null},
+  async start(){
+    const seq=++this.seq
+    this.setData({loading:true,error:''})
+    try{
+      const token=await login()
+      if(seq!==this.seq)return
+      this.session=token
+      return this.list()
+    }catch(err){if(seq===this.seq)this.fail(err)}
+  },
+  fail(err){
+    if(this.gone)return
+    const clear=err.statusCode===401||err.statusCode===403
+    if(clear){
+      this.session=null
+      this.pending=null
+      this.setData({detail:null,editing:false,conflictReason:'',rows:[],total:0,operation:'',people:[],notice:'',reason:''})
+    }
+    this.setData({loading:false,writing:false,selecting:false,error:err.message})
+  },
+  retry(){
+    if(!this.session)return this.start()
+    if(this.data.detail)return this.read(this.data.detail.id)
+    return this.list()
+  },
+  async list(append=false){
+    const seq=++this.seq
+    const {filter}=this.data
+    const page=append?this.data.page+1:1
+    this.setData({detail:null,editing:false,conflictReason:'',loading:true,error:'',operation:'',people:[],selecting:false,
+      ...(!append?{rows:[],page:0,total:0}:{})})
+    try{
+      const result=await request('/orders?scope='+this.scope+'&page='+page+'&size=20'+(filter?'&status='+filter:''),this.session)
+      if(seq!==this.seq)return
+      const rows=result.items.map(decorate)
+      this.setData({loading:false,page,total:result.total,rows:append?this.data.rows.concat(rows):rows})
+    }catch(err){if(seq===this.seq)this.fail(err)}
+  },
+  more(){if(!this.data.loading)return this.list(true)},
+  back(){
+    if(this.data.writing)return
+    this.pending=null
+    this.setData({notice:''})
+    if(!this.session)return this.start()
+    return this.list()
+  },
+  filterBy(e){
+    if(this.data.loading)return
+    this.setData({filter:e.currentTarget.dataset.id})
+    return this.back()
+  },
+  open(e){
+    if(this.data.loading)return
+    this.setData({notice:''})
+    return this.read(e.currentTarget.dataset.id)
+  },
+  async read(id){
+    const seq=++this.seq
+    this.setData({loading:true,detail:null,error:'',operation:'',people:[],editing:false,selecting:false,rows:[],
+      page:0,total:0,assigneeId:'',priority:'regular',today:china(Date.now()).slice(0,10),date:'',clock:'',reason:''})
+    wx.pageScrollTo({scrollTop:0,duration:0})
+    try{
+      const order=await request('/orders/'+id,this.session)
+      if(seq!==this.seq)return
+      const operation=this.data.managed&&order.actions.find(a=>['assign','transfer'].includes(a))||''
+      this.setData({loading:false,detail:describe(order),operation})
+    }catch(err){if(seq===this.seq)this.fail(err)}
+  },
+  async begin(){
+    const {detail,writing,operation,selecting}=this.data
+    if(!operation||writing||selecting)return
+    const seq=this.seq
+    this.setData({selecting:true,error:'',notice:''})
+    try{
+      const people=[]
+      for(let page=1;;page++){
+        const group=await request('/assignees?role=worker&areaId='+detail.areaId+'&size=100&page='+page,this.session)
+        if(seq!==this.seq)return
+        people.push(...group.items)
+        if(!group.items.length||people.length>=group.total)break
+      }
+      this.setData({people:people.filter(p=>p.id!==detail.assigneeId),selecting:false,editing:true})
+    }catch(err){if(seq===this.seq)this.fail(err)}
+  },
+  choose(e){
+    if(this.data.writing)return
+    const {field,id}=e.currentTarget.dataset
+    if(field==='hours'){
+      const due=china(Date.now()+Number(id)*3600000)
+      this.setData({date:due.slice(0,10),clock:due.slice(11,16),error:''})
+    }else this.setData({[field]:id,error:''})
+  },
+  input(e){
+    if(!this.data.writing)this.setData({[e.currentTarget.dataset.field]:e.detail.value,error:''})
+  },
+  async preview(e){
+    if(this.data.previewing)return
+    const id=e.currentTarget.dataset.id,seq=this.seq
+    this.setData({previewing:id})
+    try{await previewPhoto(id,this.session,()=>seq===this.seq&&!this.hidden)}
+    catch(err){if(seq===this.seq)this.fail(err)}
+    finally{if(!this.gone)this.setData({previewing:''})}
+  },
+  async submit(){
+    const {detail,operation,people,assigneeId,date,clock,priority,reason,writing,editing}=this.data
+    if(!detail||!operation||!editing||writing||!this.session)return
+    const invalid=error=>this.setData({error})
+    const worker=people.find(p=>p.id===assigneeId)
+    if(!worker)return invalid('请选择整改员')
+    const data={version:detail.version,assigneeId}
+    if(operation==='assign'){
+      const due=Date.parse(date+'T'+clock+':00+08:00')
+      if(!date||!clock||!Number.isFinite(due)||due<=Date.now())return invalid('请选择将来的整改期限')
+      Object.assign(data,{priority,dueAt:new Date(due).toISOString()})
+    }else{
+      if(!reason.trim())return invalid('请填写转派原因')
+      data.reason=reason.trim()
+    }
+    const route='/orders/'+detail.id+'/'+operation
+    const payload=route+JSON.stringify(data)
+    if(this.pending?.payload!==payload)this.pending={payload,requestId:'dispatch-'+Date.now()+'-'+Math.random()}
+    this.setData({writing:true,error:''})
+    try{
+      await request(route,this.session,{...data,requestId:this.pending.requestId})
+      if(this.gone)return
+      this.pending=null
+      this.setData({writing:false,conflictReason:'',notice:operation==='assign'?'已派单给'+worker.name:'已转派给'+worker.name+'，期限不变'})
+      return this.read(detail.id)
+    }catch(err){
+      if(this.gone)return
+      if(err.statusCode===409){
+        this.pending=null
+        this.setData({writing:false,notice:err.message,conflictReason:operation==='transfer'?reason:''})
+        return this.read(detail.id)
+      }
+      this.fail(err)
+    }
+  }
+})

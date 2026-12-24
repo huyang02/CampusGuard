@@ -84,8 +84,7 @@ public class ReportQueries {
             if(mine&&"student".equals(row.get("source")))actions.add("withdraw");
         }
         row.put("actions",actions);
-        row.put("fileIds",Arrays.asList(row.remove("files").toString().split(",")));
-        row.values().removeIf(Objects::isNull);
+        files(row);
     }
 
     public Object list(long actor,String scope,String status,int page,int size) {
@@ -116,7 +115,7 @@ public class ReportQueries {
 
     static final String ORDER="""
         SELECT CAST(o.id AS CHAR) AS id,o.code,o.version,CAST(o.point_id AS CHAR) AS pointId,
-          o.category,o.status,CAST(o.assignee_id AS CHAR) AS assigneeId,
+          o.category,o.status,o.priority,CAST(o.assignee_id AS CHAR) AS assigneeId,
           DATE_FORMAT(o.due_at,'%Y-%m-%dT%H:%i:%s.%fZ') AS dueAt,
           IF(o.due_at<UTC_TIMESTAMP(3) AND o.status IN ('assigned','review'),1,0) AS overdue
         """;
@@ -124,33 +123,113 @@ public class ReportQueries {
     static void formatOrder(Map<String,Object> row) {
         row.values().removeIf(Objects::isNull);
         row.put("overdue",((Number)row.get("overdue")).intValue()!=0);
-        row.put("actions",List.of());
+        boolean admin=row.remove("managed")!=null;
+        String status=(String)row.get("status");
+        row.put("actions",admin&&"unassigned".equals(status)?List.of("assign"):
+            admin&&"assigned".equals(status)?List.of("transfer"):List.of());
     }
 
-    public Object orders(long actor,Long point,String category,String status,boolean open,Boolean overdue,int page,int size) {
+    private static final String ORDER_SCOPE="""
+        FROM ci_work_order o JOIN ci_point p ON p.id=o.point_id
+        JOIN ci_area a ON a.id=p.area_id LEFT JOIN ci_area b ON b.id=a.parent_id
+        LEFT JOIN ci_account person ON person.id=o.assignee_id
+        LEFT JOIN allowed mgr ON mgr.area=p.area_id AND mgr.job='admin'
+        LEFT JOIN allowed own ON own.area=p.area_id AND own.job='worker' AND o.assignee_id=?
+        """;
+    private static final String ORDER_INFO=ORDER+", "+PLACE+" AS pointName, "+"""
+        CAST(p.area_id AS CHAR) AS areaId,person.display_name AS assigneeName,mgr.area AS managed
+        """;
+
+    public Object orders(long actor,String scope,Long point,String category,String status,boolean open,Boolean overdue,int page,int size) {
+        if(scope!=null&&!Set.of("mine","managed").contains(scope))throw invalid();
         var args=new ArrayList<Object>(List.of(actor,actor));
-        String from="""
-            FROM ci_work_order o JOIN ci_point p ON p.id=o.point_id
-            JOIN ci_area a ON a.id=p.area_id LEFT JOIN ci_area b ON b.id=a.parent_id
+        String from=ORDER_SCOPE+"""
             LEFT JOIN ci_report original ON original.id=(SELECT MIN(r.id) FROM ci_report r WHERE r.order_id=o.id)
-              AND EXISTS (SELECT 1 FROM allowed admin WHERE admin.area=p.area_id AND admin.job='admin')
-            WHERE EXISTS (SELECT 1 FROM allowed g WHERE g.area=p.area_id AND
-              (g.job='admin' OR (g.job='worker' AND o.assignee_id=?)))
+              AND mgr.area IS NOT NULL
             """;
+        boolean mine="mine".equals(scope);
+        from+=mine?" WHERE own.area IS NOT NULL":"managed".equals(scope)?" WHERE mgr.area IS NOT NULL":
+            " WHERE (mgr.area IS NOT NULL OR own.area IS NOT NULL)";
         if(point!=null){if(point<1)throw invalid();from+=" AND o.point_id=?";args.add(point);}
         if(category!=null){if(category.isBlank()||category.length()>128)throw invalid();from+=" AND o.category=?";args.add(category);}
         if(status!=null){
             if(!Set.of("unassigned","assigned","review","closed","void").contains(status))throw invalid();
-            from+=" AND o.status=?";args.add(status);
+            from+=" AND o.status=?";
+            args.add(status);
         }
         if(open)from+=" AND o.status IN ('unassigned','assigned','review')";
         if(overdue!=null){from+=" AND IF(o.due_at<UTC_TIMESTAMP(3) AND o.status IN ('assigned','review'),1,0)=?";args.add(overdue);}
-        // Only area administrators may compare original descriptions before linking.
-        String select=ORDER+", "+PLACE+" AS pointName, "+"""
-            original.note AS originalNote,
+        String select=ORDER_INFO+"""
+            ,original.note AS originalNote,
             DATE_FORMAT(original.created_at,'%Y-%m-%dT%H:%i:%s.%fZ') AS originalTime
             """;
-        String sort="COALESCE((SELECT MAX(e.created_at) FROM ci_order_event e WHERE e.order_id=o.id),o.created_at) DESC,o.id DESC";
-        return page(select,from,args,sort,page,size,ReportQueries::formatOrder);
+        String sort=mine?"o.status='assigned' DESC,o.due_at,o.id":
+            "COALESCE((SELECT MAX(e.created_at) FROM ci_order_event e WHERE e.order_id=o.id),o.created_at) DESC,o.id DESC";
+        return page(select,from,args,sort,page,size,row->{
+            if(mine){row.remove("managed");row.remove("originalNote");row.remove("originalTime");}
+            formatOrder(row);
+        });
+    }
+
+    public Map<String,Object> order(long actor,long id) {
+        var rows=sql.queryForList(ACCESS+ORDER_INFO+ORDER_SCOPE+
+            " WHERE o.id=? AND (mgr.area IS NOT NULL OR own.area IS NOT NULL)",actor,actor,id);
+        if(rows.isEmpty()){
+            if(sql.queryForObject("SELECT COUNT(*) FROM ci_work_order WHERE id=?",Integer.class,id)==0)
+                throw new Problem(404,"RESOURCE_MISSING","工单不存在");
+            throw denied();
+        }
+        var row=rows.get(0);
+        formatOrder(row);
+        var sources=sql.queryForList("""
+            SELECT CAST(r.id AS CHAR) AS id,r.note,DATE_FORMAT(r.created_at,'%Y-%m-%dT%H:%i:%s.%fZ') AS createdAt,
+              (SELECT GROUP_CONCAT(file_id ORDER BY id) FROM ci_attachment_ref
+               WHERE owner_type='report' AND owner_id=r.id) AS files
+            FROM ci_report r WHERE r.order_id=? ORDER BY r.id
+            """,id);
+        sources.forEach(ReportQueries::files);
+        row.put("reportIds",sources.stream().map(r->r.get("id")).toList());
+        row.put("sources",sources);
+        var rounds=sql.queryForList("""
+            SELECT CAST(r.id AS CHAR) AS id,r.round_no AS roundNo,CAST(r.worker_id AS CHAR) AS workerId,
+              u.display_name AS workerName,r.note,DATE_FORMAT(r.submitted_at,'%Y-%m-%dT%H:%i:%s.%fZ') AS submittedAt,
+              v.decision,v.reason,DATE_FORMAT(v.reviewed_at,'%Y-%m-%dT%H:%i:%s.%fZ') AS reviewedAt,
+              (SELECT GROUP_CONCAT(file_id ORDER BY id) FROM ci_attachment_ref
+                WHERE owner_type='round' AND owner_id=r.id) AS files
+            FROM ci_repair_round r JOIN ci_account u ON u.id=r.worker_id LEFT JOIN ci_review v ON v.round_id=r.id
+            WHERE r.order_id=? ORDER BY r.round_no DESC
+            """,id);
+        rounds.forEach(ReportQueries::files);
+        row.put("rounds",rounds);
+        var events=sql.queryForList("""
+            SELECT CAST(e.id AS CHAR) AS id,DATE_FORMAT(e.created_at,'%Y-%m-%dT%H:%i:%s.%fZ') AS `at`,
+              e.action,COALESCE(u.display_name,'系统') AS actor,e.reason,
+              prev.display_name AS oldAssigneeName,dest.display_name AS assigneeName
+            FROM ci_order_event e LEFT JOIN ci_account u ON u.id=e.actor_id
+            LEFT JOIN ci_account prev ON prev.id=e.payload->>'$.oldAssigneeId'
+            LEFT JOIN ci_account dest ON dest.id=e.payload->>'$.assigneeId'
+            WHERE e.order_id=? ORDER BY e.created_at DESC,e.id DESC
+            """,id);
+        events.forEach(event->event.values().removeIf(Objects::isNull));
+        row.put("events",events);
+        return row;
+    }
+
+    private static void files(Map<String,Object> row) {
+        Object ids=row.remove("files");
+        row.put("fileIds",ids==null?List.of():Arrays.asList(ids.toString().split(",")));
+        row.values().removeIf(Objects::isNull);
+    }
+
+    // Re-evaluate ownership at ticket issue AND download, including inspection-origin reports.
+    public boolean canReadOrderPhoto(long actor,long file) {
+        return sql.queryForObject(ACCESS+"""
+            SELECT COUNT(*) FROM ci_attachment_ref f
+            LEFT JOIN ci_report r ON f.owner_type='report' AND r.id=f.owner_id
+            LEFT JOIN ci_repair_round t ON f.owner_type='round' AND t.id=f.owner_id
+            JOIN ci_work_order o ON o.id=COALESCE(r.order_id,t.order_id)
+            JOIN ci_point p ON p.id=o.point_id JOIN allowed g ON g.area=p.area_id
+            WHERE f.file_id=? AND (g.job='admin' OR (g.job='worker' AND o.assignee_id=?))
+            """,Integer.class,actor,file,actor)>0;
     }
 }

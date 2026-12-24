@@ -31,13 +31,15 @@ public class MobileApi {
     private final PointCatalog catalog;
     private final Planning planning;
     private final PlanQueries queries;
+    private final Orders orders;
     private final Reports reports;
     private final ReportQueries reportQueries;
     private final Photos photos;
     private final Inspections inspections;
     private final PointChanges changes;
     private final Verification verification;
-    public MobileApi(Reports reports,ReportQueries reportQueries,PointChanges changes, Inspections inspections, Photos photos, Verification verification, PlanQueries queries, Planning planning, PointCatalog catalog, Bindings bindings, CampusMapper db, RedisCache sessions, ObjectMapper json) {
+    public MobileApi(Orders orders,Reports reports,ReportQueries reportQueries,PointChanges changes, Inspections inspections, Photos photos, Verification verification, PlanQueries queries, Planning planning, PointCatalog catalog, Bindings bindings, CampusMapper db, RedisCache sessions, ObjectMapper json) {
+        this.orders=orders;
         this.reports=reports;
         this.reportQueries=reportQueries;
         this.photos=photos;
@@ -326,13 +328,32 @@ public class MobileApi {
         return reportQueries.detail(user(header),id);
     }
 
+    @GetMapping("/orders/{id}")
+    public Object orderDetail(@RequestHeader(value="Authorization",required=false) String header,@PathVariable long id) {
+        return reportQueries.order(participant(header,"admin","worker"),id);
+    }
+
+    @PostMapping("/orders/{id}/assign")
+    public Object assign(@RequestHeader(value="Authorization",required=false) String header,@PathVariable long id,
+                         @Valid @RequestBody Orders.Assign body) throws Exception {
+        return orders.assign(administrator(header),id,body);
+    }
+
+    @PostMapping("/orders/{id}/transfer")
+    public Object transfer(@RequestHeader(value="Authorization",required=false) String header,@PathVariable long id,
+                           @Valid @RequestBody Orders.Transfer body) throws Exception {
+        return orders.transfer(administrator(header),id,body);
+    }
+
     @GetMapping("/orders")
     public Object orders(@RequestHeader(value="Authorization",required=false) String header,
+                         @RequestParam(required=false) String scope,
                          @RequestParam(required=false) Long pointId,@RequestParam(required=false) String category,
                          @RequestParam(required=false) String status,@RequestParam(defaultValue="false") boolean openOnly,
                          @RequestParam(required=false) Boolean overdue,
                          @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="20") int size) {
-        return reportQueries.orders(participant(header,"admin","worker"),pointId,category,status,openOnly,overdue,page,size);
+        long actor="managed".equals(scope)?administrator(header):"mine".equals(scope)?participant(header,"worker"):participant(header,"admin","worker");
+        return reportQueries.orders(actor,scope,pointId,category,status,openOnly,overdue,page,size);
     }
 
     @PostMapping("/reports/{id}/accept")

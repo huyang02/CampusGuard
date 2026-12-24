@@ -79,6 +79,9 @@ function decorate(t){
 module.exports={
   ...changes(request,upload),
   changeSequence:0,
+  openDispatch(e){
+    if(!this.data.busy)wx.navigateTo({url:'/pages/dispatch/index?scope='+e.currentTarget.dataset.scope})
+  },
   openReports(e){
     if(!this.data.busy)wx.navigateTo({url:'/pages/intake/index?scope='+e.currentTarget.dataset.scope})
   },
@@ -381,7 +384,8 @@ module.exports={
       const inspector=me.grants.some(g=>g.role==='inspector')
       const admin=me.grants.some(g=>g.role==='admin')
       const student=me.grants.some(g=>g.role==='student')
-      this.setData({student,inspector})
+      const worker=me.grants.some(g=>g.role==='worker')
+      this.setData({student,inspector,worker})
       if(!inspector&&!admin){
         this.checks={}
         this.attempts={}
