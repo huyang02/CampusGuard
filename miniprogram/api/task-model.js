@@ -1,4 +1,5 @@
-const {place,reference}=require('./campus')
+const {place}=require('./campus')
+const {routeMap}=require('./geo')
 const drafts=require('./drafts')
 
 function issue(item){
@@ -33,9 +34,9 @@ function presentRecord(point,{receipt,items}){
 }
 function preparePoint(p,page){
   const cache=page.checks
-  const editable=(p.actions||[]).includes('fill')
-  p.editable=editable
+  p.editable=(p.actions||[]).includes('fill')
   drafts.restore(page,p)
+  const editable=p.editable
   const key=p.id+':'+p.version
   const items=p.items.map((item,index)=>{
     const old=editable&&cache[key]?.[index]
@@ -70,11 +71,9 @@ const shanghaiTime=value=>new Date(Date.parse(value)+8*3600000).toISOString()
 function decorate(t){
   const start=shanghaiTime(t.startAt), end=shanghaiTime(t.dueAt)
   const tomorrow=start.slice(0,10)!==end.slice(0,10)
-  const ref=reference(t.areaName)
-  const circles=ref?[{latitude:ref.latitude,longitude:ref.longitude,radius:10,color:'#11786b',fillColor:'#11786b44',strokeWidth:2}]:[]
-  return {...t,label:t.overdue?'已逾期':labels[t.status],
+  return {...t,...routeMap(t),label:t.overdue?'已逾期':labels[t.status],
     shift:({AM:'早班',PM:'晚班',NIGHT:'夜班'})[t.shiftKey]||t.shiftKey,
-    reference:ref,circles,place:place(t.areaName)||'区域 '+t.areaId,progress:t.total?100*t.checked/t.total:0,
+    place:place(t.areaName)||'区域 '+t.areaId,progress:t.total?100*t.checked/t.total:0,
     hours:start.slice(11,16)+' – '+(tomorrow?'次日 ':'')+end.slice(11,16)}
 }
 

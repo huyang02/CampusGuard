@@ -1,7 +1,7 @@
 const http=require('node:http')
 const {timingSafeEqual}=require('node:crypto')
 
-const read=/^\/api\/v1\/(?:me|areas|points|assignees|bindings\/organizations|tasks(?:\/\d+)?|inspections\/\d+|notices|statistics\/(?:overview|details)|orders(?:\/\d+)?|reports(?:\/\d+)?|attachments\/\d+(?:\/image\/[a-f0-9-]{36})?)$/
+const read=/^\/api\/v1\/(?:me|areas|points|assignees|bindings\/organizations|tasks(?:\/\d+)?|inspections\/\d+|notices|statistics\/(?:overview|details)|orders(?:\/(?:map|\d+))?|reports(?:\/\d+)?|attachments\/\d+(?:\/image\/[a-f0-9-]{36})?)$/
 const write=/^\/api\/v1\/(?:sessions\/(?:wechat|student|logout)|me\/password|bindings|notices\/read|task-points\/\d+\/(?:verify|submit|block|transfer|makeup)|attachments|orders\/\d+\/(?:assign|transfer|merge|void|rounds)|rounds\/\d+\/review|reports(?:\/\d+\/(?:accept|link|reject|withdraw))?)$/
 
 function gateway(config,port=8080){

@@ -8,6 +8,7 @@ const {setTimeout:sleep}=require('node:timers/promises')
 const gateway=require('./phone-gateway.cjs')
 
 const dir=path.resolve(__dirname,'../.vendor/phone')
+const identity=path.join(dir,'deployment-id')
 const local=path.resolve(__dirname,'../miniprogram/api/phone-local.js')
 const project=path.resolve(__dirname,'../miniprogram/project.private.config.json')
 const state=path.join(dir,'state.json')
@@ -105,6 +106,10 @@ async function main(){
     fs.unlinkSync(lock)
   }
   if(fs.existsSync(local)&&!fs.readFileSync(local,'utf8').startsWith(generated))throw new Error('Existing phone-local.js is not managed by this tool')
+  // Stable local development scope, independent of the public tunnel hostname.
+  if(!fs.existsSync(identity))fs.writeFileSync(identity,randomBytes(16).toString('hex'),{flag:'wx'})
+  config.deployment=fs.readFileSync(identity,'utf8').trim()
+  if(!/^[a-f0-9]{32}$/.test(config.deployment))throw Error('Invalid preview storage scope')
   const [status,body]=await probe('http://127.0.0.1:8080/')
   if(status!==200||body!=='CampusGuard')throw new Error('Start CampusGuard on port 8080 first')
   fs.writeFileSync(lock,String(process.pid),{flag:'wx'})

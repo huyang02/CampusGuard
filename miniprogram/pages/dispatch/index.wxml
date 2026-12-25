@@ -1,22 +1,53 @@
 <view class="{{embedded?'work-pane':'app'}} intake dispatch" bindtouchstart="backSwipeStart" bindtouchend="backSwipeEnd" bindtouchcancel="backSwipeCancel">
   <view wx:if="{{!embedded}}" class="brand">CampusGuard · {{managed?'辖区管理':'现场整改'}}</view>
-  <button wx:if="{{!embedded || direct || opening || detail}}" class="page-back" bindtap="backPage" disabled="{{writing || uploading}}">‹　返回上一页</button>
-  <view class="title enter">{{(direct || opening || detail)?'工单详情':managed?'辖区工单':'我的工单'}}</view>
+  <button wx:if="{{!embedded || direct || opening || detail || mapPoint}}" class="page-back" bindtap="backPage" disabled="{{writing || uploading}}">‹　返回上一页</button>
+  <view class="flex work-heading">
+    <view class="title enter">{{(direct || opening || detail)?'工单详情':mapPoint?'点位工单':mapView?'隐患地图':managed?'辖区工单':'我的工单'}}</view>
+    <button wx:if="{{!direct && !opening && !detail && !mapPoint}}" class="map-switch" bindtap="switchOrderView" disabled="{{loading && !mapView}}">
+      <view class="glyph {{mapView?'k-clipboard-list':'k-site-map'}}"></view>{{mapView?'工单列表':'隐患地图'}}
+    </button>
+  </view>
   <view wx:if="{{notice}}" class="{{conflictReason?'panel':'intake-notice'}} reveal">
     <view>{{notice}}</view>
     <view class="hint" wx:if="{{conflictReason}}">上次填写的内容未提交，可长按复制</view>
     <text wx:if="{{conflictReason}}" user-select="true">{{conflictReason}}</text>
   </view>
-  <view wx:if="{{!detail && !opening && !direct}}">
-    <view class="pair segment enter step1 filters">
+  <view wx:if="{{mapView && !mapPoint && orderMap && !detail && !opening}}" class="hazards enter step1">
+    <view class="panel geo-panel">
+      <view class="flex geo-metrics">
+        <view><view class="muted">{{managed?'辖区未结':'本人未结'}}</view><view class="geo-count">{{orderMap.total}}<text> 单</text></view></view>
+        <view><view class="muted">其中逾期</view><view class="geo-count {{orderMap.overdue?'danger':''}}">{{orderMap.overdue}}<text> 单</text></view></view>
+        <button bindtap="showOrderMap" class="geo-refresh">刷新</button>
+      </view>
+      <map wx:if="{{orderMap.center && !planUnavailable}}" class="campus-map" catchtouchstart="backSwipeCancel" latitude="{{orderMap.center.latitude}}" longitude="{{orderMap.center.longitude}}" scale="17" markers="{{orderMap.markers}}" include-points="{{orderMap.bounds}}" bindmarkertap="choosePin" bindcallouttap="choosePin" binderror="planFailed"></map>
+      <view class="geo-key"><view class="geo-legend"></view>未结<view class="geo-legend late"></view>含逾期<text>数字为工单数</text></view>
+      <view class="geo-note">{{planUnavailable?'底图未加载，请使用下方列表。':!orderMap.center?'暂无已定位工单':orderMap.approx?'综合楼区域为参考位置，点标记查看楼层和点位。':'点击标记查看点位，邻近工单合并显示。'}}</view>
+    </view>
+    <view class="flex geo-heading">
+      <view class="name">{{orderMap.selected?'所选区域':'隐患点位'}} · {{orderMap.points.length}} 处</view>
+      <button wx:if="{{orderMap.selected}}" class="geo-refresh" bindtap="choosePin" data-id="">显示全部</button>
+    </view>
+    <view wx:if="{{orderMap.nativeMissing}}" class="hint">{{orderMap.nativeMissing}} 张工单暂无定位，仍可在全部点位中查看。</view>
+    <view wx:if="{{!orderMap.total}}" class="panel muted">当前没有未结工单</view>
+    <view wx:if="{{orderMap.points.length}}" class="panel list">
+      <button wx:for="{{orderMap.points}}" wx:key="pointId" class="line geo-row" bindtap="inspectOrders" data-id="{{item.pointId}}">
+        <view class="geo-number {{item.overdueCount?'late':''}}">{{item.openCount}}</view>
+        <view class="name">{{item.building}} {{item.spot}}<view class="muted">{{item.geoLabel}} · {{item.overdueCount?'逾期 '+item.overdueCount+' 单':'未结 '+item.openCount+' 单'}}</view></view>
+        <view class="glyph k-chevron-right"></view>
+      </button>
+    </view>
+  </view>
+  <view wx:if="{{!detail && !opening && !direct && (!mapView || mapPoint)}}">
+    <view wx:if="{{mapPoint}}" class="name gutter">{{mapPoint.building}} {{mapPoint.spot}}</view>
+    <view wx:if="{{!mapPoint}}" class="pair segment enter step1 filters">
       <view class="slider good {{!filter?'shift2':filter===(managed?'assigned':'review')?'shift1':''}}"></view>
       <button wx:for="{{filters}}" wx:key="label" bindtap="filterBy" data-id="{{item.id}}" class="{{filter===item.id?'ok':''}}">{{item.label}}</button>
     </view>
     <view class="results-wrap">
       <view id="dispatch-results" class="list-results {{fading?'leaving':''}} {{filtered?'filtered':''}}" bindtransitionend="finishListFade">
         <view wx:if="{{(!loading || fading) && !error}}" class="intake-head flex enter step1">
-          <text>{{managed?'辖区内':'本人负责'}} · {{total}} 张</text>
-          <button bindtap="back" disabled="{{loading}}">刷新</button>
+          <text>{{mapPoint?'未结工单':managed?'辖区内':'本人负责'}} · {{total}} 张</text>
+          <button bindtap="refreshOrders" disabled="{{loading}}">刷新</button>
         </view>
         <view wx:if="{{(!loading || fading) && !error && !rows.length}}" class="panel muted enter step2">暂无符合条件的工单</view>
         <view wx:if="{{rows.length}}" class="panel list work-list">

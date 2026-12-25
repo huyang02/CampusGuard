@@ -22,6 +22,15 @@ function simulate(){
     if(route==='/sessions/wechat')return ok({sessionToken:'test'})
     if(route==='/me')return ok({id:role==='admin'?'5':'4',name:'测试用户',binding:'approved',grants:[{role}]})
     if(route==='/tasks')return page([])
+    if(route==='/orders/map'){
+      if(window.emptyMap)return ok({modelVersion:'mengxi-light-v1',items:[]})
+      return ok({modelVersion:'mengxi-light-v1',items:[
+        {pointId:'7',pointName:order.pointName,openCount:2,overdueCount:1},
+        {pointId:'8',pointName:'教学楼 A 栋 · 一楼 · 大厅',openCount:1,overdueCount:0},
+        {pointId:'9',pointName:'实验楼 · 北门',openCount:1,overdueCount:0},
+        {pointId:'10',latitude:32.19,longitude:119.46,pointName:'教学楼 B 栋 · 一楼 · 门厅',openCount:2,overdueCount:0}
+      ]})
+    }
     if(route==='/orders'&&o.url.includes('openOnly=true'))return page([order,{...order,id:'43',code:'CG-R-43',
       originalTime:'2026-12-24T03:10:00Z',originalNote:'楼梯间同一处纸箱',version:3}])
     if(route==='/orders')return page([order])
@@ -95,6 +104,33 @@ async function run(){
       assert.equal(await p.locator('.page-back:visible').count(),0)
       assert.equal(await p.locator('.dock .active[data-tab="1"]:visible').count(),1)
       await snapshot('orders')
+      await tap('switchOrderView')
+      await wait('隐患地图')
+      await p.locator('.campus-map:visible').waitFor()
+      const markers=await p.evaluate(()=>current.p.selectComponent('.work-panel').data.orderMap.markers)
+      assert.deepEqual(markers.map(m=>m.callout.content),['区域 · 3 单 · 逾期 1','2 单'])
+      await snapshot('hazards')
+      await p.evaluate(()=>current.p.selectComponent('.work-panel').planFailed())
+      await wait('底图未加载，请使用下方列表。')
+      assert.equal(await p.locator('.geo-row:visible').count(),4)
+      await tap('showOrderMap')
+      await p.locator('.campus-map:visible').waitFor()
+      await p.evaluate(()=>current.p.selectComponent('.work-panel').choosePin({detail:{markerId:1}}))
+      assert.equal(await p.locator('.geo-row:visible').count(),2)
+      await click('[data-tap=inspectOrders][data-id="7"]')
+      await wait('点位工单')
+      await tap('open')
+      await wait('工单详情')
+      await click('.page-back')
+      await wait('点位工单')
+      await swipeBack(45,217)
+      await wait('隐患地图')
+      await p.evaluate(()=>{window.emptyMap=true})
+      await tap('showOrderMap')
+      await wait('当前没有未结工单')
+      await tap('switchOrderView')
+      await wait('辖区工单')
+      await p.evaluate(()=>{window.emptyMap=false})
       await click('[data-tap=filterBy][data-id=""]')
       await click('[data-tap=filterBy][data-id=unassigned]')
       await tap('open')
@@ -210,7 +246,7 @@ async function run(){
       await swipeBack(170,280)
       await wait('辖区班次')
       assert.deepEqual(errors,[])
-      console.log('PASS assign, retry, transfer, conflict, rounds, merge and void '+width+' CSS px')
+      console.log('PASS map, assign, retry, transfer, conflict, rounds, merge and void '+width+' CSS px')
     }
   }finally{await browser.close()}
 }

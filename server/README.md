@@ -40,7 +40,7 @@ node tools/verify-mysql.cjs --campus
 
 ### 独立师生登录
 
-1. 在本机 `campus_guard` 开发库完成 04–15 授权后，以维护账号执行 [16_campus_login.sql](../sql/16_campus_login.sql)。旧库创建凭据表，新库补列级改密权限。不会创建初始用户或改动既有微信绑定。升级后再启动新服务。
+1. 在本机 `campus_guard` 开发库完成 04–15 授权后，以维护账号执行 [16_campus_login.sql](../sql/16_campus_login.sql)。旧库创建凭据表，新库补列级改密权限。不会创建初始用户或改动既有微信绑定。再在该库执行一次 [17_field_routes.sql](../sql/17_field_routes.sql) 增加坐标、核验参考与路线版本。升级至 29 张业务表后启动新服务。详见[管理端接入](../docs/20-巡检计划联调与验收.md)。
 2. 如需额外的本地演示账号，在仓库根目录运行 `powershell.exe -NoProfile -File tools/add-student.ps1`，按提示录入专用测试学号和单人初始密码。脚本依赖 Node 和 MySQL 的 campus-admin 登录配置，事务只创建 MAIN 校区 student 身份。重复学号会失败，不能重置已有账号。不要使用学校统一认证密码。
 3. 自定义编译 `pages/home/index`，参数 `mode=live`。选择「师生学号登录」。微信会话已登录时先到「我的」退出。初始密码登录允许推迟改密。新密码 15–128 位，保存后换发本机会话，旧版本会话下次请求失效。五分钟内同一学号连续验证失败五次后暂时限制，正确验证会清除计数。服务端按随机盐和 60 万轮 PBKDF2-HMAC-SHA256 验证，客户端不持久化任何密码或令牌。
 4. 学号入口限本机模拟器和 HTTPS 手机联调。Pinggy 为临时开发通道，第三方终止 TLS，只能使用演示凭据与演示资料。上线使用校方受控 HTTPS 域名和统一身份认证或独立的一次性激活方式。当前没有对接学校统一认证。
@@ -139,7 +139,7 @@ GET /api/v1/attachments/{id} 返回 url 和 expiresAt。预览使用已去除原
 
 ## M4 随手拍与上报受理
 
-在 04–10 的基础上应用 [11 上报授权](../sql/11_report_grants.sql)。只补充上报的处理字段和两类事件的新增字段。无需重新建库。当前契约的 53 个操作均已接入。以下路径统一加 /api/v1 前缀。
+在 04–10 的基础上应用 [11 上报授权](../sql/11_report_grants.sql)。只补充上报的处理字段和两类事件的新增字段。无需重新建库。当前契约的 60 个操作均已接入。以下路径统一加 /api/v1 前缀。
 
 1. 师生以 mode=live 进入「随手拍」，通过 GET /points?scope=report 选取本人授权区域内的启用点位。接口仅返回编号和位置。填写类型和说明，用 POST /attachments 上传 1–6 张照片，再 POST /reports。网络超时后在当前表单重试相同内容沿用原请求号。
 2. GET /reports?scope=mine 查看本人记录，GET /reports/{id} 查看进度和材料。本人可在待受理阶段 POST /reports/{id}/withdraw，须填写原因。巡检异常不能撤回。
@@ -153,7 +153,7 @@ GET /api/v1/attachments/{id} 返回 url 和 expiresAt。预览使用已去除原
 
 在 04–11 授权基础上应用 [12 工单授权](../sql/12_order_grants.sql)，仅补充 ci_work_order 的负责人、期限、优先级、状态、版本更新权限和 ci_order_event 的原因新增权限。无需重建开发库。以下接口沿用 /api/v1 和 Bearer 会话。
 
-1. 以 mode=live 进入，管理员打开「辖区工单」，GET /orders?scope=managed&status=unassigned 查待派单。整改员打开「我的工单」，GET /orders?scope=mine&status=assigned 先看最早到期的本人任务。双岗可切换两种入口。省略 scope 时保留原查询的授权并集。
+1. 以 mode=live 进入，管理员打开「辖区工单」，GET /orders?scope=managed&status=unassigned 查待派单。整改员打开「我的工单」，GET /orders?scope=mine&status=assigned 先看最早到期的本人任务。双岗可切换两种入口。省略 scope 时保留原查询的授权并集。隐患地图另用 GET /orders/map，必须指定 scope=managed 或 mine。按点位聚合授权范围内全部未结单和逾期单，详见[页面交互复核与隐患地图](../docs/22-页面交互复核与隐患地图.md)。
 2. GET /orders/{id} 返回实际点位区域 areaId、来源说明与附件、处理记录和已存在的整改轮次。可查看者为辖区管理员和持有对应区域整改授权的当前负责人。处置照片在申请预览和下载时分别校验。初始样例 620、621 中的 demo 路径只用于验证数据关联，实图需用新上传的照片测试。
 3. 当 actions 含 assign 时，GET /assignees?role=worker&areaId=12 查询该区域可选整改员。POST /orders/{id}/assign 携带 requestId、version、assigneeId、priority 和 dueAt。优先级为 regular 或 priority。页面按北京时间选择，接口发送含时区的未来时间。
 4. 当 actions 含 transfer 时，POST /orders/{id}/transfer 携带 requestId、version、assigneeId 和非空 reason。须改派给不同的有效整改员。原期限和优先级保持不变，新旧负责人分别收到通知记录。原负责人无独立权限时不能再查看该工单和照片。

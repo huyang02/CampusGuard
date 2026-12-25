@@ -104,6 +104,42 @@ button.other-login{background:#f1f3f6;color:#252730}
 .glyph.k-site-pin{background-image:url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGZpbGw9Im5vbmUiIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjI0IiBoZWlnaHQ9IjI0IiBjbGFzcz0idC1pY29uIHQtaWNvbi1sb2NhdGlvbi1maWxsZWQiPjxwYXRoIGZpbGw9IiMxMTc4NmIiIGQ9Ik0xMC4xMTQ1IDIxLjgxMTFDMTAuNzIxNCAyMi4zMTA1IDExLjM1MjkgMjIuNzY4NCAxMiAyMy4yMTM2QzEyLjY0NzIgMjIuNzY4NiAxMy4yNzgyIDIyLjMxMDkgMTMuODg1NCAyMS44MTEyQzE0LjY2MTQgMjEuMTcyNyAxNS42OTgxIDIwLjI0OTYgMTYuNzM4IDE5LjExMjNDMTguNzgyMSAxNi44NzY1IDIxIDEzLjYzNzMgMjEgMTBDMjEgNS4wMjk0NCAxNi45NzA2IDEgMTIgMUM3LjAyOTQ0IDEgMyA1LjAyOTQ0IDMgMTBDMyAxMy42MzcgNS4yMTc5IDE2Ljg3NjIgNy4yNjE5NiAxOS4xMTJDOC4zMDE4MyAyMC4yNDk0IDkuMzM4NTkgMjEuMTcyNSAxMC4xMTQ1IDIxLjgxMTFaTTEyIDEzLjI1QzEwLjIwNTEgMTMuMjUgOC43NSAxMS43OTQ5IDguNzUgMTBDOC43NSA4LjIwNTA3IDEwLjIwNTEgNi43NSAxMiA2Ljc1QzEzLjc5NDkgNi43NSAxNS4yNSA4LjIwNTA3IDE1LjI1IDEwQzE1LjI1IDExLjc5NDkgMTMuNzk0OSAxMy4yNSAxMiAxMy4yNVoiPjwvcGF0aD48L3N2Zz4=")}
 .glyph.k-site-map{background-image:url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGZpbGw9Im5vbmUiIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjI0IiBoZWlnaHQ9IjI0IiBjbGFzcz0idC1pY29uIHQtaWNvbi1tYXAtbG9jYXRpb24iPjxnIGlkPSJtYXAtbG9jYXRpb24iPjxwYXRoIGlkPSJmaWxsMiIgZmlsbD0idHJhbnNwYXJlbnQiIGQ9Ik0yMS43NSAxNi43NUMyMS43NSAyMC4wMDM1IDE4IDIyLjUgMTggMjIuNUMxOCAyMi41IDE0LjI1IDIwLjAwMzUgMTQuMjUgMTYuNzVDMTQuMjUgMTQuNjc4OSAxNS45Mjg5IDEzIDE4IDEzQzIwLjA3MTEgMTMgMjEuNzUgMTQuNjc4OSAyMS43NSAxNi43NVoiPjwvcGF0aD48cGF0aCBpZD0ic3Ryb2tlMSIgc3Ryb2tlPSIjMTE3ODZiIiBkPSJNMTUgNi41TDkgM0wzIDYuNVYyMEw5IDE3LjVNMTUgNi41TDIxIDRWMTBNMTUgNi41VjEwTTkgMTcuNVYzLjVNOSAxNy41TDEwLjUgMTguMzc1IiBzdHJva2UtbGluZWNhcD0ic3F1YXJlIiBzdHJva2Utd2lkdGg9IjIiPjwvcGF0aD48cGF0aCBpZD0ic3Ryb2tlMiIgc3Ryb2tlPSIjMTE3ODZiIiBkPSJNMTcuNzUgMTdIMTguMjVNMjEuNzUgMTYuNzVDMjEuNzUgMjAuMDAzNSAxOCAyMi41IDE4IDIyLjVDMTggMjIuNSAxNC4yNSAyMC4wMDM1IDE0LjI1IDE2Ljc1QzE0LjI1IDE0LjY3ODkgMTUuOTI4OSAxMyAxOCAxM0MyMC4wNzExIDEzIDIxLjc1IDE0LjY3ODkgMjEuNzUgMTYuNzVaIiBzdHJva2UtbGluZWNhcD0ic3F1YXJlIiBzdHJva2Utd2lkdGg9IjIiPjwvcGF0aD48L2c+PC9zdmc+")}
 
+.identity-line,.search-row{display:flex;gap:calc(14 * var(--u));align-items:center}
+.identity-info{flex:1;min-width:0;overflow-wrap:anywhere}
+.identity-info .muted{margin-top:calc(8 * var(--u))}
+.identity-line button.identity-avatar{flex:none;width:calc(100 * var(--u));height:calc(100 * var(--u));line-height:calc(100 * var(--u));border-radius:50%;overflow:hidden;font-size:calc(42 * var(--u));background:#e2f3ed;color:#096858;margin:0;padding:0}
+.identity-avatar img{display:block;width:100%;height:100%;margin:0;border-radius:50%}
+.search-row{margin-top:calc(18 * var(--u));gap:calc(10 * var(--u))}
+.search-panel .search-row button,.search-panel button.search-read,.search-row picker,.inbox button.search-reset{flex:1;margin:0;background:#f3f4f6;border-radius:calc(25 * var(--u));font-size:calc(25 * var(--u));text-align:center;line-height:calc(74 * var(--u));padding:0 calc(5 * var(--u));min-width:0}
+.search-panel button.search-read,.inbox button.search-reset{margin-top:calc(16 * var(--u))}
+.inbox .search-panel .search-row button.chosen,.inbox .search-panel button.chosen{background:#212124;color:#fff}
+
+.dispatch .work-heading{gap:calc(14 * var(--u));align-items:center;margin:0 0 calc(24 * var(--u))}
+.dispatch .work-heading .title{margin:calc(4 * var(--u)) 0 calc(4 * var(--u)) calc(8 * var(--u))}
+.dispatch button.map-switch,.hazards button.geo-refresh{width:auto;flex:none;margin:0;padding:0 calc(24 * var(--u));line-height:calc(76 * var(--u));font-size:calc(27 * var(--u));color:#116852;background:#fff}
+.dispatch button.map-switch{display:flex;align-items:center;gap:calc(10 * var(--u))}
+.map-switch .glyph{width:calc(35 * var(--u));height:calc(35 * var(--u))}
+.hazards .geo-panel{padding:calc(22 * var(--u));border-radius:calc(44 * var(--u))}
+.geo-metrics{padding:calc(8 * var(--u)) calc(14 * var(--u)) calc(20 * var(--u))}
+.geo-count{font-weight:650;font-size:calc(52 * var(--u));line-height:1.25}
+.geo-count text{font-size:calc(26 * var(--u));font-weight:500}
+.geo-count.danger{color:#b52a31}
+.geo-metrics button.geo-refresh{background:#f1f4f4}
+.hazards .campus-map{display:flex;align-items:center;justify-content:center;width:100%;height:calc(400 * var(--u));border-radius:calc(28 * var(--u));background:#e5efed;color:#146656}
+.geo-legend.late{background:#c62737}
+.geo-key{display:flex;align-items:center;gap:calc(9 * var(--u));font-size:calc(24 * var(--u));margin:calc(22 * var(--u)) calc(6 * var(--u)) calc(14 * var(--u));font-weight:550}
+.geo-key text{margin-left:auto;color:#62676a;font-weight:400}
+.geo-legend{width:calc(16 * var(--u));height:calc(16 * var(--u));background:#b15a09;border-radius:50%}
+.geo-legend.late{margin-left:calc(12 * var(--u))}
+.geo-note,.geo-credit{margin:calc(5 * var(--u)) calc(6 * var(--u));color:#58635e;font-size:calc(23 * var(--u))}
+.geo-credit{font-size:calc(21 * var(--u))}
+.geo-heading{margin:calc(36 * var(--u)) calc(8 * var(--u)) calc(14 * var(--u))}
+.hazards button.geo-row{margin:0;padding:calc(20 * var(--u)) 0;text-align:left;border-radius:0;line-height:1.45;background:transparent;min-height:calc(120 * var(--u))}
+.geo-row .name{min-width:0;overflow-wrap:anywhere}
+.geo-row .glyph{width:calc(32 * var(--u));height:calc(32 * var(--u));opacity:.55}
+.geo-number{font-size:calc(30 * var(--u));line-height:calc(66 * var(--u));padding:0 calc(10 * var(--u));min-width:calc(46 * var(--u));text-align:center;background:#fff1dc;color:#894704;border-radius:calc(22 * var(--u))}
+.geo-number.late{color:#b82735;background:#ffebec}
+
 .screen{background:#f3f4f6;color:#111114;font-family:system-ui,-apple-system,sans-serif;font-size:calc(30 * var(--u));line-height:1.45}
 .app{box-sizing:border-box;min-height:100vh;padding:calc(26 * var(--u)) calc(32 * var(--u)) calc(calc(190 * var(--u)) + env(safe-area-inset-bottom));background:#f3f4f6}
 .title{font-size:calc(62 * var(--u));font-weight:700;line-height:1.2;margin:calc(4 * var(--u)) calc(8 * var(--u)) calc(26 * var(--u))}
@@ -435,13 +471,33 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
       <div class="title enter">消息中心</div>
       <div class="pair segment enter step1">
         <div class="slider {{unreadOnly?'bad':'good'}}"></div>
-        <button class="{{unreadOnly?'':'ok'}}" data-tap="filterInbox" data-filter="all" disabled="{{messageWriting}}">全部</button>
+        <button class="{{unreadOnly?'':'ok'}}" data-tap="filterInbox" data-filter="all" disabled="{{messageWriting}}">{{inboxCriteria.readOnly?'已读':'全部'}}</button>
         <button class="{{unreadOnly?'warn':''}}" data-tap="filterInbox" data-filter="unread" disabled="{{messageWriting}}">未读 {{unreadCount}}</button>
       </div>
       <div class="flex inbox-tools enter step2">
         <button data-tap="refreshInbox" disabled="{{messageBusy}}" loading="{{messageBusy && !fading}}">刷新</button>
-        <button data-tap="readInbox" disabled="{{messageBusy || !unreadCount || !messages.length}}">全部已读</button>
+        <button data-tap="toggleSearch" disabled="{{messageBusy}}">{{searchOpen?'收起':searchActive?'已筛选':'查历史'}}</button>
+        <button data-if="{{!searchActive && !searchOpen}}" data-tap="readInbox" disabled="{{messageBusy || !unreadCount || !messages.length}}">全部已读</button>
       </div>
+      <div data-if="{{searchOpen}}" class="panel search-panel reveal">
+        <input class="auth-field" value="{{inboxSearch.keyword}}" maxlength="60" placeholder="搜索消息标题" data-field="keyword" bindinput="editSearch"/>
+        <div class="search-row">
+          <picker mode="date" value="{{inboxSearch.from}}" data-field="from" bindchange="editSearch">{{inboxSearch.from||'开始日期'}}</picker>
+          <picker mode="date" value="{{inboxSearch.to}}" data-field="to" bindchange="editSearch">{{inboxSearch.to||'结束日期'}}</picker>
+        </div>
+        <div class="search-row">
+          <button data-field="type" data-value="" data-tap="editSearch" class="{{!inboxSearch.type?'chosen':''}}">不限</button>
+          <button data-field="type" data-value="task" data-tap="editSearch" class="{{inboxSearch.type==='task'?'chosen':''}}">巡检</button>
+          <button data-field="type" data-value="order" data-tap="editSearch" class="{{inboxSearch.type==='order'?'chosen':''}}">工单</button>
+          <button data-field="type" data-value="report" data-tap="editSearch" class="{{inboxSearch.type==='report'?'chosen':''}}">上报</button>
+        </div>
+        <button class="search-read {{inboxSearch.readOnly?'chosen':''}}" data-tap="editSearch" data-field="readOnly">{{inboxSearch.readOnly?'✓ 仅已读':'仅已读'}}</button>
+        <div class="search-row">
+          <button data-tap="searchInbox" data-reset="1">重置</button>
+          <button data-tap="searchInbox" class="chosen">查询</button>
+        </div>
+      </div>
+      <button data-if="{{searchActive && !searchOpen}}" class="search-reset" data-tap="searchInbox" data-reset="1">清除筛选 · 查看全部消息</button>
       <div class="results-wrap">
         <div id="message-results" class="list-results {{fading?'leaving':''}}" bindtransitionend="finishListFade">
           <div data-if="{{messageError}}" class="panel check-error">{{messageError}}</div>
@@ -523,7 +579,7 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
       <div data-if="{{binding!=='pending' && binding!=='noTasks'}}" class="panel">
         <div class="hint">{{binding==='rejected'?'申请未通过，请核对所属区域和校内编号后重新提交。':'选择排班所属的校区或楼栋，填写学校登记的编号。'}}</div>
         <picker range="{{organizations}}" range-key="name" bindchange="pickOrganization" disabled="{{busy}}">
-          <div class="line"><div class="name">所属区域</div><span class="muted">{{organization.name || '请选择'}} ›</span></div>
+          <div class="line"><div class="name">所属区域</div><span class="muted">{{organization ? organization.name : '请选择'}} ›</span></div>
         </picker>
         <div class="line">
           <div class="name">校内编号</div>
@@ -562,12 +618,12 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
       <div data-if="{{detail.reference}}" class="panel map-panel">
         <button class="line" data-tap="toggleMap">
           <div class="well pin-well"><div class="glyph k-site-map"></div></div>
-          <div class="name">{{campusShort}} · {{detail.place}}<div class="muted">综合楼区域参考点 · 楼内按序巡检</div></div>
+          <div class="name">{{campusShort}} · {{detail.place}}<div class="muted">查看楼栋位置 · 楼内按序巡检</div></div>
           <span class="map-link">{{mapOpen?'收起':'看地图'}}</span>
         </button>
         <div data-if="{{mapOpen}}" class="reveal">
-          <div class="campus-map" latitude="{{detail.reference.latitude}}" longitude="{{detail.reference.longitude}}" scale="{{detail.reference.scale}}" circles="{{detail.circles}}">微信地图 · 请在小程序内查看</div>
-          <div class="hint">{{detail.reference.address}}，楼栋入口待核实。</div>
+          <div data-if="{{!routeMapFailed}}" class="campus-map" catchtouchstart="backSwipeCancel" latitude="{{detail.reference.latitude}}" longitude="{{detail.reference.longitude}}" scale="{{detail.reference.scale}}" include-points="{{detail.bounds}}" markers="{{detail.markers}}" polyline="{{detail.lines}}" bindmarkertap="selectStop" bindcallouttap="selectStop" binderror="routeMapError">微信地图 · 请在小程序内查看</div>
+          <div class="hint">{{routeMapFailed?'地图暂不可用，可以按下方列表巡检。':detail.mapTip}}</div>
           <button data-tap="openLocation">在微信地图查看</button>
         </div>
       </div>
@@ -612,9 +668,15 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
             </div>
             <div data-if="{{!changeForm}}">
               <button data-if="{{item.operation}}" data-tap="beginChange" disabled="{{busy || submitting || scanning}}" class="{{managed?'primary':'change-link'}}">{{item.operation==='block'?'无法进入':item.operation==='makeup'?'安排补巡':'交接点位'}}</button>
+              <div data-if="{{item.canScan}}">
+                <button class="change-link" data-tap="locateOnce" data-id="{{item.id}}" disabled="{{scanning}}">辅助定位 · 选填</button>
+                <div class="hint">{{fixPoint===item.id?fixHint:'仅单次定位，扫码时可附距离和精度。不上传手机经纬度，跳过也能巡检。'}}</div>
+              </div>
+              <div data-if="{{item.accuracy}}" class="hint">到场参考 · 精度约 {{item.accuracy}} 米{{item.distance!=null?' · 距点位约 '+item.distance+' 米':''}}</div>
               <button data-if="{{item.canScan}}" class="primary" data-tap="scanLive" data-id="{{item.id}}" loading="{{scanning}}" disabled="{{busy || scanning}}">扫码核验点位</button>
               <div data-if="{{scanError}}" class="hint">{{scanError}}</div>
               <div data-if="{{item.status==='verified'}}" class="hint">点位已核验，尚未提交检查结果</div>
+              <div data-if="{{item.provisional}}" class="hint check-error">待核验 · 已填写内容仅作草稿，重新进入后请再次扫码。</div>
               <div data-if="{{item.editable}}" class="hint">{{item.draftHint||'草稿保存在本机，照片暂存 24 小时。'}}</div>
               <div data-if="{{item.inspectionId}}" class="check-standard">
                 <div>实查记录 #{{item.inspectionId}}</div>
@@ -662,7 +724,7 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
               </div>
               <div data-if="{{item.editable}}">
                 <div data-if="{{item.submitError}}" class="hint check-error">{{item.submitError}}</div>
-                <button class="primary" data-tap="submitPoint" disabled="{{submitting || busy}}" loading="{{submitting}}">{{submitting?'正在提交':item.missing?'还有 '+item.missing+' 项待填写':item.submitError?'重试提交':'提交检查结果'}}</button>
+                <button data-if="{{!item.provisional}}" class="primary" data-tap="submitPoint" disabled="{{submitting || busy || scanning}}" loading="{{submitting}}">{{submitting?'正在提交':item.missing?'还有 '+item.missing+' 项待填写':item.submitError?'重试提交':'提交检查结果'}}</button>
               </div>
             </div>
           </div>
@@ -703,8 +765,19 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
     </div>
     <div data-if="{{!changingPassword}}">
     <div class="panel account-card enter step1">
-      <div class="flex"><div class="name">{{liveName}}</div><span class="account-state">{{studentSession?'学号登录':'已绑定'}}</span></div>
-      <div class="hint">当前视图 · {{roleLabel}}</div>
+      <div class="identity-line">
+        <button class="identity-avatar" open-type="chooseAvatar" bindchooseavatar="changeAvatar" aria-label="更换本机头像">
+          <img data-if="{{avatar}}" src="{{avatar}}" mode="aspectFill">
+          <span data-else>{{initial}}</span>
+        </button>
+        <div class="identity-info">
+          <div class="flex"><div class="name">{{liveName}}</div><span class="account-state">{{studentSession?'学号登录':'已绑定'}}</span></div>
+          <div class="muted">{{campusName}}</div>
+          <div class="muted">当前视图 · {{roleLabel}}</div>
+        </div>
+      </div>
+      <div class="hint">{{avatarHint||'点击头像更换，仅保存在本机'}}</div>
+      <button data-if="{{avatar}}" class="change-link" data-tap="resetAvatar">恢复默认头像</button>
     </div>
     <div class="account-heading enter step2">{{roleOptions.length>1?'切换岗位':'岗位与辖区'}}</div>
     <div class="panel list account-roles">
@@ -1080,23 +1153,54 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
 </div>
 </template><template id="dispatch"><div class="{{embedded?'work-pane':'app'}} intake dispatch" bindtouchstart="backSwipeStart" bindtouchend="backSwipeEnd" bindtouchcancel="backSwipeCancel">
   <div data-if="{{!embedded}}" class="brand">CampusGuard · {{managed?'辖区管理':'现场整改'}}</div>
-  <button data-if="{{!embedded || direct || opening || detail}}" class="page-back" data-tap="backPage" disabled="{{writing || uploading}}">‹　返回上一页</button>
-  <div class="title enter">{{(direct || opening || detail)?'工单详情':managed?'辖区工单':'我的工单'}}</div>
+  <button data-if="{{!embedded || direct || opening || detail || mapPoint}}" class="page-back" data-tap="backPage" disabled="{{writing || uploading}}">‹　返回上一页</button>
+  <div class="flex work-heading">
+    <div class="title enter">{{(direct || opening || detail)?'工单详情':mapPoint?'点位工单':mapView?'隐患地图':managed?'辖区工单':'我的工单'}}</div>
+    <button data-if="{{!direct && !opening && !detail && !mapPoint}}" class="map-switch" data-tap="switchOrderView" disabled="{{loading && !mapView}}">
+      <div class="glyph {{mapView?'k-clipboard-list':'k-site-map'}}"></div>{{mapView?'工单列表':'隐患地图'}}
+    </button>
+  </div>
   <div data-if="{{notice}}" class="{{conflictReason?'panel':'intake-notice'}} reveal">
     <div>{{notice}}</div>
     <div class="hint" data-if="{{conflictReason}}">上次填写的内容未提交，可长按复制</div>
     <span data-if="{{conflictReason}}" user-select="true">{{conflictReason}}</span>
   </div>
-  <div data-if="{{!detail && !opening && !direct}}">
-    <div class="pair segment enter step1 filters">
+  <div data-if="{{mapView && !mapPoint && orderMap && !detail && !opening}}" class="hazards enter step1">
+    <div class="panel geo-panel">
+      <div class="flex geo-metrics">
+        <div><div class="muted">{{managed?'辖区未结':'本人未结'}}</div><div class="geo-count">{{orderMap.total}}<span> 单</span></div></div>
+        <div><div class="muted">其中逾期</div><div class="geo-count {{orderMap.overdue?'danger':''}}">{{orderMap.overdue}}<span> 单</span></div></div>
+        <button data-tap="showOrderMap" class="geo-refresh">刷新</button>
+      </div>
+      <div data-if="{{orderMap.center && !planUnavailable}}" class="campus-map" catchtouchstart="backSwipeCancel" latitude="{{orderMap.center.latitude}}" longitude="{{orderMap.center.longitude}}" scale="17" markers="{{orderMap.markers}}" include-points="{{orderMap.bounds}}" bindmarkertap="choosePin" bindcallouttap="choosePin" binderror="planFailed">微信地图 · 请在小程序内查看</div>
+      <div class="geo-key"><div class="geo-legend"></div>未结<div class="geo-legend late"></div>含逾期<span>数字为工单数</span></div>
+      <div class="geo-note">{{planUnavailable?'底图未加载，请使用下方列表。':!orderMap.center?'暂无已定位工单':orderMap.approx?'综合楼区域为参考位置，点标记查看楼层和点位。':'点击标记查看点位，邻近工单合并显示。'}}</div>
+    </div>
+    <div class="flex geo-heading">
+      <div class="name">{{orderMap.selected?'所选区域':'隐患点位'}} · {{orderMap.points.length}} 处</div>
+      <button data-if="{{orderMap.selected}}" class="geo-refresh" data-tap="choosePin" data-id="">显示全部</button>
+    </div>
+    <div data-if="{{orderMap.nativeMissing}}" class="hint">{{orderMap.nativeMissing}} 张工单暂无定位，仍可在全部点位中查看。</div>
+    <div data-if="{{!orderMap.total}}" class="panel muted">当前没有未结工单</div>
+    <div data-if="{{orderMap.points.length}}" class="panel list">
+      <button data-for="{{orderMap.points}}" wx:key="pointId" class="line geo-row" data-tap="inspectOrders" data-id="{{item.pointId}}">
+        <div class="geo-number {{item.overdueCount?'late':''}}">{{item.openCount}}</div>
+        <div class="name">{{item.building}} {{item.spot}}<div class="muted">{{item.geoLabel}} · {{item.overdueCount?'逾期 '+item.overdueCount+' 单':'未结 '+item.openCount+' 单'}}</div></div>
+        <div class="glyph k-chevron-right"></div>
+      </button>
+    </div>
+  </div>
+  <div data-if="{{!detail && !opening && !direct && (!mapView || mapPoint)}}">
+    <div data-if="{{mapPoint}}" class="name gutter">{{mapPoint.building}} {{mapPoint.spot}}</div>
+    <div data-if="{{!mapPoint}}" class="pair segment enter step1 filters">
       <div class="slider good {{!filter?'shift2':filter===(managed?'assigned':'review')?'shift1':''}}"></div>
       <button data-for="{{filters}}" wx:key="label" data-tap="filterBy" data-id="{{item.id}}" class="{{filter===item.id?'ok':''}}">{{item.label}}</button>
     </div>
     <div class="results-wrap">
       <div id="dispatch-results" class="list-results {{fading?'leaving':''}} {{filtered?'filtered':''}}" bindtransitionend="finishListFade">
         <div data-if="{{(!loading || fading) && !error}}" class="intake-head flex enter step1">
-          <span>{{managed?'辖区内':'本人负责'}} · {{total}} 张</span>
-          <button data-tap="back" disabled="{{loading}}">刷新</button>
+          <span>{{mapPoint?'未结工单':managed?'辖区内':'本人负责'}} · {{total}} 张</span>
+          <button data-tap="refreshOrders" disabled="{{loading}}">刷新</button>
         </div>
         <div data-if="{{(!loading || fading) && !error && !rows.length}}" class="panel muted enter step2">暂无符合条件的工单</div>
         <div data-if="{{rows.length}}" class="panel list work-list">
@@ -1243,6 +1347,156 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
 <script>
 const assets={"/assets/before.svg":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI3MjAiIGhlaWdodD0iMzYwIiB2aWV3Qm94PSIwIDAgNzIwIDM2MCI+CjxyZWN0IHdpZHRoPSI3MjAiIGhlaWdodD0iMzYwIiBmaWxsPSIjZTJlNmViIi8+PHBhdGggZmlsbD0iI2I2YzFjYiIgZD0iTTAgMjEwSDcyMFYzNjBIMFoiLz4KPHBhdGggZmlsbD0iI2Y3ZjhmYSIgZD0iTTAgNTBIMTUwVjEwMEgyMjBWMTUwSDI5MFYyMDBIMzYwVjI1MEg0MzBWMzAwSDBaIi8+CjxwYXRoIGQ9Ik0wIDUwSDE1MFYxMDBIMjIwVjE1MEgyOTBWMjAwSDM2MFYyNTBINDMwIiBmaWxsPSJub25lIiBzdHJva2U9IiM3MTdiODUiIHN0cm9rZS13aWR0aD0iNiIvPgo8cGF0aCBkPSJNMTc3IDEwMFYyMkw0NTcgMjIyVjMwMCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNTY2NDcyIiBzdHJva2Utd2lkdGg9IjkiLz4KPHJlY3QgeD0iNTQwIiB5PSI0NCIgd2lkdGg9IjExNSIgaGVpZ2h0PSI2MiIgZmlsbD0iIzQ1NTY2MyIgcng9IjkiLz48cGF0aCBzdHJva2U9IiNmZmYiIGZpbGw9Im5vbmUiIHN0cm9rZS13aWR0aD0iNyIgZD0iTTYzMCA3NUg1NjdMNTg2IDU4TTU2NyA3NUw1ODYgOTIiLz4KPHBhdGggZmlsbD0iIzljYTRhYSIgZD0iTTI3OCAzMTRINjE2TDY2NSAyNjhIMzAwWiIvPjxwYXRoIGZpbGw9IiNiMjdmNGEiIGQ9Ik0yOTcgMTY0SDQ2M1YzMDdIMjk3WiIvPjxwYXRoIGZpbGw9IiNlMGI3N2YiIGQ9Ik0zNjMgMTY0SDM5N1YzMDdIMzYzWiIvPjxwYXRoIGZpbGw9IiNjZDk5NjQiIGQ9Ik00NjIgMjA0SDU4NVYzMDdINDYyWiIvPjxwYXRoIGZpbGw9IiNmMWNmOWIiIGQ9Ik01MTIgMjA0SDUzNVYzMDdINTEyWiIvPgo8L3N2Zz4K","/assets/after.svg":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI3MjAiIGhlaWdodD0iMzYwIiB2aWV3Qm94PSIwIDAgNzIwIDM2MCI+CjxyZWN0IHdpZHRoPSI3MjAiIGhlaWdodD0iMzYwIiBmaWxsPSIjZTJlNmViIi8+PHBhdGggZmlsbD0iI2I2YzFjYiIgZD0iTTAgMjEwSDcyMFYzNjBIMFoiLz4KPHBhdGggZmlsbD0iI2Y3ZjhmYSIgZD0iTTAgNTBIMTUwVjEwMEgyMjBWMTUwSDI5MFYyMDBIMzYwVjI1MEg0MzBWMzAwSDBaIi8+CjxwYXRoIGQ9Ik0wIDUwSDE1MFYxMDBIMjIwVjE1MEgyOTBWMjAwSDM2MFYyNTBINDMwIiBmaWxsPSJub25lIiBzdHJva2U9IiM3MTdiODUiIHN0cm9rZS13aWR0aD0iNiIvPgo8cGF0aCBkPSJNMTc3IDEwMFYyMkw0NTcgMjIyVjMwMCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNTY2NDcyIiBzdHJva2Utd2lkdGg9IjkiLz4KPHJlY3QgeD0iNTQwIiB5PSI0NCIgd2lkdGg9IjExNSIgaGVpZ2h0PSI2MiIgZmlsbD0iIzQ1NTY2MyIgcng9IjkiLz48cGF0aCBzdHJva2U9IiNmZmYiIGZpbGw9Im5vbmUiIHN0cm9rZS13aWR0aD0iNyIgZD0iTTYzMCA3NUg1NjdMNTg2IDU4TTU2NyA3NUw1ODYgOTIiLz4KCjwvc3ZnPgo="}
 const modules={}, require=k=>modules[k==='../../api/transport'?'./transport':k]
+modules["./transport"]=(function(module){const simulator = 'http://127.0.0.1:8080'
+let origin = simulator
+let preview=null
+const base = () => origin + '/api/v1'
+function headers(token) {
+  const result=token?{Authorization:'Bearer '+token}:{}
+  if(preview){
+    result['X-Campus-Preview']=preview.access
+    result['X-Pinggy-No-Screen']='1'
+  }
+  return result
+}
+function configurePreview(value,phoneOrigin) {
+  origin=simulator
+  preview=null
+  const phone=['ios','android','ohos'].includes(wx.getDeviceInfo?.()?.platform)
+  if(!value&&phone)value=phoneOrigin
+  if(!value&&!phone)return
+  const invalid=new Error('预览地址无效，请检查启动参数后重新编译')
+  if(wx.getAccountInfoSync?.().miniProgram?.envVersion!=='develop')throw invalid
+  // Accept only the locally generated endpoint. A launch URL cannot supply an HTTPS host.
+  if(value==='tunnel'){
+    let config
+    try{config=require('./phone-local')}catch{}
+    if(!config||!/^https:\/\/[a-z0-9-]+\.run\.pinggy-free\.link$/.test(config.origin)||
+        !/^[a-f0-9]{64}$/.test(config.access)||!(config.until>Date.now())){
+      throw new Error('手机联调已失效，请在电脑重新启动隧道并扫码')
+    }
+    origin=config.origin
+    preview=config
+    return
+  }
+  let address
+  try{address=decodeURIComponent(value||simulator)}catch{throw invalid}
+  if(phone&&address===simulator){
+    throw new Error('真机上的 127.0.0.1 指向手机自身，请在开发者工具选择手机联调配置并重新扫码')
+  }
+  if(address===simulator)return
+  const match=/^http:\/\/(\d{1,3}(?:\.\d{1,3}){3}):8080$/.exec(address)
+  if(!match)throw invalid
+  const parts=match[1].split('.').map(Number)
+  const [a,b]=parts
+  if(parts.some(n=>n>255)||parts.join('.')!==match[1]||
+    !(a===10||a===192&&b===168||a===172&&b>=16&&b<=31))throw invalid
+  origin=address
+}
+function request(route, token, data) {
+  if((route==='/sessions/student'||route==='/me/password')&&origin!==simulator&&!preview)
+    return Promise.reject(new Error('学号登录请使用 HTTPS 手机联调或本机模拟器'))
+  const target=origin
+  return new Promise((resolve,reject)=>wx.request({
+    url:base()+route, method:data?'POST':'GET', data, timeout:preview?25000:10000,
+    header:headers(token),
+    success({statusCode,data}) {
+      if(statusCode===200&&(!preview||typeof data==='object'&&data!==null))return resolve(data)
+      if(preview&&(statusCode===200||statusCode===502||statusCode===503||statusCode===504||data?.code==='PREVIEW_REQUIRED')){
+        return reject(new Error('手机联调通道不可用，请检查电脑上的隧道和服务，重新编译扫码'))
+      }
+      reject(Object.assign(new Error((data && data.message)||'服务暂不可用'),{statusCode,code:data?.code}))
+    },
+    fail:({errMsg=''}={})=>{
+      const kind=/domain|合法域名/i.test(errMsg)?'域名校验失败':
+        /ssl|tls|https certificate|证书/i.test(errMsg)?'证书校验失败':
+        /refused/i.test(errMsg)?'连接被拒绝':/timeout|timed.out/i.test(errMsg)?'请求超时':''
+      const resource=route.split('/')[1].split('?')[0]
+      console.warn('[CampusGuard]',data?'POST':'GET',target,/^[a-z-]+$/.test(resource)?resource:'api',kind||'网络错误')
+      if(route==='/sessions/wechat' && kind!=='域名校验失败' && kind!=='证书校验失败'){
+        const next=target===simulator?'请确认电脑上的服务已启动':'请在手机浏览器打开 '+target+'/ 检查能否访问电脑'
+        return reject(new Error((kind||'无法连接服务器')+'。'+next))
+      }
+      reject(new Error(kind?kind+'，请检查网络设置后重试':'无法连接服务器，请检查网络后重试'))
+    }
+  }))
+}
+function upload(token,photo){
+  return new Promise((resolve,reject)=>wx.uploadFile({
+    url:base()+'/attachments',name:'file',filePath:photo.path,timeout:30000,
+    header:headers(token),formData:{requestId:photo.requestId},
+    success({statusCode,data}){
+      let body
+      try{body=JSON.parse(data)}catch{}
+      if(statusCode===200&&body&&body.fileId)return resolve(body)
+      reject(Object.assign(new Error(body?.message||'上传失败，请重试'),{statusCode}))
+    },
+    fail:()=>reject(new Error('网络异常，请重试'))
+  }))
+}
+// Store only the user's choice. It also applies when switching simulator/LAN addresses.
+const loginKey='campus:wechat:remembered'
+function signedOut(){
+  try{return wx.getStorageSync?.(loginKey)!==true}catch{return true}
+}
+function markSignedOut(){
+  try{wx.setStorageSync(loginKey,false);return true}catch{return false}
+}
+async function login(explicit=false) {
+  if(!explicit&&signedOut())throw new Error('请先在首页登录')
+  const code=await new Promise((resolve,reject)=>wx.login({
+    success:r=>r.code?resolve(r.code):reject(new Error('未取得登录凭证')),
+    fail:()=>reject(new Error('微信登录失败'))
+  }))
+  const auth=await request('/sessions/wechat',null,{code,requestId:'wx-'+Date.now()})
+  if(explicit){
+    try{wx.setStorageSync(loginKey,true)}catch{/* Storage unavailable. Require sign-in again on next launch. */}
+  }
+  return auth
+}
+
+// A child page can borrow its live parent's session. Never persist tokens in storage or URLs.
+async function childSession(forceLogin=false,embedded=false) {
+  const pages=typeof getCurrentPages==='function'?getCurrentPages():[]
+  const home=pages[pages.length-(embedded?1:2)]
+  if(home?.data?.signedOut)throw new Error('请先在首页登录')
+  if(!forceLogin && home?.data?.live && home.session && home.sessionBase===base() && home.expiresAt>Date.now()+30000)
+    return {sessionToken:home.session}
+  if(home?.data?.studentSession){
+    home.expireStudent?.()
+    throw new Error('学号登录已过期，请重新登录')
+  }
+  const prior=home?.session
+  const auth=await login()
+  if(home?.data?.signedOut||signedOut())throw new Error('请先在首页登录')
+  if(embedded && home?.data?.live && !home.unloaded && prior===home.session && home.sessionBase===base()){
+    home.session=auth.sessionToken
+    home.expiresAt=Date.parse(auth.expiresAt)
+  }
+  return auth
+}
+async function previewPhoto(id,token,visible){
+  const {url}=await request('/attachments/'+id,token)
+  if(!visible())return
+  // Never forward a session to a different host supplied by a response.
+  const prefix=base()+'/attachments/'+id+'/image/'
+  if(!url.startsWith(prefix)||!/^[-a-f0-9]{36}$/.test(url.slice(prefix.length)))
+    throw new Error('照片服务地址与接口不一致')
+  const path=await new Promise((resolve,reject)=>wx.downloadFile({
+    url,header:headers(token),timeout:preview?30000:15000,
+    success:r=>r.statusCode===200?resolve(r.tempFilePath):
+      reject(Object.assign(new Error('预览已失效，请重试'),{statusCode:r.statusCode,download:true})),
+    fail:()=>reject(new Error('下载失败，请重试'))
+  }))
+  if(visible())wx.previewImage({current:path,urls:[path],fail:()=>wx.showToast({title:'无法打开照片',icon:'none'})})
+}
+function storageOwner(id){
+  const deployment=preview&&/^[a-f0-9]{32}$/.test(preview.deployment)?'preview-'+preview.deployment:base()
+  return id?'campus:live:v1:'+deployment+':'+id:null
+}
+module.exports={storageOwner,get base(){return base()},configurePreview,request,upload,login,childSession,previewPhoto,signedOut,markSignedOut}
+
+return module.exports})({});
 modules["../../api/campus"]=(function(module){// One deployment, one site. Aliases affect presentation only. IDs and scan codes stay unchanged.
 const site={
   name:'江苏科技大学 · 梦溪校区',campus:'梦溪校区',
@@ -1287,6 +1541,157 @@ function reference(area){
   return Object.values(site.buildings).includes(place(area))?site.reference:null
 }
 module.exports={site,place,reference,location}
+
+return module.exports})({});
+modules["./geo"]=(function(module){const {reference}=require('./campus')
+const rad=Math.PI/180
+function coordinate(p){
+  if(Number.isFinite(p?.latitude)&&Math.abs(p.latitude)<=90&&Number.isFinite(p.longitude)&&Math.abs(p.longitude)<=180)
+    return {latitude:p.latitude,longitude:p.longitude}
+}
+function distance(a,b){
+  const dy=(a.latitude-b.latitude)*rad,dx=(a.longitude-b.longitude)*rad
+  const h=Math.sin(dy/2)**2+Math.sin(dx/2)**2*Math.cos(a.latitude*rad)*Math.cos(b.latitude*rad)
+  return Math.round(12742000*Math.asin(Math.sqrt(Math.min(1,h))))
+}
+function marker(id,coords,content,color){
+  return {...coords,id,iconPath:'/assets/point.png',width:24,height:24,callout:{content,color:'#ffffff',bgColor:color,display:'ALWAYS',padding:7,borderRadius:12,fontSize:12}}
+}
+function bounds(markers){
+  return markers.length>1?markers.map(coordinate):[]
+}
+function routeMap(task){
+  const fallback=reference(task.areaName)
+  const markers=[],lines=[],points=task.points||[]
+  let prev
+  points.forEach((p,i)=>{
+    const pos=coordinate(p)
+    if(pos){
+      const existing=markers.find(m=>distance(m,pos)<5)
+      if(existing){
+        existing.callout.content=existing.callout.content.length>16?existing.callout.content.split('…')[0]+'…':existing.callout.content+'、'+(i+1)
+        if(p.status!=='inspected')existing.callout.bgColor='#21272e'
+      }
+      else markers.push(marker(i+1,pos,'站点 '+(i+1),p.status==='inspected'?'#11786b':'#21272e'))
+      if(prev&&distance(prev,pos)>=5)lines.push({points:[prev,pos],color:'#11786b',width:3,dottedLine:true})
+    }
+    prev=pos
+  })
+  const exact=markers.length>0
+  if(!exact&&fallback)markers.push(marker(1,coordinate(fallback),'综合楼区域 · 参考','#116852'))
+  const center=coordinate(markers[0])
+  const missing=points.filter(p=>!coordinate(p)).length
+  return {reference:exact?{...center,scale:18,name:points[markers[0].id-1].name}:fallback,
+    markers,lines,bounds:bounds(markers),mapTip:!exact?'综合楼区域参考点，楼内按下方顺序巡检。':
+      (missing?missing+' 个未标定点位仅在列表显示。':'')+(lines.length?'虚线表示巡检顺序。':'')}
+}
+function capture(page,e){
+  const id=e.currentTarget.dataset.id,point=page.data.detail?.points.find(p=>p.id===id)
+  if(!point?.canScan||page.data.scanning)return
+  const seq=page.seq,now=Date.now(),ref=coordinate(point)
+  page.fix=null
+  page.setData({fixPoint:id,fixHint:'正在定位，也可以直接扫码'})
+  const finish=r=>{
+    if(page.seq!==seq||page.unloaded||page.data.fixPoint!==id||page.data.scanning||page.fixRequest!==now)return
+    page.fixRequest=null
+    const pos=coordinate(r)
+    const raw=r?.horizontalAccuracy>0?r.horizontalAccuracy:r?.accuracy
+    if(!pos||!Number.isFinite(raw)||raw<=0||raw>100000){
+      page.setData({fixHint:'未取得有效定位，仍可直接扫码'})
+      return
+    }
+    const accuracy=Math.ceil(raw),meters=ref?distance(pos,ref):null
+    page.fix={id,version:point.version,seq,at:Date.now(),accuracy,meters}
+    page.setData({fixHint:(ref?'距点位约 '+meters+' 米':'点位未标定')+' · 定位精度约 '+accuracy+' 米'})
+  }
+  page.fixRequest=now
+  const timer=setTimeout(()=>finish(null),6000)
+  const end=r=>{clearTimeout(timer);finish(r)}
+  try{wx.getLocation({type:'gcj02',success:end,fail:()=>end(null)})}catch{end(null)}
+}
+function evidence(page,point){
+  const f=page.fix
+  if(!f||page.seq!==f.seq||point.id!==f.id||point.version!==f.version||Date.now()-f.at>60000)return {}
+  return {accuracy:f.accuracy,...(f.meters==null?{}:{distance:f.meters})}
+}
+module.exports={coordinate,distance,marker,bounds,routeMap,capture,evidence}
+
+return module.exports})({});
+modules["../../api/order-map"]=(function(module){const {location,reference}=require('./campus')
+const geo=require('./geo')
+const {request}=require('./transport')
+
+function presentation(result){
+  const points=result.items.map(item=>({...item,...location(item.pointName)}))
+  const groups=[]
+  for(const item of points){
+    const exact=geo.coordinate(item)
+    const pos=exact||geo.coordinate(reference(item.building))
+    item.geoLabel=exact?'已标定':pos?'区域参考':'未定位'
+    if(!pos)continue
+    let group=groups.find(g=>geo.distance(g.pos,pos)<10)
+    if(!group){
+      group={id:groups.length+1,pos,count:0,late:0,approx:false}
+      groups.push(group)
+    }
+    group.approx=group.approx||!exact
+    group.count+=item.openCount
+    group.late+=item.overdueCount
+    item.marker=group.id
+  }
+  const markers=groups.map(g=>geo.marker(g.id,g.pos,(g.approx?'区域 · ':'')+g.count+' 单'+(g.late?' · 逾期 '+g.late:''),
+    g.late?'#c62737':'#a55308'))
+  return {total:points.reduce((n,p)=>n+p.openCount,0),overdue:points.reduce((n,p)=>n+p.overdueCount,0),
+    nativeMissing:points.reduce((n,p)=>n+(p.marker?0:p.openCount),0),selected:0,
+    center:geo.coordinate(markers[0])||null,markers,bounds:geo.bounds(markers),
+    approx:groups.some(g=>g.approx),points}
+}
+const actions={
+  switchOrderView(){
+    if(this.data.mapView)return this.exitOrderMap()
+    if(!this.session||this.data.loading)return
+    return this.showOrderMap()
+  },
+  planFailed(){this.setData({planUnavailable:true})},
+  refreshOrders(){return this.data.mapPoint?this.list():this.back()},
+  async showOrderMap(){
+    if(this.data.writing||this.data.uploading||!this.session)return
+    const seq=++this.seq
+    this.finishListFade()
+    this.setData({mapView:true,orderMap:null,mapPoint:null,planUnavailable:false,loading:true,opening:false,detail:null,
+      rows:[],operation:'',retiring:'',editing:false,selecting:false,error:'',notice:'',fading:false,photos:[],reason:''})
+    wx.pageScrollTo({scrollTop:0,duration:0})
+    try{
+      const result=await request('/orders/map?scope='+this.scope,this.session)
+      if(seq!==this.seq)return
+      this.mapResult=result
+      this.setData({loading:false,orderMap:presentation(result)})
+    }catch(err){if(seq===this.seq)this.fail(err)}
+  },
+  choosePin(e){
+    const id=Number(e.detail?.markerId??e.markerId??0)
+    const orderMap=presentation(this.mapResult)
+    if(id&&id!==this.data.orderMap.selected&&orderMap.markers.some(m=>m.id===id)){
+      orderMap.selected=id
+      orderMap.points=orderMap.points.filter(p=>p.marker===id)
+    }
+    this.setData({orderMap},()=>wx.pageScrollTo({scrollTop:orderMap.selected?Math.round((wx.getWindowInfo?.().windowWidth||375)*0.39):0,duration:180}))
+  },
+  inspectOrders(e){
+    if(this.data.loading)return
+    const point=this.data.orderMap.points.find(p=>p.pointId===e.currentTarget.dataset.id)
+    if(!point)return
+    this.setData({mapPoint:point})
+    wx.pageScrollTo({scrollTop:0,duration:0})
+    return this.list()
+  },
+  exitOrderMap(){
+    this.mapResult=null
+    this.setData({mapView:false,orderMap:null,mapPoint:null})
+    return this.back()
+  }
+}
+module.exports={actions,presentation}
 
 return module.exports})({});
 modules["../../utils/list-fade"]=(function(module){// Keep the current rows mounted while the next filter loads. Rapid taps share one exit.
@@ -1657,152 +2062,6 @@ module.exports=(request,upload)=>({
 })
 
 return module.exports})({});
-modules["./transport"]=(function(module){const simulator = 'http://127.0.0.1:8080'
-let origin = simulator
-let preview=null
-const base = () => origin + '/api/v1'
-function headers(token) {
-  const result=token?{Authorization:'Bearer '+token}:{}
-  if(preview){
-    result['X-Campus-Preview']=preview.access
-    result['X-Pinggy-No-Screen']='1'
-  }
-  return result
-}
-function configurePreview(value,phoneOrigin) {
-  origin=simulator
-  preview=null
-  const phone=['ios','android','ohos'].includes(wx.getDeviceInfo?.()?.platform)
-  if(!value&&phone)value=phoneOrigin
-  if(!value&&!phone)return
-  const invalid=new Error('预览地址无效，请检查启动参数后重新编译')
-  if(wx.getAccountInfoSync?.().miniProgram?.envVersion!=='develop')throw invalid
-  // Accept only the locally generated endpoint. A launch URL cannot supply an HTTPS host.
-  if(value==='tunnel'){
-    let config
-    try{config=require('./phone-local')}catch{}
-    if(!config||!/^https:\/\/[a-z0-9-]+\.run\.pinggy-free\.link$/.test(config.origin)||
-        !/^[a-f0-9]{64}$/.test(config.access)||!(config.until>Date.now())){
-      throw new Error('手机联调已失效，请在电脑重新启动隧道并扫码')
-    }
-    origin=config.origin
-    preview=config
-    return
-  }
-  let address
-  try{address=decodeURIComponent(value||simulator)}catch{throw invalid}
-  if(phone&&address===simulator){
-    throw new Error('真机上的 127.0.0.1 指向手机自身，请在开发者工具选择手机联调配置并重新扫码')
-  }
-  if(address===simulator)return
-  const match=/^http:\/\/(\d{1,3}(?:\.\d{1,3}){3}):8080$/.exec(address)
-  if(!match)throw invalid
-  const parts=match[1].split('.').map(Number)
-  const [a,b]=parts
-  if(parts.some(n=>n>255)||parts.join('.')!==match[1]||
-    !(a===10||a===192&&b===168||a===172&&b>=16&&b<=31))throw invalid
-  origin=address
-}
-function request(route, token, data) {
-  if((route==='/sessions/student'||route==='/me/password')&&origin!==simulator&&!preview)
-    return Promise.reject(new Error('学号登录请使用 HTTPS 手机联调或本机模拟器'))
-  const target=origin
-  return new Promise((resolve,reject)=>wx.request({
-    url:base()+route, method:data?'POST':'GET', data, timeout:preview?25000:10000,
-    header:headers(token),
-    success({statusCode,data}) {
-      if(statusCode===200&&(!preview||typeof data==='object'&&data!==null))return resolve(data)
-      if(preview&&(statusCode===200||statusCode===502||statusCode===503||statusCode===504||data?.code==='PREVIEW_REQUIRED')){
-        return reject(new Error('手机联调通道不可用，请检查电脑上的隧道和服务，重新编译扫码'))
-      }
-      reject(Object.assign(new Error((data && data.message)||'服务暂不可用'),{statusCode,code:data?.code}))
-    },
-    fail:({errMsg=''}={})=>{
-      const kind=/domain|合法域名/i.test(errMsg)?'域名校验失败':
-        /ssl|tls|https certificate|证书/i.test(errMsg)?'证书校验失败':
-        /refused/i.test(errMsg)?'连接被拒绝':/timeout|timed.out/i.test(errMsg)?'请求超时':''
-      const resource=route.split('/')[1].split('?')[0]
-      console.warn('[CampusGuard]',data?'POST':'GET',target,/^[a-z-]+$/.test(resource)?resource:'api',kind||'网络错误')
-      if(route==='/sessions/wechat' && kind!=='域名校验失败' && kind!=='证书校验失败'){
-        const next=target===simulator?'请确认电脑上的服务已启动':'请在手机浏览器打开 '+target+'/ 检查能否访问电脑'
-        return reject(new Error((kind||'无法连接服务器')+'。'+next))
-      }
-      reject(new Error(kind?kind+'，请检查网络设置后重试':'无法连接服务器，请检查网络后重试'))
-    }
-  }))
-}
-function upload(token,photo){
-  return new Promise((resolve,reject)=>wx.uploadFile({
-    url:base()+'/attachments',name:'file',filePath:photo.path,timeout:30000,
-    header:headers(token),formData:{requestId:photo.requestId},
-    success({statusCode,data}){
-      let body
-      try{body=JSON.parse(data)}catch{}
-      if(statusCode===200&&body&&body.fileId)return resolve(body)
-      reject(Object.assign(new Error(body?.message||'上传失败，请重试'),{statusCode}))
-    },
-    fail:()=>reject(new Error('网络异常，请重试'))
-  }))
-}
-// Store only the user's choice. It also applies when switching simulator/LAN addresses.
-const loginKey='campus:wechat:remembered'
-function signedOut(){
-  try{return wx.getStorageSync?.(loginKey)!==true}catch{return true}
-}
-function markSignedOut(){
-  try{wx.setStorageSync(loginKey,false);return true}catch{return false}
-}
-async function login(explicit=false) {
-  if(!explicit&&signedOut())throw new Error('请先在首页登录')
-  const code=await new Promise((resolve,reject)=>wx.login({
-    success:r=>r.code?resolve(r.code):reject(new Error('未取得登录凭证')),
-    fail:()=>reject(new Error('微信登录失败'))
-  }))
-  const auth=await request('/sessions/wechat',null,{code,requestId:'wx-'+Date.now()})
-  if(explicit){
-    try{wx.setStorageSync(loginKey,true)}catch{/* Storage unavailable. Require sign-in again on next launch. */}
-  }
-  return auth
-}
-
-// A child page can borrow its live parent's session. Never persist tokens in storage or URLs.
-async function childSession(forceLogin=false,embedded=false) {
-  const pages=typeof getCurrentPages==='function'?getCurrentPages():[]
-  const home=pages[pages.length-(embedded?1:2)]
-  if(home?.data?.signedOut)throw new Error('请先在首页登录')
-  if(!forceLogin && home?.data?.live && home.session && home.sessionBase===base() && home.expiresAt>Date.now()+30000)
-    return {sessionToken:home.session}
-  if(home?.data?.studentSession){
-    home.expireStudent?.()
-    throw new Error('学号登录已过期，请重新登录')
-  }
-  const prior=home?.session
-  const auth=await login()
-  if(home?.data?.signedOut||signedOut())throw new Error('请先在首页登录')
-  if(embedded && home?.data?.live && !home.unloaded && prior===home.session && home.sessionBase===base()){
-    home.session=auth.sessionToken
-    home.expiresAt=Date.parse(auth.expiresAt)
-  }
-  return auth
-}
-async function previewPhoto(id,token,visible){
-  const {url}=await request('/attachments/'+id,token)
-  if(!visible())return
-  // Never forward a session to a different host supplied by a response.
-  const prefix=base()+'/attachments/'+id+'/image/'
-  if(!url.startsWith(prefix)||!/^[-a-f0-9]{36}$/.test(url.slice(prefix.length)))
-    throw new Error('照片服务地址与接口不一致')
-  const path=await new Promise((resolve,reject)=>wx.downloadFile({
-    url,header:headers(token),timeout:preview?30000:15000,
-    success:r=>r.statusCode===200?resolve(r.tempFilePath):
-      reject(Object.assign(new Error('预览已失效，请重试'),{statusCode:r.statusCode,download:true})),
-    fail:()=>reject(new Error('下载失败，请重试'))
-  }))
-  if(visible())wx.previewImage({current:path,urls:[path],fail:()=>wx.showToast({title:'无法打开照片',icon:'none'})})
-}
-module.exports={get base(){return base()},configurePreview,request,upload,login,childSession,previewPhoto,signedOut,markSignedOut}
-
-return module.exports})({});
 modules["./dashboard"]=(function(module){const orders=[['unassigned','待派单'],['assigned','待整改'],['review','待复查'],['closed','已关闭']]
 const reports=[['pending','待受理'],['handling','处理中'],['resolved','已处理']]
 
@@ -1848,10 +2107,10 @@ const names={admin:'区域管理员',inspector:'巡检员',worker:'整改员',st
 // Reuse the launch defaults so sign-out clears every live view in one render.
 function initialData(){
   return {
-    campusName:site.name,campusShort:site.campus,messageThrough:null,studentSession:false,studentForm:false,changingPassword:false,passwordHint:'',mapOpen:false,
+    avatar:'',initial:'',avatarHint:'',campusName:site.name,campusShort:site.campus,messageThrough:null,studentSession:false,studentForm:false,changingPassword:false,passwordHint:'',mapOpen:false,routeMapFailed:false,fixPoint:null,fixHint:'',
     signedOut:false,signingOut:false,logoutHint:'',activeRole:'',roleLabel:'',roleOptions:[],
     workKind:'',workScope:'',workTarget:'',workNested:false,fading:false,messageWriting:false,
-    meter:null,stats:null,inboxOpen:false,liveTab:0,messageBusy:false,messageMore:false,messageError:'',messagePage:0,
+    searchActive:false,searchOpen:false,inboxSearch:{},inboxCriteria:{},meter:null,stats:null,inboxOpen:false,liveTab:0,messageBusy:false,messageMore:false,messageError:'',messagePage:0,
     shownUnreadOnly:false,unreadOnly:false,unreadCount:0,messages:[],worker:false,student:false,inspector:false,
     managed:false,dualRole:false,changeForm:null,previewing:'',submitting:false,
     scanning:false,scanError:'',busy:false,liveError:'',invalidPreview:false,liveName:'',
@@ -1870,7 +2129,7 @@ function profileState(me,previousScope,choice){
   const enabled=id=>areas.has(id)&&(!activeRole||activeRole===id)
   const admin=enabled('admin'),inspector=enabled('inspector')
   return {
-    liveName:me.name,unreadCount:me.unreadCount||0,roleOptions,activeRole,
+    liveName:me.name,initial:Array.from(me.name||'我')[0],unreadCount:me.unreadCount||0,roleOptions,activeRole,
     roleLabel:names[activeRole]||(roleOptions.length===1?roleOptions[0].name:'全部岗位'),
     student:enabled('student'),worker:enabled('worker'),inspector,
     managed:admin&&(!inspector||!!previousScope),dualRole:admin&&inspector,
@@ -1884,13 +2143,40 @@ function clearAccount(page){
   page.messageSeq=(page.messageSeq||0)+1
   page.finishListFade()
   page.session=page.sessionBase=page.draftOwner=page.application=null
-  page.statsReturn=page.liveTaskId=page.pendingScan=page.readAttempt=null
+  page.statsReturn=page.liveTaskId=page.pendingScan=page.readAttempt=page.fix=page.fixRequest=null
   page.expiresAt=0
   page.checks={}
   page.attempts={}
 }
 
+function avatarFor(owner){
+  try{
+    const value=wx.getStorageSync?.(owner+':avatar')
+    return typeof value==='string'&&/^data:image\/(png|jpeg|webp);base64,[a-zA-Z0-9+/=]+$/.test(value)?value:''
+  }catch{return ''}
+}
+
 const actions={
+  changeAvatar(e){
+    const filePath=e.detail?.avatarUrl,owner=this.draftOwner
+    if(!filePath||!owner||!this.session)return
+    const attempt=this.avatarAttempt=(this.avatarAttempt||0)+1
+    const valid=()=>!this.unloaded&&owner===this.draftOwner&&this.session&&this.avatarAttempt===attempt
+    const fail=()=>{if(valid())this.setData({avatarHint:'请选用小于 500 KB 的 JPG、PNG 或 WebP 头像'})}
+    wx.getFileSystemManager().readFile({filePath,encoding:'base64',fail,success:({data})=>{
+      if(!valid())return
+      const type=data.startsWith('/9j/')?'jpeg':data.startsWith('iVBOR')?'png':data.startsWith('UklG')?'webp':''
+      if(!type||data.length>666666)return fail()
+      const avatar='data:image/'+type+';base64,'+data
+      try{wx.setStorageSync(owner+':avatar',avatar);this.setData({avatar,avatarHint:''})}
+      catch{this.setData({avatarHint:'本机存储不足，头像未更新'})}
+    }})
+  },
+  resetAvatar(){
+    this.avatarAttempt=(this.avatarAttempt||0)+1
+    try{wx.removeStorageSync(this.draftOwner+':avatar');this.setData({avatar:'',avatarHint:''})}
+    catch{this.setData({avatarHint:'未能清除本机头像，请重试'})}
+  },
   toggleLogin(){
     if(this.data.busy||this.data.signingOut)return
     this.setData({studentForm:!this.data.studentForm,liveError:''})
@@ -1928,9 +2214,9 @@ const actions={
       this.session=auth.sessionToken
       this.expiresAt=Date.parse(auth.expiresAt)
       this.sessionBase=transport.base
-      this.draftOwner='campus:live:v1:'+transport.base+':'+auth.profile.id
+      this.draftOwner=transport.storageOwner(auth.profile.id)
       const profile=profileState(auth.profile)
-      this.setData({...initialData(),...profile,studentSession:true,liveTab:changing?3:0,
+      this.setData({...initialData(),...profile,avatar:avatarFor(this.draftOwner),studentSession:true,liveTab:changing?3:0,
         meter:dashboard(profile,auth.profile.overview,[])})
       if(changing)wx.showToast({title:'密码已修改'})
       else if(auth.passwordChangeRecommended)wx.showModal({
@@ -1991,7 +2277,7 @@ const actions={
   }
 }
 
-module.exports={initialData,profileState,actions}
+module.exports={initialData,profileState,actions,avatarFor}
 
 return module.exports})({});
 modules["./drafts"]=(function(module){// Only persist answers and server references. Never store login credentials, local
@@ -2010,7 +2296,7 @@ function save(page,point){
       interrupted:i.photos.some(p=>!p.fileId)
     }))
     const attempt=page.attempts?.[point.id+':'+point.version]
-    wx.setStorageSync(key,{version:point.version,items,attempt:attempt||null})
+    wx.setStorageSync(key,{version:point.version,provisional:!!point.provisional,items,attempt:attempt||null})
     point.draftHint='草稿已存到本机 · 照片暂存 24 小时'
   }catch{
     point.draftHint=unavailable
@@ -2027,9 +2313,19 @@ function restore(page,point){
   try{
     const data=wx.getStorageSync(key)
     if(!data)return
-    if(data.version!==point.version||point.status==='inspected'){
+    if(point.status==='inspected'){
       clear(page,point)
       return
+    }
+    const justVerified=data.provisional&&point.status==='verified'&&point.editable&&point.version===data.version+1
+    if(data.version!==point.version&&!justVerified){
+      if(point.editable||point.actions?.includes('verify'))point.draftHint='任务已变化，请重新核对并填写'
+      clear(page,point)
+      return
+    }
+    if(data.provisional&&point.actions?.includes('verify')){
+      point.editable=true
+      point.provisional=true
     }
     if(!point.editable)return
     const cacheKey=point.id+':'+point.version
@@ -2066,7 +2362,8 @@ modules["./inbox"]=(function(module){const {place}=require('./campus')
 const {fadeOut,finishListFade}=require('../utils/list-fade')
 const labels={task:'巡检班次',order:'隐患工单',report:'现场上报'}
 const time=value=>new Date(Date.parse(value.replace(/(\.\d{3})\d+Z$/,'$1Z'))+28800000).toISOString().slice(0,16).replace('T',' ')
-const empty={messages:[],messageThrough:null,messagePage:0,messageMore:false,messageError:'',messageBusy:false,messageWriting:false,fading:false}
+const searchDefaults={keyword:'',type:'',from:'',to:'',readOnly:false}
+const empty={searchOpen:false,inboxSearch:searchDefaults,inboxCriteria:searchDefaults,searchActive:false,messages:[],messageThrough:null,messagePage:0,messageMore:false,messageError:'',messageBusy:false,messageWriting:false,fading:false}
 
 module.exports=request=>({
   openInbox(){
@@ -2090,6 +2387,23 @@ module.exports=request=>({
     if(this.data.messageWriting||this.data.unreadOnly===unreadOnly)return
     return this.loadInbox(false,unreadOnly)
   },
+  toggleSearch(){this.setData({searchOpen:!this.data.searchOpen,inboxSearch:{...this.data.inboxCriteria},messageError:''})},
+  editSearch(e){
+    const key=e.currentTarget.dataset.field
+    const value=e.currentTarget.dataset.value??e.detail?.value
+    if(!['keyword','type','from','to','readOnly'].includes(key))return
+    const next={...this.data.inboxSearch,[key]:key==='readOnly'?!this.data.inboxSearch.readOnly:value}
+    this.setData({inboxSearch:next,messageError:''})
+  },
+  searchInbox(e){
+    if(this.data.messageBusy)return
+    const value=e.currentTarget.dataset.reset?{...searchDefaults}:{...this.data.inboxSearch}
+    if(value.from&&value.to&&value.from>value.to)return this.setData({messageError:'开始日期不能晚于结束日期'})
+    value.keyword=value.keyword.trim()
+    const searchActive=Object.values(value).some(Boolean)
+    this.setData({inboxCriteria:value,inboxSearch:value,searchActive,searchOpen:false})
+    return this.loadInbox(false,false)
+  },
   moreInbox(){return this.loadInbox(1)},
   previousInbox(){return this.loadInbox(-1)},
   refreshInbox(){return this.loadInbox()},
@@ -2107,13 +2421,16 @@ module.exports=request=>({
     if((messageBusy&&!switching)||!this.session||!this.data.inboxOpen)return
     const unreadOnly=switching?filter:this.data.unreadOnly
     const page=delta?Math.max(1,messagePage+delta):1
+    const criteria=this.data.inboxCriteria||searchDefaults
+    const params=['keyword','from','to','type'].filter(k=>criteria[k]).map(k=>'&'+k+'='+encodeURIComponent(criteria[k])).join('')
+    const readFilter=unreadOnly?'&unread=true':criteria.readOnly?'&unread=false':''
     const token=this.session
     const seq=this.messageSeq=(this.messageSeq||0)+1
     const visible=()=>seq===this.messageSeq&&token===this.session&&this.data.inboxOpen
     const fade=switching?fadeOut(this):null
     this.setData({messageBusy:true,unreadOnly,...(switching?{fading:true}:{messageError:''})})
     try{
-      const result=await request('/notices?size=20&page='+page+(unreadOnly?'&unread=true':''),token)
+      const result=await request('/notices?size=20&page='+page+readFilter+params,token)
       if(fade)await fade
       if(!visible())return
       const rows=result.items.map(n=>({...n,title:place(n.title),label:labels[n.targetType]||'站内消息',time:time(n.createdAt)}))
@@ -2145,7 +2462,7 @@ module.exports=request=>({
   },
   async readInbox(){
     const {messages,messageBusy,unreadCount}=this.data
-    if(messageBusy||!unreadCount||!messages.length||!this.session)return
+    if(messageBusy||this.data.searchOpen||this.data.searchActive||!unreadCount||!messages.length||!this.session)return
     if(await this.markMessages({through:this.data.messageThrough||messages[0].createdAt}))return this.loadInbox()
   },
   async visitMessage(e){
@@ -2298,7 +2615,8 @@ module.exports=request=>({
 })
 
 return module.exports})({});
-modules["./task-model"]=(function(module){const {place,reference}=require('./campus')
+modules["./task-model"]=(function(module){const {place}=require('./campus')
+const {routeMap}=require('./geo')
 const drafts=require('./drafts')
 
 function issue(item){
@@ -2333,9 +2651,9 @@ function presentRecord(point,{receipt,items}){
 }
 function preparePoint(p,page){
   const cache=page.checks
-  const editable=(p.actions||[]).includes('fill')
-  p.editable=editable
+  p.editable=(p.actions||[]).includes('fill')
   drafts.restore(page,p)
+  const editable=p.editable
   const key=p.id+':'+p.version
   const items=p.items.map((item,index)=>{
     const old=editable&&cache[key]?.[index]
@@ -2370,11 +2688,9 @@ const shanghaiTime=value=>new Date(Date.parse(value)+8*3600000).toISOString()
 function decorate(t){
   const start=shanghaiTime(t.startAt), end=shanghaiTime(t.dueAt)
   const tomorrow=start.slice(0,10)!==end.slice(0,10)
-  const ref=reference(t.areaName)
-  const circles=ref?[{latitude:ref.latitude,longitude:ref.longitude,radius:10,color:'#11786b',fillColor:'#11786b44',strokeWidth:2}]:[]
-  return {...t,label:t.overdue?'已逾期':labels[t.status],
+  return {...t,...routeMap(t),label:t.overdue?'已逾期':labels[t.status],
     shift:({AM:'早班',PM:'晚班',NIGHT:'夜班'})[t.shiftKey]||t.shiftKey,
-    reference:ref,circles,place:place(t.areaName)||'区域 '+t.areaId,progress:t.total?100*t.checked/t.total:0,
+    place:place(t.areaName)||'区域 '+t.areaId,progress:t.total?100*t.checked/t.total:0,
     hours:start.slice(11,16)+' – '+(tomorrow?'次日 ':'')+end.slice(11,16)}
 }
 
@@ -2385,6 +2701,7 @@ modules["../../api/live"]=(function(module){const {place}=require('./campus')
 // Only the WeChat runtime uses this transport. No local demo fallback.
 const statistics=require('./statistics')
 const inbox=require('./inbox')
+const geo=require('./geo')
 const drafts=require('./drafts')
 const changes=require('./point-changes')
 const transport=require('./transport')
@@ -2405,6 +2722,10 @@ module.exports={
     catch(error){
       this.setData({live:true,liveError:error.message,invalidPreview:true})
       return
+    }
+    if(!this.networkListener&&wx.onNetworkStatusChange){
+      this.networkListener=event=>{if(event.isConnected)this.resumeConnection()}
+      wx.onNetworkStatusChange(this.networkListener)
     }
     this.setData({live:true,liveDate:new Date(Date.now()+28800000).toISOString().slice(0,10)})
     if(transport.signedOut())return this.setData({signedOut:true})
@@ -2450,7 +2771,7 @@ module.exports={
   async submitPoint(){
     const {busy,submitting,expanded,detail}=this.data
     const point=detail?.points.find(p=>p.id===expanded)
-    if(!point?.editable||busy||submitting)return
+    if(!point?.editable||point.provisional||busy||submitting||this.data.scanning)return
     updateChecks(point)
     const index=point.items.findIndex(i=>issue(i))
     if(index>=0){
@@ -2468,6 +2789,7 @@ module.exports={
       this.attempts[key]={payload,requestId:'submit-'+Date.now()+'-'+Math.random()}
     const seq=this.seq
     drafts.save(this,point)
+    point.pendingSync=false
     this.setData({submitting:true,detail})
     try{
       const receipt=await request('/task-points/'+point.id+'/submit',this.session,
@@ -2507,7 +2829,8 @@ module.exports={
         }
         wx.showToast({title:err.message,icon:'none'})
       }else{
-        point.submitError=err.statusCode===422?err.message:'未收到提交确认，请重试。已保留本次填写内容。'
+        point.pendingSync=!err.statusCode||err.statusCode>=500
+        point.submitError=point.pendingSync?'未收到提交确认，留在本点位时恢复网络会自动重试。':err.message
         this.setData({detail})
       }
     }finally{
@@ -2521,7 +2844,8 @@ module.exports={
     const point=detail?.points[index]
     const itemIndex=Number(e.currentTarget.dataset.idx)
     const item=point?.items[itemIndex]
-    if(!item?.editable)return
+    if(!item?.editable||this.data.scanning)return
+    point.pendingSync=false
     const field=e.detail?.value!==undefined?'note':'verdict'
     item[field]=field==='note'?e.detail.value:e.currentTarget.dataset.verdict
     item.validation=''
@@ -2532,6 +2856,7 @@ module.exports={
     this.setData({
       [entry+'.'+field]:item[field],
       [entry+'.validation']:'',
+      [path+'.pendingSync']:false,
       [path+'.submitError']:'',
       [path+'.missing']:point.missing,
       [path+'.draftHint']:point.draftHint||''
@@ -2543,7 +2868,8 @@ module.exports={
     const point=detail&&detail.points.find(p=>p.id===expanded)
     const {idx,photoid,remove}=e.currentTarget.dataset
     const item=point?.items[Number(idx)]
-    if(!item?.editable||item.verdict!=='abnormal'||item.uploading)return
+    if(!item?.editable||this.data.scanning||item.verdict!=='abnormal'||item.uploading)return
+    point.pendingSync=false
     let photo=item.photos.find(p=>p.requestId===photoid)
     item.validation=''
     if(remove){
@@ -2597,15 +2923,27 @@ module.exports={
       }
     }
   },
-  async scanLive(e){
-    if(this.data.busy||this.data.scanning||!this.data.detail)return
+  async resumeConnection(){
+    const {busy,expanded,detail,submitting,scanning,changeForm}=this.data
+    if(this.unloaded||!this.session||busy||scanning||submitting||changeForm||!detail)return
+    const point=detail.points.find(p=>p.id===expanded)
+    if(!point||this.data.managed||point.items.some(i=>i.uploading))return
+    if(point.provisional&&this.pendingScan?.id===point.id&&this.pendingScan.body.version===point.version)
+      return this.scanLive({currentTarget:{dataset:{id:point.id}}},true)
+    if(point.pendingSync&&point.editable)return this.submitPoint()
+  },
+  locateOnce(e){geo.capture(this,e)},
+  async scanLive(e,reconnect=false){
+    if(this.data.busy||this.data.scanning||this.data.submitting||!this.data.detail)return
     const task=this.data.detail.id
     const point=this.data.detail.points.find(p=>p.id===e.currentTarget.dataset.id)
-    if(!point||!point.canScan)return
+    if(!point||!point.canScan||point.items.some(i=>i.uploading))return
     const seq=this.seq
-    this.setData({scanning:true,scanError:''})
+    this.setData({scanning:true,scanError:'',fixHint:''})
+    this.fixRequest=null
+    let attempted=false
     try {
-      const qrContent=await new Promise((resolve,reject)=>wx.scanCode({
+      const qrContent=reconnect===true?this.pendingScan.body.qrContent:await new Promise((resolve,reject)=>wx.scanCode({
         onlyFromCamera:true,scanType:['qrCode'],
         success:r=>resolve(r.result),
         fail:e=>/cancel/i.test(e.errMsg||'')?resolve(null):reject(new Error('无法扫码，请检查相机权限'))
@@ -2613,13 +2951,28 @@ module.exports={
       if(!qrContent||seq!==this.seq)return
       const old=this.pendingScan
       if(!old||old.id!==point.id||old.body.version!==point.version||old.body.qrContent!==qrContent)
-        this.pendingScan={id:point.id,body:{requestId:'verify-'+Date.now(),version:point.version,qrContent}}
-      await request('/task-points/'+point.id+'/verify',this.session,this.pendingScan.body)
+        this.pendingScan={id:point.id,body:{requestId:'verify-'+Date.now(),version:point.version,qrContent,...geo.evidence(this,point)}}
+      attempted=true
+      const verified=await request('/task-points/'+point.id+'/verify',this.session,this.pendingScan.body)
       if(seq!==this.seq)return
       this.pendingScan=null
-      await this.loadLive(task)
-      if(this.data.detail&&this.data.detail.id===task&&!this.data.liveError){
-        this.setData({expanded:point.id})
+      if(verified?.id===point.id&&verified.actions?.includes('fill')&&verified.items){
+        // A verified stop is already in the response. No extra profile or task round trips.
+        const detail=this.data.detail
+        if(!detail||detail.id!==task)return
+        const oldKey=point.id+':'+point.version
+        if(point.provisional&&this.checks[oldKey]){
+          this.checks[point.id+':'+verified.version]=this.checks[oldKey]
+          delete this.checks[oldKey]
+        }
+        const updated=preparePoint(verified,this)
+        detail.points[detail.points.indexOf(point)]=updated
+        if(point.provisional)drafts.save(this,updated)
+        if(detail.status==='pending'){detail.status='in_progress';detail.label=labels.in_progress}
+        this.setData({detail,expanded:point.id,fixPoint:null,fixHint:''})
+      }else{
+        await this.loadLive(task)
+        if(this.data.detail?.id===task&&!this.data.liveError)this.setData({expanded:point.id})
       }
     }catch(err){
       if(seq!==this.seq)return
@@ -2628,11 +2981,22 @@ module.exports={
         if(err.statusCode===401){this.session=null;this.checks={};this.attempts={}}
         await this.loadLive(task)
         wx.showToast({title:err.message,icon:'none'})
-      }else this.setData({scanError:err.message})
+      }else if((!err.statusCode||err.statusCode>=500)&&attempted&&this.pendingScan?.id===point.id){
+        point.provisional=true
+        point.editable=true
+        point.items.forEach(i=>{i.editable=true})
+        this.checks[point.id+':'+point.version]=point.items
+        updateChecks(point)
+        drafts.save(this,point)
+        this.setData({detail:this.data.detail,expanded:point.id,scanError:'核验未确认，可先填检查内容。保持此页联网后自动重试。'})
+      }else{
+        this.pendingScan=null
+        this.setData({scanError:err.message})
+      }
     }finally{this.setData({scanning:false})}
   },
   toggleStop(e){
-    if(this.data.submitting)return
+    if(this.data.submitting||this.data.scanning)return
     const id=e.currentTarget.dataset.id
     const expanded=this.data.expanded===id?null:id
     this.setData({scanError:'',expanded,changeForm:null})
@@ -2684,7 +3048,15 @@ module.exports={
       if(seq===this.seq&&this.data.detail)this.setData({detail})
     }
   },
-  toggleMap(){this.setData({mapOpen:!this.data.mapOpen})},
+  toggleMap(){this.setData({mapOpen:!this.data.mapOpen,routeMapFailed:false})},
+  routeMapError(){this.setData({routeMapFailed:true})},
+  selectStop(e){
+    const id=e.detail?.markerId??e.markerId
+    const detail=this.data.detail
+    if(!detail||!geo.coordinate(detail.points[id-1])||this.data.submitting||this.data.scanning||this.data.changeForm)return
+    const p=detail.points[id-1]
+    this.setData({expanded:p.id},()=>wx.pageScrollTo({selector:'#route-'+p.id,duration:180}))
+  },
   openLocation(){
     const ref=this.data.detail?.reference
     if(ref)wx.openLocation({...ref,fail:()=>wx.showToast({title:'地图未打开，请稍后重试',icon:'none'})})
@@ -2707,7 +3079,7 @@ module.exports={
     if(this.data.mapOpen&&taskId!==this.liveTaskId)this.setData({mapOpen:false})
     this.liveTaskId=taskId
     const seq=this.seq=(this.seq||0)+1
-    this.setData({busy:true,liveError:'',scanError:'',changeForm:null})
+    this.setData({busy:true,liveError:'',scanError:'',changeForm:null,fixPoint:null,fixHint:''})
     try {
       const fresh=!this.session || this.expiresAt<=Date.now()+30000
       if(fresh&&this.data.studentSession)return this.expireStudent()
@@ -2722,13 +3094,14 @@ module.exports={
       const me=auth.profile||await request('/me',token)
       if(seq!==this.seq)return
       if(explicit)this.setData({signedOut:false,logoutHint:''})
-      const owner=me.id?'campus:live:v1:'+transport.base+':'+me.id:null
+      const owner=transport.storageOwner(me.id)
       if(this.draftOwner!==owner){
         this.draftOwner=owner
+        const avatar=account.avatarFor(owner)
         this.checks={}
         this.attempts={}
         this.pendingScan=null
-        if(this.data.liveName)this.setData({...account.initialData(),busy:true})
+        this.setData(this.data.liveName?{...account.initialData(),busy:true,avatar}:{avatar})
       }
       if(me.binding!=='approved'){
         this.checks={}
@@ -2773,7 +3146,11 @@ module.exports={
       this.setData({...(clear?account.initialData():{}),busy:false,liveError:e.message,signedOut:!!this.data.signedOut})
     }
   },
-  onUnload(){this.finishListFade();this.statsSeq++;this.unloaded=true;this.seq=(this.seq||0)+1;this.session=null}
+  onUnload(){
+    if(this.networkListener)wx.offNetworkStatusChange?.(this.networkListener)
+    this.networkListener=null
+    this.pendingScan=null
+    this.finishListFade();this.statsSeq++;this.unloaded=true;this.seq=(this.seq||0)+1;this.session=null}
 }
 
 return module.exports})({});
@@ -2912,7 +3289,7 @@ module.exports=({data,onLoad,onUnload,onShow,onHide,...methods})=>({
     backPage(){
       if(this.data.writing||this.data.uploading)return
       if(this.data.target)return this.triggerEvent('home')
-      if(this.data.opening||this.data.detail||this.data.compose)return this.back()
+      if(this.data.opening||this.data.detail||this.data.compose||this.data.mapPoint)return this.back()
       this.triggerEvent('home')
     }
   },
@@ -2925,8 +3302,8 @@ module.exports=({data,onLoad,onUnload,onShow,onHide,...methods})=>({
     hide(){onHide?.call(this)}
   },
   observers:{
-    'detail,compose,opening'(detail,compose,opening){
-      const nested=!!(detail||compose||opening)
+    'detail,compose,opening,mapPoint'(detail,compose,opening,mapPoint){
+      const nested=!!(detail||compose||opening||mapPoint)
       if(!!this.nested===nested)return
       this.nested=nested
       this.triggerEvent('depth',{nested})
@@ -3323,6 +3700,7 @@ Page(module.exports())
 const {fadeOut,finishListFade}=require('../../utils/list-fade')
 const {childSession,request,previewPhoto}=require('../../api/transport')
 const navigation=require('../../utils/page-navigation')
+const orderMap=require('../../api/order-map')
 const states={unassigned:'待派单',assigned:'待整改',review:'待复查',closed:'已关闭',void:'已作废'}
 const categories={passage:'通道占用',light:'照明故障',other:'其他隐患'}
 const events={create:'创建工单',link:'关联上报',assign:'派单',transfer:'转派',submit:'提交整改',return:'退回整改',approve:'通过复查',void:'作废',merge:'合并工单'}
@@ -3343,8 +3721,18 @@ function describe(o){
 }
 module.exports=()=>({
   ...navigation,
+  ...orderMap.actions,
+  backPage(){
+    if(this.data.writing||this.data.uploading)return
+    if(this.data.mapView){
+      if(this.data.mapPoint)return this.back()
+      return this.exitOrderMap()
+    }
+    return navigation.backPage.call(this)
+  },
   finishListFade,
   data:{embedded:false,direct:false,fading:false,filtered:false,opening:false,retiring:'',targets:[],targetId:'',photos:[],uploading:false,managed:false,filter:'',filters:[],loading:true,writing:false,rows:[],page:0,total:0,
+    mapView:false,mapPoint:null,orderMap:null,
     detail:null,operation:'',people:[],assigneeId:'',priority:'regular',date:'',clock:'',today:'',
     reason:'',error:'',notice:'',conflictReason:'',previewing:'',selecting:false,editing:false},
   onLoad(q){
@@ -3362,6 +3750,7 @@ module.exports=()=>({
     if(!this.hidden)return
     this.hidden=false
     if(!this.data.loading&&!this.data.writing&&!this.data.uploading&&!this.data.selecting&&this.session){
+      if(this.data.mapView&&!this.data.detail)return this.data.mapPoint?this.list():this.showOrderMap()
       if(this.data.managed&&this.data.operation!=='review')return
       return this.data.detail?this.read(this.data.detail.id):this.list()
     }
@@ -3374,6 +3763,7 @@ module.exports=()=>({
       const {sessionToken:token}=await childSession(this.forceLogin,this.data.embedded)
       if(seq!==this.seq)return
       this.session=token
+      if(this.data.mapView)return this.showOrderMap()
       if(this.noticeTarget){
         const id=this.noticeTarget
         if(!this.data.direct)this.noticeTarget=null
@@ -3387,6 +3777,8 @@ module.exports=()=>({
     const clear=err.statusCode===401||err.statusCode===403
     if(clear){
       this.forceLogin=true
+      this.mapResult=null
+      this.setData({orderMap:null,mapPoint:null})
       this.session=null
       this.pending=null
       this.setData({detail:null,targets:[],retiring:'',photos:[],editing:false,conflictReason:'',rows:[],total:0,operation:'',people:[],notice:'',reason:''})
@@ -3396,6 +3788,7 @@ module.exports=()=>({
   retry(){
     if(this.data.direct||!this.session)return this.start()
     if(this.data.detail)return this.read(this.data.detail.id)
+    if(this.data.mapView&&!this.data.mapPoint)return this.showOrderMap()
     return this.list()
   },
   async list(append=false,selection){
@@ -3407,7 +3800,8 @@ module.exports=()=>({
     else this.setData({fading:false,filtered:false,opening:false,detail:null,targets:[],retiring:'',photos:[],reason:'',editing:false,conflictReason:'',loading:true,error:'',operation:'',people:[],selecting:false,
       ...(!append?{rows:[],page:0,total:0}:{})})
     try{
-      const result=await request('/orders?scope='+this.scope+'&page='+page+'&size=20'+(filter?'&status='+filter:''),this.session)
+      const criterion=this.data.mapPoint?'&openOnly=true&pointId='+this.data.mapPoint.pointId:(filter?'&status='+filter:'')
+      const result=await request('/orders?scope='+this.scope+'&page='+page+'&size=20'+criterion,this.session)
       if(fade)await fade
       if(seq!==this.seq)return
       const rows=result.items.map(decorate)
@@ -3421,6 +3815,7 @@ module.exports=()=>({
   more(){if(!this.data.loading)return this.list(true)},
   back(){
     if(this.data.writing||this.data.uploading)return
+    if(this.data.mapPoint&&!this.data.opening&&!this.data.detail)return this.showOrderMap()
     this.pending=null
     this.setData({notice:''})
     if(!this.session)return this.start()
@@ -3661,8 +4056,8 @@ function bindPanel(el,parent,name){
       setData(patch,done){
         Object.assign(instance.data,patch)
         if(panel!==instance||current.p!==parent)return
-        if('detail' in patch||'compose' in patch||'opening' in patch)
-          definition.observers['detail,compose,opening'].call(instance,instance.data.detail,instance.data.compose,instance.data.opening)
+        if('detail' in patch||'compose' in patch||'opening' in patch||'mapPoint' in patch)
+          definition.observers['detail,compose,opening,mapPoint'].call(instance,instance.data.detail,instance.data.compose,instance.data.opening,instance.data.mapPoint)
         paint(instance.data)
         done?.()
       }
@@ -3712,7 +4107,13 @@ function bind(el,p){
   for(const type of ['touchstart','touchend','touchcancel']){
     const method=el.getAttribute('bind'+type)
     if(method)el.addEventListener(type,e=>p[method](e))
+    const stop=el.getAttribute('catch'+type)
+    if(stop)el.addEventListener(type,e=>{e.stopPropagation();p[stop](e)})
   }
+  if(el.tagName==='INPUT'&&el.hasAttribute('bindinput'))
+    el.oninput=()=>p[el.getAttribute('bindinput')]({currentTarget:el,detail:{value:el.value}})
+  if(el.tagName==='PICKER'&&el.hasAttribute('bindchange'))
+    el.onchange=e=>p[el.getAttribute('bindchange')]({currentTarget:el,detail:e.detail})
   if(el.tagName==='FORM')el.onsubmit=e=>{
     e.preventDefault()
     p[el.getAttribute('bindsubmit')]({detail:{value:Object.fromEntries(new FormData(el))}})

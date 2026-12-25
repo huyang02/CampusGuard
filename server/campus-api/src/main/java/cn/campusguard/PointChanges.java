@@ -94,7 +94,7 @@ public class PointChanges {
         missed.record(point.task());
         sql.update("""
             UPDATE ci_task_point SET status=?,assignee_id=?,verified_by=NULL,verified_at=NULL,
-              verified_qr_version=NULL,version=version+1 WHERE id=?
+              verified_qr_version=NULL,location_accuracy=NULL,location_distance=NULL,version=version+1 WHERE id=?
             """,status,block?owner:next,id);
         if(block) sql.update("UPDATE ci_task SET status='in_progress',version=version+1 WHERE id=? AND status='pending'",point.task());
         sql.update("""

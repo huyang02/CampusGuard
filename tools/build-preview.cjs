@@ -23,10 +23,11 @@ const modules={
   './navigation':'pages/home/navigation.js','../../utils/page-navigation':'utils/page-navigation.js',
   '../../api/evidence':'api/evidence.js','../../api/live':'api/live.js','./task-model':'api/task-model.js',
   './statistics':'api/statistics.js','./inbox':'api/inbox.js','./drafts':'api/drafts.js',
-  './account':'api/account.js','./dashboard':'api/dashboard.js','./transport':'api/transport.js','./point-changes':'api/point-changes.js',
+  './account':'api/account.js','./dashboard':'api/dashboard.js','./point-changes':'api/point-changes.js',
   '../../api/inspection':'api/inspection.js','../../utils/ui':'utils/ui.js','../utils/util':'utils/util.js',
   '../utils/list-fade':'utils/list-fade.js','../../utils/list-fade':'utils/list-fade.js',
-  './campus':'api/campus.js','../../api/campus':'api/campus.js'
+  '../../api/order-map':'api/order-map.js','./geo':'api/geo.js','./campus':'api/campus.js','../../api/campus':'api/campus.js',
+  './transport':'api/transport.js'
 }
 const code=Object.entries(modules).map(([k,file])=>'modules['+JSON.stringify(k)+']=(function(module){'+read(file)+'\nreturn module.exports})({})').reverse().join(';\n')
 const factories=pages.map(k=>{

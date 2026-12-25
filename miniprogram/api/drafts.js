@@ -14,7 +14,7 @@ function save(page,point){
       interrupted:i.photos.some(p=>!p.fileId)
     }))
     const attempt=page.attempts?.[point.id+':'+point.version]
-    wx.setStorageSync(key,{version:point.version,items,attempt:attempt||null})
+    wx.setStorageSync(key,{version:point.version,provisional:!!point.provisional,items,attempt:attempt||null})
     point.draftHint='草稿已存到本机 · 照片暂存 24 小时'
   }catch{
     point.draftHint=unavailable
@@ -31,9 +31,19 @@ function restore(page,point){
   try{
     const data=wx.getStorageSync(key)
     if(!data)return
-    if(data.version!==point.version||point.status==='inspected'){
+    if(point.status==='inspected'){
       clear(page,point)
       return
+    }
+    const justVerified=data.provisional&&point.status==='verified'&&point.editable&&point.version===data.version+1
+    if(data.version!==point.version&&!justVerified){
+      if(point.editable||point.actions?.includes('verify'))point.draftHint='任务已变化，请重新核对并填写'
+      clear(page,point)
+      return
+    }
+    if(data.provisional&&point.actions?.includes('verify')){
+      point.editable=true
+      point.provisional=true
     }
     if(!point.editable)return
     const cacheKey=point.id+':'+point.version

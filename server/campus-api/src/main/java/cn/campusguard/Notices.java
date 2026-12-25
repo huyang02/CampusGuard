@@ -30,10 +30,23 @@ public class Notices {
     }
 
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
-    public Object list(long actor,int page,int size,Boolean unread){
+    public Object list(long actor,int page,int size,Boolean unread,String keyword,String type,LocalDate from,LocalDate to){
         if(page<1||size<1||size>100)throw invalid();
         String filter=" WHERE n.recipient_id=?"+(unread==null?"":unread?" AND n.read_at IS NULL":" AND n.read_at IS NOT NULL");
-        long total=sql.queryForObject("SELECT COUNT(*) FROM ci_notice n"+filter,Long.class,actor);
+        if(keyword!=null&&keyword.length()>60 || from!=null&&to!=null&&from.isAfter(to))throw invalid();
+        List<Object> args=new ArrayList<>();
+        args.add(actor);
+        if(keyword!=null&&!keyword.isBlank()){filter+=" AND LOCATE(?,n.title)>0";args.add(keyword.strip());}
+        if(type!=null){
+            if(!Set.of("task","report","order").contains(type))throw invalid();
+            filter+=" AND n.target_type=?";
+            args.add(type);
+        }
+        if(from!=null){filter+=" AND n.created_at>=?";args.add(from.atStartOfDay().minusHours(8));}
+        if(to!=null){filter+=" AND n.created_at<?";args.add(to.plusDays(1).atStartOfDay().minusHours(8));}
+        long total=sql.queryForObject("SELECT COUNT(*) FROM ci_notice n"+filter,Long.class,args.toArray());
+        args.add(size);
+        args.add((page-1L)*size);
         // Scope only selects the entry point. Each detail endpoint rechecks current access.
         var rows=sql.queryForList("""
             SELECT CAST(n.id AS CHAR) AS id,n.title,n.target_type AS targetType,CAST(n.target_id AS CHAR) AS targetId,
@@ -47,7 +60,7 @@ public class Notices {
                 AND e.id=CAST(SUBSTRING_INDEX(n.event_key,':',-1) AS UNSIGNED)
             LEFT JOIN ci_report r ON n.target_type='report' AND r.id=n.target_id
             LEFT JOIN ci_work_order o ON n.target_type='order' AND o.id=n.target_id
-            """+filter+" ORDER BY n.created_at DESC,n.id DESC LIMIT ? OFFSET ?",actor,size,(page-1L)*size);
+            """+filter+" ORDER BY n.created_at DESC,n.id DESC LIMIT ? OFFSET ?",args.toArray());
         for(var row:rows)row.put("read",row.remove("readAt")!=null);
         return Map.of("items",rows,"page",page,"total",total,"unreadCount",unread(actor));
     }

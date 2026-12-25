@@ -89,13 +89,33 @@
       <view class="title enter">消息中心</view>
       <view class="pair segment enter step1">
         <view class="slider {{unreadOnly?'bad':'good'}}"></view>
-        <button class="{{unreadOnly?'':'ok'}}" bindtap="filterInbox" data-filter="all" disabled="{{messageWriting}}">全部</button>
+        <button class="{{unreadOnly?'':'ok'}}" bindtap="filterInbox" data-filter="all" disabled="{{messageWriting}}">{{inboxCriteria.readOnly?'已读':'全部'}}</button>
         <button class="{{unreadOnly?'warn':''}}" bindtap="filterInbox" data-filter="unread" disabled="{{messageWriting}}">未读 {{unreadCount}}</button>
       </view>
       <view class="flex inbox-tools enter step2">
         <button bindtap="refreshInbox" disabled="{{messageBusy}}" loading="{{messageBusy && !fading}}">刷新</button>
-        <button bindtap="readInbox" disabled="{{messageBusy || !unreadCount || !messages.length}}">全部已读</button>
+        <button bindtap="toggleSearch" disabled="{{messageBusy}}">{{searchOpen?'收起':searchActive?'已筛选':'查历史'}}</button>
+        <button wx:if="{{!searchActive && !searchOpen}}" bindtap="readInbox" disabled="{{messageBusy || !unreadCount || !messages.length}}">全部已读</button>
       </view>
+      <view wx:if="{{searchOpen}}" class="panel search-panel reveal">
+        <input class="auth-field" value="{{inboxSearch.keyword}}" maxlength="60" placeholder="搜索消息标题" data-field="keyword" bindinput="editSearch"/>
+        <view class="search-row">
+          <picker mode="date" value="{{inboxSearch.from}}" data-field="from" bindchange="editSearch">{{inboxSearch.from||'开始日期'}}</picker>
+          <picker mode="date" value="{{inboxSearch.to}}" data-field="to" bindchange="editSearch">{{inboxSearch.to||'结束日期'}}</picker>
+        </view>
+        <view class="search-row">
+          <button data-field="type" data-value="" bindtap="editSearch" class="{{!inboxSearch.type?'chosen':''}}">不限</button>
+          <button data-field="type" data-value="task" bindtap="editSearch" class="{{inboxSearch.type==='task'?'chosen':''}}">巡检</button>
+          <button data-field="type" data-value="order" bindtap="editSearch" class="{{inboxSearch.type==='order'?'chosen':''}}">工单</button>
+          <button data-field="type" data-value="report" bindtap="editSearch" class="{{inboxSearch.type==='report'?'chosen':''}}">上报</button>
+        </view>
+        <button class="search-read {{inboxSearch.readOnly?'chosen':''}}" bindtap="editSearch" data-field="readOnly">{{inboxSearch.readOnly?'✓ 仅已读':'仅已读'}}</button>
+        <view class="search-row">
+          <button bindtap="searchInbox" data-reset="1">重置</button>
+          <button bindtap="searchInbox" class="chosen">查询</button>
+        </view>
+      </view>
+      <button wx:if="{{searchActive && !searchOpen}}" class="search-reset" bindtap="searchInbox" data-reset="1">清除筛选 · 查看全部消息</button>
       <view class="results-wrap">
         <view id="message-results" class="list-results {{fading?'leaving':''}}" bindtransitionend="finishListFade">
           <view wx:if="{{messageError}}" class="panel check-error">{{messageError}}</view>
@@ -177,7 +197,7 @@
       <view wx:if="{{binding!=='pending' && binding!=='noTasks'}}" class="panel">
         <view class="hint">{{binding==='rejected'?'申请未通过，请核对所属区域和校内编号后重新提交。':'选择排班所属的校区或楼栋，填写学校登记的编号。'}}</view>
         <picker range="{{organizations}}" range-key="name" bindchange="pickOrganization" disabled="{{busy}}">
-          <view class="line"><view class="name">所属区域</view><text class="muted">{{organization.name || '请选择'}} ›</text></view>
+          <view class="line"><view class="name">所属区域</view><text class="muted">{{organization ? organization.name : '请选择'}} ›</text></view>
         </picker>
         <view class="line">
           <view class="name">校内编号</view>
@@ -216,12 +236,12 @@
       <view wx:if="{{detail.reference}}" class="panel map-panel">
         <button class="line" bindtap="toggleMap">
           <view class="well pin-well"><view class="glyph k-site-map"></view></view>
-          <view class="name">{{campusShort}} · {{detail.place}}<view class="muted">综合楼区域参考点 · 楼内按序巡检</view></view>
+          <view class="name">{{campusShort}} · {{detail.place}}<view class="muted">查看楼栋位置 · 楼内按序巡检</view></view>
           <text class="map-link">{{mapOpen?'收起':'看地图'}}</text>
         </button>
         <view wx:if="{{mapOpen}}" class="reveal">
-          <map class="campus-map" latitude="{{detail.reference.latitude}}" longitude="{{detail.reference.longitude}}" scale="{{detail.reference.scale}}" circles="{{detail.circles}}"></map>
-          <view class="hint">{{detail.reference.address}}，楼栋入口待核实。</view>
+          <map wx:if="{{!routeMapFailed}}" class="campus-map" catchtouchstart="backSwipeCancel" latitude="{{detail.reference.latitude}}" longitude="{{detail.reference.longitude}}" scale="{{detail.reference.scale}}" include-points="{{detail.bounds}}" markers="{{detail.markers}}" polyline="{{detail.lines}}" bindmarkertap="selectStop" bindcallouttap="selectStop" binderror="routeMapError"></map>
+          <view class="hint">{{routeMapFailed?'地图暂不可用，可以按下方列表巡检。':detail.mapTip}}</view>
           <button bindtap="openLocation">在微信地图查看</button>
         </view>
       </view>
@@ -266,9 +286,15 @@
             </view>
             <view wx:if="{{!changeForm}}">
               <button wx:if="{{item.operation}}" bindtap="beginChange" disabled="{{busy || submitting || scanning}}" class="{{managed?'primary':'change-link'}}">{{item.operation==='block'?'无法进入':item.operation==='makeup'?'安排补巡':'交接点位'}}</button>
+              <view wx:if="{{item.canScan}}">
+                <button class="change-link" bindtap="locateOnce" data-id="{{item.id}}" disabled="{{scanning}}">辅助定位 · 选填</button>
+                <view class="hint">{{fixPoint===item.id?fixHint:'仅单次定位，扫码时可附距离和精度。不上传手机经纬度，跳过也能巡检。'}}</view>
+              </view>
+              <view wx:if="{{item.accuracy}}" class="hint">到场参考 · 精度约 {{item.accuracy}} 米{{item.distance!=null?' · 距点位约 '+item.distance+' 米':''}}</view>
               <button wx:if="{{item.canScan}}" class="primary" bindtap="scanLive" data-id="{{item.id}}" loading="{{scanning}}" disabled="{{busy || scanning}}">扫码核验点位</button>
               <view wx:if="{{scanError}}" class="hint">{{scanError}}</view>
               <view wx:if="{{item.status==='verified'}}" class="hint">点位已核验，尚未提交检查结果</view>
+              <view wx:if="{{item.provisional}}" class="hint check-error">待核验 · 已填写内容仅作草稿，重新进入后请再次扫码。</view>
               <view wx:if="{{item.editable}}" class="hint">{{item.draftHint||'草稿保存在本机，照片暂存 24 小时。'}}</view>
               <view wx:if="{{item.inspectionId}}" class="check-standard">
                 <view>实查记录 #{{item.inspectionId}}</view>
@@ -316,7 +342,7 @@
               </view>
               <view wx:if="{{item.editable}}">
                 <view wx:if="{{item.submitError}}" class="hint check-error">{{item.submitError}}</view>
-                <button class="primary" bindtap="submitPoint" disabled="{{submitting || busy}}" loading="{{submitting}}">{{submitting?'正在提交':item.missing?'还有 '+item.missing+' 项待填写':item.submitError?'重试提交':'提交检查结果'}}</button>
+                <button wx:if="{{!item.provisional}}" class="primary" bindtap="submitPoint" disabled="{{submitting || busy || scanning}}" loading="{{submitting}}">{{submitting?'正在提交':item.missing?'还有 '+item.missing+' 项待填写':item.submitError?'重试提交':'提交检查结果'}}</button>
               </view>
             </view>
           </view>
@@ -357,8 +383,19 @@
     </view>
     <view wx:if="{{!changingPassword}}">
     <view class="panel account-card enter step1">
-      <view class="flex"><view class="name">{{liveName}}</view><text class="account-state">{{studentSession?'学号登录':'已绑定'}}</text></view>
-      <view class="hint">当前视图 · {{roleLabel}}</view>
+      <view class="identity-line">
+        <button class="identity-avatar" open-type="chooseAvatar" bindchooseavatar="changeAvatar" aria-label="更换本机头像">
+          <image wx:if="{{avatar}}" src="{{avatar}}" mode="aspectFill"></image>
+          <text wx:else>{{initial}}</text>
+        </button>
+        <view class="identity-info">
+          <view class="flex"><view class="name">{{liveName}}</view><text class="account-state">{{studentSession?'学号登录':'已绑定'}}</text></view>
+          <view class="muted">{{campusName}}</view>
+          <view class="muted">当前视图 · {{roleLabel}}</view>
+        </view>
+      </view>
+      <view class="hint">{{avatarHint||'点击头像更换，仅保存在本机'}}</view>
+      <button wx:if="{{avatar}}" class="change-link" bindtap="resetAvatar">恢复默认头像</button>
     </view>
     <view class="account-heading enter step2">{{roleOptions.length>1?'切换岗位':'岗位与辖区'}}</view>
     <view class="panel list account-roles">

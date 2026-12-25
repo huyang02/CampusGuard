@@ -21,7 +21,7 @@ public class PlanQueries {
 
     private static final String PLANS="""
         SELECT CAST(t.id AS CHAR) AS id,t.version,CAST(t.area_id AS CHAR) AS areaId,
-          CAST(t.owner_id AS CHAR) AS ownerId,t.shift_key AS shiftKey,t.status,
+          CAST(t.route_id AS CHAR) AS routeId,t.route_version AS routeVersion,CAST(t.owner_id AS CHAR) AS ownerId,t.shift_key AS shiftKey,t.status,
           TIME_FORMAT(t.start_local,'%H:%i') AS startLocal,TIME_FORMAT(t.end_local,'%H:%i') AS endLocal,
           t.schedule_kind AS kind,DATE_FORMAT(t.start_date,'%Y-%m-%d') AS startDate,
           DATE_FORMAT(t.end_date,'%Y-%m-%d') AS endDate,t.weekdays,
@@ -77,6 +77,7 @@ public class PlanQueries {
         if(rows.isEmpty()) throw new Problem(404,"RESOURCE_MISSING","没有可查看的计划");
         var row=rows.get(0);
         schedule(row);
+        row.values().removeIf(Objects::isNull);
         row.put("points",sql.queryForList("""
             SELECT CAST(point_id AS CHAR) AS pointId,CAST(template_version_id AS CHAR) AS templateVersionId,seq
               FROM ci_plan_point WHERE plan_id=? ORDER BY seq

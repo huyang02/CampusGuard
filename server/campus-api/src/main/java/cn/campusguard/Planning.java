@@ -119,6 +119,111 @@ public class Planning {
         });
     }
 
+    public Object locate(long admin,long id,Location input) {
+        long area=area("SELECT area_id FROM ci_point WHERE id=?",id);
+        return write(admin,area,"locatePoint/"+id,input.requestId(),input,()->{
+            boolean clear=Boolean.TRUE.equals(input.clear());
+            if((input.latitude()==null)!=clear || (input.longitude()==null)!=clear)
+                throw invalid("请同时提供经纬度，或明确清除标定");
+            if(sql.update("UPDATE ci_point SET latitude=?,longitude=?,version=version+1 WHERE id=? AND version=?",
+                    input.latitude(),input.longitude(),id,input.version())!=1)throw conflict();
+            return new Change(id,input.version()+1,clear?"cleared":"located");
+        });
+    }
+
+    private List<RoutePoint> decodeRoute(String raw) {
+        try {return Arrays.asList(json.readValue(raw,RoutePoint[].class));}
+        catch(java.io.IOException e) {throw new IllegalStateException(e);}
+    }
+
+    private void uniqueStops(List<RoutePoint> stops) {
+        Set<String> points=new HashSet<>();
+        Set<Integer> seq=new HashSet<>();
+        for(RoutePoint p:stops)
+            if(!points.add(p.pointId())||!seq.add(p.seq())) throw invalid("点位和顺序均不能重复");
+    }
+
+    public Object route(long admin,Long id,Route input) {
+        long area=Long.parseLong(input.areaId());
+        return write(admin,area,id==null?"createRoute":"reviseRoute/"+id,input.requestId(),input,()->{
+            var stops=input.points().stream().sorted(Comparator.comparingInt(RoutePoint::seq)).toList();
+            uniqueStops(stops);
+            String raw=encode(stops);
+            Integer valid=sql.queryForObject("""
+                WITH RECURSIVE scope(id) AS (
+                  SELECT CAST(? AS SIGNED) UNION DISTINCT SELECT a.id FROM ci_area a JOIN scope s ON s.id=a.parent_id
+                )
+                SELECT COUNT(*) FROM JSON_TABLE(?, '$[*]' COLUMNS(
+                  pid BIGINT PATH '$.pointId', tid BIGINT PATH '$.templateVersionId')) AS r
+                JOIN ci_point p ON p.id=r.pid AND p.enabled
+                JOIN ci_template_version v ON v.id=r.tid JOIN ci_template t ON t.id=v.template_id
+                JOIN scope a ON a.id=p.area_id JOIN scope b ON b.id=t.area_id
+                """,Integer.class,area,raw);
+            if(valid!=stops.size())throw invalid("点位或检查标准无效、已停用或超出路线区域");
+            long key;
+            String name=input.name().strip();
+            if(id==null){
+                if(input.version()!=0)throw conflict();
+                sql.update("INSERT INTO ci_route(area_id,name) VALUES(?,?)",area,name);
+                key=lastId();
+            } else {
+                key=id;
+                if(sql.update("UPDATE ci_route SET name=?,version=version+1 WHERE id=? AND area_id=? AND version=? AND active",
+                              name,id,area,input.version())!=1)throw conflict();
+            }
+            sql.update("INSERT INTO ci_route_revision(route_id,revision,name,points_json,author_id) VALUES(?,?,?,?,?)",
+                       key,input.version()+1,name,raw,admin);
+            return new Change(key,input.version()+1,"active");
+        });
+    }
+
+    public Object retireRoute(long admin,long id,Stop input) {
+        long area=area("SELECT area_id FROM ci_route WHERE id=?",id);
+        return write(admin,area,"retireRoute/"+id,input.requestId(),input,()->{
+            if(sql.update("UPDATE ci_route SET active=0,version=version+1 WHERE id=? AND version=? AND active",id,input.version())!=1)
+                throw conflict();
+            return new Change(id,input.version()+1,"retired");
+        });
+    }
+
+    public Object routes(long admin,Long area,int page,int size) {
+        if(page<1||size<1||size>100)throw invalid("分页参数有误");
+        if(area!=null)catalog.requireArea(admin,area);
+        String from=" FROM ci_route r JOIN managed m ON r.area_id=m.id WHERE (? IS NULL OR r.area_id=?)";
+        var total=sql.queryForObject(PointCatalog.SCOPE+"SELECT COUNT(*)"+from,Long.class,admin,area,area);
+        var items=sql.queryForList(PointCatalog.SCOPE+"""
+            SELECT CAST(r.id AS CHAR) AS id,CAST(r.area_id AS CHAR) AS areaId,r.name,r.version,
+              IF(r.active,'active','retired') AS status
+            """+from+" ORDER BY r.id DESC LIMIT ? OFFSET ?",admin,area,area,size,(page-1L)*size);
+        return Map.of("total",total,"page",page,"items",items);
+    }
+
+    public Object routeDetail(long admin,long id,Integer version) {
+        var rows=sql.queryForList(PointCatalog.SCOPE+"""
+            SELECT CAST(r.id AS CHAR) AS id,CAST(r.area_id AS CHAR) AS areaId,v.name,v.revision AS version,
+              IF(r.active,'active','retired') AS status,v.points_json AS points
+            FROM ci_route r JOIN managed m ON r.area_id=m.id JOIN ci_route_revision v ON v.route_id=r.id
+            WHERE r.id=? AND (? IS NULL OR v.revision=?) ORDER BY v.revision DESC LIMIT 1
+            """,admin,id,version,version);
+        if(rows.isEmpty())throw new Problem(404,"RESOURCE_MISSING","未找到授权范围内的路线版本");
+        var row=rows.get(0);
+        row.put("points",decodeRoute(row.get("points").toString()));
+        return row;
+    }
+
+    // Pin the requested version under the route lock and copy its stops into the plan.
+    private List<RoutePoint> resolveStops(Plan input,long area) {
+        if(input.points()!=null && input.routeId()==null && input.routeVersion()==null)return input.points();
+        if(input.points()!=null||input.routeId()==null||input.routeVersion()==null)
+            throw invalid("请选择一条已发布路线及版本，或提供计划点位");
+        var rows=sql.queryForList("""
+            SELECT v.points_json FROM ci_route r JOIN ci_route_revision v ON v.route_id=r.id AND v.revision=r.version
+            WHERE r.id=? AND r.area_id=? AND r.version=? AND r.active FOR UPDATE OF r
+            """,String.class,Long.parseLong(input.routeId()),area,input.routeVersion());
+        if(rows.isEmpty())throw conflict();
+        return decodeRoute(rows.get(0));
+    }
+
     public Object plan(long admin,Plan input) {
         long area=Long.parseLong(input.areaId()),owner=Long.parseLong(input.ownerId());
         return write(admin,area,"createPlan",input.requestId(),input,()->{
@@ -137,17 +242,15 @@ public class Planning {
                 if(days.stream().noneMatch(d->(d-start.getDayOfWeek().getValue()+7)%7<=ChronoUnit.DAYS.between(start,end)))
                     throw invalid("计划范围内没有执行日");
             }
-            Set<String> points=new HashSet<>();
-            Set<Integer> seq=new HashSet<>();
-            for(RoutePoint p:input.points())
-                if(!points.add(p.pointId())||!seq.add(p.seq())) throw invalid("点位和顺序均不能重复");
+            var stops=resolveStops(input,area);
+            uniqueStops(stops);
             sql.update("""
-                INSERT INTO ci_plan(area_id,owner_id,shift_key,schedule_kind,start_date,end_date,weekdays,start_local,end_local)
-                VALUES(?,?,?,?,?,?,?,?,?)
+                INSERT INTO ci_plan(area_id,owner_id,shift_key,schedule_kind,start_date,end_date,weekdays,start_local,end_local,route_id,route_version)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?)
                 """,area,dispatch.owner(owner,area),input.shiftKey().strip(),schedule.type(),start,end,
-                once?null:encode(days),input.startLocal(),input.endLocal());
+                once?null:encode(days),input.startLocal(),input.endLocal(),input.routeId(),input.routeVersion());
             long id=lastId();
-            for(RoutePoint p:input.points()) {
+            for(RoutePoint p:stops) {
                 long point=Long.parseLong(p.pointId()),revision=Long.parseLong(p.templateVersionId());
                 if(sql.update("""
                     INSERT INTO ci_plan_point(plan_id,point_id,template_version_id,seq)

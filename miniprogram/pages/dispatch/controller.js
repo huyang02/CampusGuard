@@ -2,6 +2,7 @@ const {place,location}=require('../../api/campus')
 const {fadeOut,finishListFade}=require('../../utils/list-fade')
 const {childSession,request,previewPhoto}=require('../../api/transport')
 const navigation=require('../../utils/page-navigation')
+const orderMap=require('../../api/order-map')
 const states={unassigned:'待派单',assigned:'待整改',review:'待复查',closed:'已关闭',void:'已作废'}
 const categories={passage:'通道占用',light:'照明故障',other:'其他隐患'}
 const events={create:'创建工单',link:'关联上报',assign:'派单',transfer:'转派',submit:'提交整改',return:'退回整改',approve:'通过复查',void:'作废',merge:'合并工单'}
@@ -22,8 +23,18 @@ function describe(o){
 }
 module.exports=()=>({
   ...navigation,
+  ...orderMap.actions,
+  backPage(){
+    if(this.data.writing||this.data.uploading)return
+    if(this.data.mapView){
+      if(this.data.mapPoint)return this.back()
+      return this.exitOrderMap()
+    }
+    return navigation.backPage.call(this)
+  },
   finishListFade,
   data:{embedded:false,direct:false,fading:false,filtered:false,opening:false,retiring:'',targets:[],targetId:'',photos:[],uploading:false,managed:false,filter:'',filters:[],loading:true,writing:false,rows:[],page:0,total:0,
+    mapView:false,mapPoint:null,orderMap:null,
     detail:null,operation:'',people:[],assigneeId:'',priority:'regular',date:'',clock:'',today:'',
     reason:'',error:'',notice:'',conflictReason:'',previewing:'',selecting:false,editing:false},
   onLoad(q){
@@ -41,6 +52,7 @@ module.exports=()=>({
     if(!this.hidden)return
     this.hidden=false
     if(!this.data.loading&&!this.data.writing&&!this.data.uploading&&!this.data.selecting&&this.session){
+      if(this.data.mapView&&!this.data.detail)return this.data.mapPoint?this.list():this.showOrderMap()
       if(this.data.managed&&this.data.operation!=='review')return
       return this.data.detail?this.read(this.data.detail.id):this.list()
     }
@@ -53,6 +65,7 @@ module.exports=()=>({
       const {sessionToken:token}=await childSession(this.forceLogin,this.data.embedded)
       if(seq!==this.seq)return
       this.session=token
+      if(this.data.mapView)return this.showOrderMap()
       if(this.noticeTarget){
         const id=this.noticeTarget
         if(!this.data.direct)this.noticeTarget=null
@@ -66,6 +79,8 @@ module.exports=()=>({
     const clear=err.statusCode===401||err.statusCode===403
     if(clear){
       this.forceLogin=true
+      this.mapResult=null
+      this.setData({orderMap:null,mapPoint:null})
       this.session=null
       this.pending=null
       this.setData({detail:null,targets:[],retiring:'',photos:[],editing:false,conflictReason:'',rows:[],total:0,operation:'',people:[],notice:'',reason:''})
@@ -75,6 +90,7 @@ module.exports=()=>({
   retry(){
     if(this.data.direct||!this.session)return this.start()
     if(this.data.detail)return this.read(this.data.detail.id)
+    if(this.data.mapView&&!this.data.mapPoint)return this.showOrderMap()
     return this.list()
   },
   async list(append=false,selection){
@@ -86,7 +102,8 @@ module.exports=()=>({
     else this.setData({fading:false,filtered:false,opening:false,detail:null,targets:[],retiring:'',photos:[],reason:'',editing:false,conflictReason:'',loading:true,error:'',operation:'',people:[],selecting:false,
       ...(!append?{rows:[],page:0,total:0}:{})})
     try{
-      const result=await request('/orders?scope='+this.scope+'&page='+page+'&size=20'+(filter?'&status='+filter:''),this.session)
+      const criterion=this.data.mapPoint?'&openOnly=true&pointId='+this.data.mapPoint.pointId:(filter?'&status='+filter:'')
+      const result=await request('/orders?scope='+this.scope+'&page='+page+'&size=20'+criterion,this.session)
       if(fade)await fade
       if(seq!==this.seq)return
       const rows=result.items.map(decorate)
@@ -100,6 +117,7 @@ module.exports=()=>({
   more(){if(!this.data.loading)return this.list(true)},
   back(){
     if(this.data.writing||this.data.uploading)return
+    if(this.data.mapPoint&&!this.data.opening&&!this.data.detail)return this.showOrderMap()
     this.pending=null
     this.setData({notice:''})
     if(!this.session)return this.start()

@@ -2,6 +2,7 @@ const {place}=require('./campus')
 // Only the WeChat runtime uses this transport. No local demo fallback.
 const statistics=require('./statistics')
 const inbox=require('./inbox')
+const geo=require('./geo')
 const drafts=require('./drafts')
 const changes=require('./point-changes')
 const transport=require('./transport')
@@ -22,6 +23,10 @@ module.exports={
     catch(error){
       this.setData({live:true,liveError:error.message,invalidPreview:true})
       return
+    }
+    if(!this.networkListener&&wx.onNetworkStatusChange){
+      this.networkListener=event=>{if(event.isConnected)this.resumeConnection()}
+      wx.onNetworkStatusChange(this.networkListener)
     }
     this.setData({live:true,liveDate:new Date(Date.now()+28800000).toISOString().slice(0,10)})
     if(transport.signedOut())return this.setData({signedOut:true})
@@ -67,7 +72,7 @@ module.exports={
   async submitPoint(){
     const {busy,submitting,expanded,detail}=this.data
     const point=detail?.points.find(p=>p.id===expanded)
-    if(!point?.editable||busy||submitting)return
+    if(!point?.editable||point.provisional||busy||submitting||this.data.scanning)return
     updateChecks(point)
     const index=point.items.findIndex(i=>issue(i))
     if(index>=0){
@@ -85,6 +90,7 @@ module.exports={
       this.attempts[key]={payload,requestId:'submit-'+Date.now()+'-'+Math.random()}
     const seq=this.seq
     drafts.save(this,point)
+    point.pendingSync=false
     this.setData({submitting:true,detail})
     try{
       const receipt=await request('/task-points/'+point.id+'/submit',this.session,
@@ -124,7 +130,8 @@ module.exports={
         }
         wx.showToast({title:err.message,icon:'none'})
       }else{
-        point.submitError=err.statusCode===422?err.message:'未收到提交确认，请重试。已保留本次填写内容。'
+        point.pendingSync=!err.statusCode||err.statusCode>=500
+        point.submitError=point.pendingSync?'未收到提交确认，留在本点位时恢复网络会自动重试。':err.message
         this.setData({detail})
       }
     }finally{
@@ -138,7 +145,8 @@ module.exports={
     const point=detail?.points[index]
     const itemIndex=Number(e.currentTarget.dataset.idx)
     const item=point?.items[itemIndex]
-    if(!item?.editable)return
+    if(!item?.editable||this.data.scanning)return
+    point.pendingSync=false
     const field=e.detail?.value!==undefined?'note':'verdict'
     item[field]=field==='note'?e.detail.value:e.currentTarget.dataset.verdict
     item.validation=''
@@ -149,6 +157,7 @@ module.exports={
     this.setData({
       [entry+'.'+field]:item[field],
       [entry+'.validation']:'',
+      [path+'.pendingSync']:false,
       [path+'.submitError']:'',
       [path+'.missing']:point.missing,
       [path+'.draftHint']:point.draftHint||''
@@ -160,7 +169,8 @@ module.exports={
     const point=detail&&detail.points.find(p=>p.id===expanded)
     const {idx,photoid,remove}=e.currentTarget.dataset
     const item=point?.items[Number(idx)]
-    if(!item?.editable||item.verdict!=='abnormal'||item.uploading)return
+    if(!item?.editable||this.data.scanning||item.verdict!=='abnormal'||item.uploading)return
+    point.pendingSync=false
     let photo=item.photos.find(p=>p.requestId===photoid)
     item.validation=''
     if(remove){
@@ -214,15 +224,27 @@ module.exports={
       }
     }
   },
-  async scanLive(e){
-    if(this.data.busy||this.data.scanning||!this.data.detail)return
+  async resumeConnection(){
+    const {busy,expanded,detail,submitting,scanning,changeForm}=this.data
+    if(this.unloaded||!this.session||busy||scanning||submitting||changeForm||!detail)return
+    const point=detail.points.find(p=>p.id===expanded)
+    if(!point||this.data.managed||point.items.some(i=>i.uploading))return
+    if(point.provisional&&this.pendingScan?.id===point.id&&this.pendingScan.body.version===point.version)
+      return this.scanLive({currentTarget:{dataset:{id:point.id}}},true)
+    if(point.pendingSync&&point.editable)return this.submitPoint()
+  },
+  locateOnce(e){geo.capture(this,e)},
+  async scanLive(e,reconnect=false){
+    if(this.data.busy||this.data.scanning||this.data.submitting||!this.data.detail)return
     const task=this.data.detail.id
     const point=this.data.detail.points.find(p=>p.id===e.currentTarget.dataset.id)
-    if(!point||!point.canScan)return
+    if(!point||!point.canScan||point.items.some(i=>i.uploading))return
     const seq=this.seq
-    this.setData({scanning:true,scanError:''})
+    this.setData({scanning:true,scanError:'',fixHint:''})
+    this.fixRequest=null
+    let attempted=false
     try {
-      const qrContent=await new Promise((resolve,reject)=>wx.scanCode({
+      const qrContent=reconnect===true?this.pendingScan.body.qrContent:await new Promise((resolve,reject)=>wx.scanCode({
         onlyFromCamera:true,scanType:['qrCode'],
         success:r=>resolve(r.result),
         fail:e=>/cancel/i.test(e.errMsg||'')?resolve(null):reject(new Error('无法扫码，请检查相机权限'))
@@ -230,13 +252,28 @@ module.exports={
       if(!qrContent||seq!==this.seq)return
       const old=this.pendingScan
       if(!old||old.id!==point.id||old.body.version!==point.version||old.body.qrContent!==qrContent)
-        this.pendingScan={id:point.id,body:{requestId:'verify-'+Date.now(),version:point.version,qrContent}}
-      await request('/task-points/'+point.id+'/verify',this.session,this.pendingScan.body)
+        this.pendingScan={id:point.id,body:{requestId:'verify-'+Date.now(),version:point.version,qrContent,...geo.evidence(this,point)}}
+      attempted=true
+      const verified=await request('/task-points/'+point.id+'/verify',this.session,this.pendingScan.body)
       if(seq!==this.seq)return
       this.pendingScan=null
-      await this.loadLive(task)
-      if(this.data.detail&&this.data.detail.id===task&&!this.data.liveError){
-        this.setData({expanded:point.id})
+      if(verified?.id===point.id&&verified.actions?.includes('fill')&&verified.items){
+        // A verified stop is already in the response. No extra profile or task round trips.
+        const detail=this.data.detail
+        if(!detail||detail.id!==task)return
+        const oldKey=point.id+':'+point.version
+        if(point.provisional&&this.checks[oldKey]){
+          this.checks[point.id+':'+verified.version]=this.checks[oldKey]
+          delete this.checks[oldKey]
+        }
+        const updated=preparePoint(verified,this)
+        detail.points[detail.points.indexOf(point)]=updated
+        if(point.provisional)drafts.save(this,updated)
+        if(detail.status==='pending'){detail.status='in_progress';detail.label=labels.in_progress}
+        this.setData({detail,expanded:point.id,fixPoint:null,fixHint:''})
+      }else{
+        await this.loadLive(task)
+        if(this.data.detail?.id===task&&!this.data.liveError)this.setData({expanded:point.id})
       }
     }catch(err){
       if(seq!==this.seq)return
@@ -245,11 +282,22 @@ module.exports={
         if(err.statusCode===401){this.session=null;this.checks={};this.attempts={}}
         await this.loadLive(task)
         wx.showToast({title:err.message,icon:'none'})
-      }else this.setData({scanError:err.message})
+      }else if((!err.statusCode||err.statusCode>=500)&&attempted&&this.pendingScan?.id===point.id){
+        point.provisional=true
+        point.editable=true
+        point.items.forEach(i=>{i.editable=true})
+        this.checks[point.id+':'+point.version]=point.items
+        updateChecks(point)
+        drafts.save(this,point)
+        this.setData({detail:this.data.detail,expanded:point.id,scanError:'核验未确认，可先填检查内容。保持此页联网后自动重试。'})
+      }else{
+        this.pendingScan=null
+        this.setData({scanError:err.message})
+      }
     }finally{this.setData({scanning:false})}
   },
   toggleStop(e){
-    if(this.data.submitting)return
+    if(this.data.submitting||this.data.scanning)return
     const id=e.currentTarget.dataset.id
     const expanded=this.data.expanded===id?null:id
     this.setData({scanError:'',expanded,changeForm:null})
@@ -301,7 +349,15 @@ module.exports={
       if(seq===this.seq&&this.data.detail)this.setData({detail})
     }
   },
-  toggleMap(){this.setData({mapOpen:!this.data.mapOpen})},
+  toggleMap(){this.setData({mapOpen:!this.data.mapOpen,routeMapFailed:false})},
+  routeMapError(){this.setData({routeMapFailed:true})},
+  selectStop(e){
+    const id=e.detail?.markerId??e.markerId
+    const detail=this.data.detail
+    if(!detail||!geo.coordinate(detail.points[id-1])||this.data.submitting||this.data.scanning||this.data.changeForm)return
+    const p=detail.points[id-1]
+    this.setData({expanded:p.id},()=>wx.pageScrollTo({selector:'#route-'+p.id,duration:180}))
+  },
   openLocation(){
     const ref=this.data.detail?.reference
     if(ref)wx.openLocation({...ref,fail:()=>wx.showToast({title:'地图未打开，请稍后重试',icon:'none'})})
@@ -324,7 +380,7 @@ module.exports={
     if(this.data.mapOpen&&taskId!==this.liveTaskId)this.setData({mapOpen:false})
     this.liveTaskId=taskId
     const seq=this.seq=(this.seq||0)+1
-    this.setData({busy:true,liveError:'',scanError:'',changeForm:null})
+    this.setData({busy:true,liveError:'',scanError:'',changeForm:null,fixPoint:null,fixHint:''})
     try {
       const fresh=!this.session || this.expiresAt<=Date.now()+30000
       if(fresh&&this.data.studentSession)return this.expireStudent()
@@ -339,13 +395,14 @@ module.exports={
       const me=auth.profile||await request('/me',token)
       if(seq!==this.seq)return
       if(explicit)this.setData({signedOut:false,logoutHint:''})
-      const owner=me.id?'campus:live:v1:'+transport.base+':'+me.id:null
+      const owner=transport.storageOwner(me.id)
       if(this.draftOwner!==owner){
         this.draftOwner=owner
+        const avatar=account.avatarFor(owner)
         this.checks={}
         this.attempts={}
         this.pendingScan=null
-        if(this.data.liveName)this.setData({...account.initialData(),busy:true})
+        this.setData(this.data.liveName?{...account.initialData(),busy:true,avatar}:{avatar})
       }
       if(me.binding!=='approved'){
         this.checks={}
@@ -390,5 +447,9 @@ module.exports={
       this.setData({...(clear?account.initialData():{}),busy:false,liveError:e.message,signedOut:!!this.data.signedOut})
     }
   },
-  onUnload(){this.finishListFade();this.statsSeq++;this.unloaded=true;this.seq=(this.seq||0)+1;this.session=null}
+  onUnload(){
+    if(this.networkListener)wx.offNetworkStatusChange?.(this.networkListener)
+    this.networkListener=null
+    this.pendingScan=null
+    this.finishListFade();this.statsSeq++;this.unloaded=true;this.seq=(this.seq||0)+1;this.session=null}
 }

@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "CampusGuard 校园安全巡检业务接口",
-    "version": "2.9.0",
+    "version": "2.11.0",
     "description": "设计评审用，未部署。以服务端当前账号判定权限。ID 为字符串，日期范围两端含当日，时间戳携带时区偏移。写操作重试复用 requestId。"
   },
   "servers": [
@@ -284,7 +284,9 @@
     },
     "/sessions/logout": {
       "post": {
-        "tags": ["身份与区域"],
+        "tags": [
+          "身份与区域"
+        ],
         "operationId": "logout",
         "summary": "退出当前会话",
         "description": "只撤销 Authorization 所指的当前会话。重复退出返回相同结果，保留校园绑定和其他设备的独立会话。",
@@ -295,17 +297,28 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["signedOut"],
+                  "required": [
+                    "signedOut"
+                  ],
                   "additionalProperties": false,
                   "properties": {
-                    "signedOut": {"type": "boolean", "enum": [true]}
+                    "signedOut": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
                   }
                 }
               }
             }
           },
-          "401": {"$ref": "#/components/responses/Error401"},
-          "503": {"$ref": "#/components/responses/Error503"}
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
         }
       }
     },
@@ -3018,6 +3031,118 @@
         }
       }
     },
+    "/orders/map": {
+      "get": {
+        "summary": "按点位汇总授权范围内的未结工单，保留无坐标点位",
+        "operationId": "orderMap",
+        "tags": [
+          "工单"
+        ],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "scope",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "managed",
+                "mine"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "校园示意图的 x、z 为模型局部坐标，不能用于卫星定位。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "modelVersion",
+                    "items"
+                  ],
+                  "properties": {
+                    "modelVersion": {
+                      "type": "string"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "pointId",
+                          "buildingId",
+                          "pointName",
+                          "openCount",
+                          "overdueCount"
+                        ],
+                        "properties": {
+                          "pointId": {
+                            "type": "string"
+                          },
+                          "buildingId": {
+                            "type": "string"
+                          },
+                          "pointName": {
+                            "type": "string"
+                          },
+                          "openCount": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "overdueCount": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "buildingKey": {
+                            "type": "string"
+                          },
+                          "floorKey": {
+                            "type": "string"
+                          },
+                          "x": {
+                            "type": "number"
+                          },
+                          "z": {
+                            "type": "number"
+                          },
+                          "latitude": {
+                            "type": "number",
+                            "minimum": -90,
+                            "maximum": 90
+                          },
+                          "longitude": {
+                            "type": "number",
+                            "minimum": -180,
+                            "maximum": 180
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
     "/orders": {
       "get": {
         "tags": [
@@ -3664,6 +3789,46 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 60
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "order",
+                "report",
+                "task"
+              ]
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
           }
         ],
         "responses": {
@@ -4210,6 +4375,397 @@
           }
         }
       }
+    },
+    "/points/{id}/location": {
+      "post": {
+        "tags": [
+          "计划与任务"
+        ],
+        "operationId": "locatePoint",
+        "summary": "标定 GCJ-02 坐标或明确清除标定",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20,
+              "pattern": "^[1-9][0-9]{0,19}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocationInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/routes": {
+      "post": {
+        "tags": [
+          "计划与任务"
+        ],
+        "operationId": "createRoute",
+        "summary": "创建可复用路线，首版传 version=0",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RouteInput"
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "计划与任务"
+        ],
+        "operationId": "listRoutes",
+        "summary": "按辖区列出路线",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "areaId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20,
+              "pattern": "^[1-9][0-9]{0,19}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/RouteSummary"
+                      },
+                      "minItems": 0
+                    },
+                    "page": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "page",
+                    "total"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/routes/{id}/versions": {
+      "post": {
+        "tags": [
+          "计划与任务"
+        ],
+        "operationId": "reviseRoute",
+        "summary": "发布新的路线版本，不改变已生成的计划",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20,
+              "pattern": "^[1-9][0-9]{0,19}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RouteInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/routes/{id}/retire": {
+      "post": {
+        "tags": [
+          "计划与任务"
+        ],
+        "operationId": "retireRoute",
+        "summary": "停用路线，保留计划快照",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20,
+              "pattern": "^[1-9][0-9]{0,19}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MutationResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PausePlanInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/routes/{id}": {
+      "get": {
+        "tags": [
+          "计划与任务"
+        ],
+        "operationId": "getRoute",
+        "summary": "查看当前或指定版本的路线",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20,
+              "pattern": "^[1-9][0-9]{0,19}$"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RouteDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -4295,10 +4851,22 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "unassigned": {"type": "integer", "minimum": 0},
-          "assigned": {"type": "integer", "minimum": 0},
-          "review": {"type": "integer", "minimum": 0},
-          "closed": {"type": "integer", "minimum": 0}
+          "unassigned": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "assigned": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "review": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "closed": {
+            "type": "integer",
+            "minimum": 0
+          }
         }
       },
       "Profile": {
@@ -4367,15 +4935,28 @@
             "description": "已审核账号首页累计数量，按授权岗位分别统计。缺省的岗位或状态计为零，作废单和无效、撤回的上报不计入。",
             "additionalProperties": false,
             "properties": {
-              "admin": {"$ref": "#/components/schemas/OrderOverview"},
-              "worker": {"$ref": "#/components/schemas/OrderOverview"},
+              "admin": {
+                "$ref": "#/components/schemas/OrderOverview"
+              },
+              "worker": {
+                "$ref": "#/components/schemas/OrderOverview"
+              },
               "student": {
                 "type": "object",
                 "additionalProperties": false,
                 "properties": {
-                  "pending": {"type": "integer", "minimum": 0},
-                  "handling": {"type": "integer", "minimum": 0},
-                  "resolved": {"type": "integer", "minimum": 0}
+                  "pending": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "handling": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "resolved": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
                 }
               }
             }
@@ -4468,6 +5049,16 @@
             "type": "integer",
             "minimum": 0,
             "description": "记录版本，换码时传入此字段"
+          },
+          "latitude": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          },
+          "longitude": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
           }
         },
         "required": [
@@ -4696,6 +5287,26 @@
               "pattern": "^[1-9][0-9]{0,19}$"
             },
             "maxItems": 6
+          },
+          "latitude": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          },
+          "longitude": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          },
+          "accuracy": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100000
+          },
+          "distance": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 20100000
           }
         },
         "required": [
@@ -5850,6 +6461,16 @@
             },
             "minItems": 1,
             "maxItems": 100
+          },
+          "routeId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20,
+            "pattern": "^[1-9][0-9]{0,19}$"
+          },
+          "routeVersion": {
+            "type": "integer",
+            "minimum": 1
           }
         },
         "required": [
@@ -5859,8 +6480,39 @@
           "ownerId",
           "startLocal",
           "endLocal",
-          "schedule",
-          "points"
+          "schedule"
+        ],
+        "oneOf": [
+          {
+            "required": [
+              "points"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "routeId"
+                  ]
+                },
+                {
+                  "required": [
+                    "routeVersion"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "required": [
+              "routeId",
+              "routeVersion"
+            ],
+            "not": {
+              "required": [
+                "points"
+              ]
+            }
+          }
         ]
       },
       "PublishPlanInput": {
@@ -5966,6 +6618,16 @@
             "minLength": 1,
             "maxLength": 512,
             "pattern": "\\S"
+          },
+          "accuracy": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100000
+          },
+          "distance": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 20100000
           }
         },
         "required": [
@@ -6751,6 +7413,16 @@
           "pointCount": {
             "type": "integer",
             "minimum": 1
+          },
+          "routeId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20,
+            "pattern": "^[1-9][0-9]{0,19}$"
+          },
+          "routeVersion": {
+            "type": "integer",
+            "minimum": 1
           }
         },
         "required": [
@@ -6909,6 +7581,16 @@
             },
             "minItems": 1,
             "maxItems": 100
+          },
+          "routeId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20,
+            "pattern": "^[1-9][0-9]{0,19}$"
+          },
+          "routeVersion": {
+            "type": "integer",
+            "minimum": 1
           }
         },
         "required": [
@@ -6922,6 +7604,261 @@
           "schedule",
           "status",
           "pointCount",
+          "points"
+        ]
+      },
+      "RouteInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "\\S"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "areaId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20,
+            "pattern": "^[1-9][0-9]{0,19}$"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "pointId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 20,
+                  "pattern": "^[1-9][0-9]{0,19}$"
+                },
+                "templateVersionId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 20,
+                  "pattern": "^[1-9][0-9]{0,19}$"
+                },
+                "seq": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "pointId",
+                "templateVersionId",
+                "seq"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "requestId",
+          "version",
+          "areaId",
+          "name",
+          "points"
+        ]
+      },
+      "LocationInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "\\S"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "latitude": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          },
+          "longitude": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          },
+          "clear": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "requestId",
+          "version"
+        ],
+        "oneOf": [
+          {
+            "required": [
+              "latitude",
+              "longitude"
+            ],
+            "properties": {
+              "clear": {
+                "enum": [
+                  false
+                ]
+              }
+            }
+          },
+          {
+            "required": [
+              "clear"
+            ],
+            "properties": {
+              "clear": {
+                "enum": [
+                  true
+                ]
+              }
+            },
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "latitude"
+                  ]
+                },
+                {
+                  "required": [
+                    "longitude"
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "RouteSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20,
+            "pattern": "^[1-9][0-9]{0,19}$"
+          },
+          "areaId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20,
+            "pattern": "^[1-9][0-9]{0,19}$"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "retired"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "areaId",
+          "name",
+          "version",
+          "status"
+        ]
+      },
+      "RouteDetail": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20,
+            "pattern": "^[1-9][0-9]{0,19}$"
+          },
+          "areaId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20,
+            "pattern": "^[1-9][0-9]{0,19}$"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "retired"
+            ]
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "pointId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 20,
+                  "pattern": "^[1-9][0-9]{0,19}$"
+                },
+                "templateVersionId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 20,
+                  "pattern": "^[1-9][0-9]{0,19}$"
+                },
+                "seq": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "pointId",
+                "templateVersionId",
+                "seq"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "id",
+          "areaId",
+          "name",
+          "version",
+          "status",
           "points"
         ]
       }

@@ -141,4 +141,8 @@ async function previewPhoto(id,token,visible){
   }))
   if(visible())wx.previewImage({current:path,urls:[path],fail:()=>wx.showToast({title:'无法打开照片',icon:'none'})})
 }
-module.exports={get base(){return base()},configurePreview,request,upload,login,childSession,previewPhoto,signedOut,markSignedOut}
+function storageOwner(id){
+  const deployment=preview&&/^[a-f0-9]{32}$/.test(preview.deployment)?'preview-'+preview.deployment:base()
+  return id?'campus:live:v1:'+deployment+':'+id:null
+}
+module.exports={storageOwner,get base(){return base()},configurePreview,request,upload,login,childSession,previewPhoto,signedOut,markSignedOut}

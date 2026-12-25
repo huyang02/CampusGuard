@@ -63,6 +63,9 @@
       <include refid="active"/> AS active,
       (<include refid="active"/> AND (p.status IN ('pending','makeup')
         OR (p.status='verified' AND p.verified_qr_version!=q.qr_version))) AS scannable,
+      q.latitude,q.longitude,
+      IF(p.verified_qr_version=q.qr_version OR p.status='inspected',p.location_accuracy,NULL) AS accuracy,
+      IF(p.verified_qr_version=q.qr_version OR p.status='inspected',p.location_distance,NULL) AS distance,
       p.snapshot_json AS snapshot, CAST(i.id AS CHAR) AS inspectionId,
       (p.status!='inspected' AND <include refid="late"/>) AS overdue
     FROM visible v JOIN ci_task_point p ON p.id=v.id JOIN ci_task t ON t.id=p.task_id

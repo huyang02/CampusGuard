@@ -121,6 +121,8 @@ async function run() {
         wx.setStorageSync('campus:wechat:remembered',true)
         wx.login=opts=>opts.success({code:'test'})
         wx.scanCode=opts=>opts.success({result:'test-qr'})
+        wx.getLocation=o=>o.fail({errMsg:'cancelled'})
+        wx.onNetworkStatusChange=fn=>{window.networkChanged=fn}
         wx.chooseMedia=opts=>opts.success({tempFiles:[{tempFilePath:'/assets/before.svg',size:100}]})
         let retry
         wx.uploadFile=opts=>{
@@ -171,6 +173,15 @@ async function run() {
       const toggleMap=p.locator('[data-tap=toggleMap]:visible')
       await toggleMap.click()
       await p.locator('.campus-map:visible').waitFor()
+      assert.equal(await p.evaluate(()=>current.p.data.detail.markers[0].callout.content),'综合楼区域 · 参考')
+      await p.locator('.campus-map:visible').evaluate(el=>{
+        for(const [type,x] of [['touchstart',50],['touchend',245]]){
+          const e=new Event(type,{bubbles:true})
+          Object.defineProperty(e,type==='touchstart'?'touches':'changedTouches',{value:[{clientX:x,clientY:240}]})
+          el.dispatchEvent(e)
+        }
+      })
+      assert.equal(await p.locator('.campus-map:visible').count(),1)
       await p.evaluate(()=>{wx.openLocation=options=>{window.opened=options}})
       await p.locator('[data-tap=openLocation]:visible').click()
       assert.equal(await p.evaluate(()=>opened.name.includes('综合楼')),true)
@@ -182,6 +193,8 @@ async function run() {
       await p.waitForTimeout(410)
       await checkWidth(p,width,'route')
       await p.screenshot({path:'.vendor/route-'+width+'.png'})
+      await p.locator('[data-tap=locateOnce]:visible').click()
+      await p.getByText('未取得有效定位，仍可直接扫码').filter({visible:true}).waitFor()
       await p.locator('[data-tap=scanLive]:visible').click()
       await p.getByText('点位已核验，尚未提交检查结果').filter({visible:true}).waitFor()
       assert.equal(await p.locator('[data-tap=scanLive]:visible').count(),0)
@@ -217,7 +230,7 @@ async function run() {
       await p.getByText('拍摄现场照片').filter({visible:true}).click()
       await submit.click()
       await p.getByText('重试提交').filter({visible:true}).waitFor()
-      await submit.click()
+      await p.evaluate(()=>window.networkChanged({isConnected:true}))
       await p.getByText('实查记录 #731').filter({visible:true}).waitFor()
       await p.getByText('上报已收到，待核实',{exact:false}).filter({visible:true}).waitFor()
       await p.getByText('本人已查 2 / 3').filter({visible:true}).waitFor()

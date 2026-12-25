@@ -2,7 +2,8 @@ const {place}=require('./campus')
 const {fadeOut,finishListFade}=require('../utils/list-fade')
 const labels={task:'巡检班次',order:'隐患工单',report:'现场上报'}
 const time=value=>new Date(Date.parse(value.replace(/(\.\d{3})\d+Z$/,'$1Z'))+28800000).toISOString().slice(0,16).replace('T',' ')
-const empty={messages:[],messageThrough:null,messagePage:0,messageMore:false,messageError:'',messageBusy:false,messageWriting:false,fading:false}
+const searchDefaults={keyword:'',type:'',from:'',to:'',readOnly:false}
+const empty={searchOpen:false,inboxSearch:searchDefaults,inboxCriteria:searchDefaults,searchActive:false,messages:[],messageThrough:null,messagePage:0,messageMore:false,messageError:'',messageBusy:false,messageWriting:false,fading:false}
 
 module.exports=request=>({
   openInbox(){
@@ -26,6 +27,23 @@ module.exports=request=>({
     if(this.data.messageWriting||this.data.unreadOnly===unreadOnly)return
     return this.loadInbox(false,unreadOnly)
   },
+  toggleSearch(){this.setData({searchOpen:!this.data.searchOpen,inboxSearch:{...this.data.inboxCriteria},messageError:''})},
+  editSearch(e){
+    const key=e.currentTarget.dataset.field
+    const value=e.currentTarget.dataset.value??e.detail?.value
+    if(!['keyword','type','from','to','readOnly'].includes(key))return
+    const next={...this.data.inboxSearch,[key]:key==='readOnly'?!this.data.inboxSearch.readOnly:value}
+    this.setData({inboxSearch:next,messageError:''})
+  },
+  searchInbox(e){
+    if(this.data.messageBusy)return
+    const value=e.currentTarget.dataset.reset?{...searchDefaults}:{...this.data.inboxSearch}
+    if(value.from&&value.to&&value.from>value.to)return this.setData({messageError:'开始日期不能晚于结束日期'})
+    value.keyword=value.keyword.trim()
+    const searchActive=Object.values(value).some(Boolean)
+    this.setData({inboxCriteria:value,inboxSearch:value,searchActive,searchOpen:false})
+    return this.loadInbox(false,false)
+  },
   moreInbox(){return this.loadInbox(1)},
   previousInbox(){return this.loadInbox(-1)},
   refreshInbox(){return this.loadInbox()},
@@ -43,13 +61,16 @@ module.exports=request=>({
     if((messageBusy&&!switching)||!this.session||!this.data.inboxOpen)return
     const unreadOnly=switching?filter:this.data.unreadOnly
     const page=delta?Math.max(1,messagePage+delta):1
+    const criteria=this.data.inboxCriteria||searchDefaults
+    const params=['keyword','from','to','type'].filter(k=>criteria[k]).map(k=>'&'+k+'='+encodeURIComponent(criteria[k])).join('')
+    const readFilter=unreadOnly?'&unread=true':criteria.readOnly?'&unread=false':''
     const token=this.session
     const seq=this.messageSeq=(this.messageSeq||0)+1
     const visible=()=>seq===this.messageSeq&&token===this.session&&this.data.inboxOpen
     const fade=switching?fadeOut(this):null
     this.setData({messageBusy:true,unreadOnly,...(switching?{fading:true}:{messageError:''})})
     try{
-      const result=await request('/notices?size=20&page='+page+(unreadOnly?'&unread=true':''),token)
+      const result=await request('/notices?size=20&page='+page+readFilter+params,token)
       if(fade)await fade
       if(!visible())return
       const rows=result.items.map(n=>({...n,title:place(n.title),label:labels[n.targetType]||'站内消息',time:time(n.createdAt)}))
@@ -81,7 +102,7 @@ module.exports=request=>({
   },
   async readInbox(){
     const {messages,messageBusy,unreadCount}=this.data
-    if(messageBusy||!unreadCount||!messages.length||!this.session)return
+    if(messageBusy||this.data.searchOpen||this.data.searchActive||!unreadCount||!messages.length||!this.session)return
     if(await this.markMessages({through:this.data.messageThrough||messages[0].createdAt}))return this.loadInbox()
   },
   async visitMessage(e){

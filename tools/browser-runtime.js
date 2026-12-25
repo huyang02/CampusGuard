@@ -65,8 +65,8 @@ function bindPanel(el,parent,name){
       setData(patch,done){
         Object.assign(instance.data,patch)
         if(panel!==instance||current.p!==parent)return
-        if('detail' in patch||'compose' in patch||'opening' in patch)
-          definition.observers['detail,compose,opening'].call(instance,instance.data.detail,instance.data.compose,instance.data.opening)
+        if('detail' in patch||'compose' in patch||'opening' in patch||'mapPoint' in patch)
+          definition.observers['detail,compose,opening,mapPoint'].call(instance,instance.data.detail,instance.data.compose,instance.data.opening,instance.data.mapPoint)
         paint(instance.data)
         done?.()
       }
@@ -116,7 +116,13 @@ function bind(el,p){
   for(const type of ['touchstart','touchend','touchcancel']){
     const method=el.getAttribute('bind'+type)
     if(method)el.addEventListener(type,e=>p[method](e))
+    const stop=el.getAttribute('catch'+type)
+    if(stop)el.addEventListener(type,e=>{e.stopPropagation();p[stop](e)})
   }
+  if(el.tagName==='INPUT'&&el.hasAttribute('bindinput'))
+    el.oninput=()=>p[el.getAttribute('bindinput')]({currentTarget:el,detail:{value:el.value}})
+  if(el.tagName==='PICKER'&&el.hasAttribute('bindchange'))
+    el.onchange=e=>p[el.getAttribute('bindchange')]({currentTarget:el,detail:e.detail})
   if(el.tagName==='FORM')el.onsubmit=e=>{
     e.preventDefault()
     p[el.getAttribute('bindsubmit')]({detail:{value:Object.fromEntries(new FormData(el))}})

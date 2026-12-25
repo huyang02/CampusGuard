@@ -24,6 +24,13 @@ final class PlanningInputs {
     record RoutePoint(@NotNull @Pattern(regexp=ID) String pointId,
                       @NotNull @Pattern(regexp=ID) String templateVersionId,
                       @NotNull @PositiveOrZero Integer seq) {}
+    record Location(@NotBlank @Size(max=80) String requestId,@NotNull @PositiveOrZero Long version,
+                    @DecimalMin("-90") @DecimalMax("90") java.math.BigDecimal latitude,
+                    @DecimalMin("-180") @DecimalMax("180") java.math.BigDecimal longitude,
+                    Boolean clear) {}
+    record Route(@NotBlank @Size(max=80) String requestId,@NotNull @PositiveOrZero Long version,
+                 @NotNull @Pattern(regexp=ID) String areaId,@NotBlank @Size(max=100) String name,
+                 @NotEmpty @Size(max=100) List<@NotNull @Valid RoutePoint> points) {}
     record Schedule(@NotNull @Pattern(regexp="once|weekly") String type, LocalDate serviceDate,
                     LocalDate from, LocalDate to, List<@NotNull @Min(1) @Max(7) Integer> weekdays) {}
     record Plan(@NotBlank @Size(max=80) String requestId,
@@ -32,5 +39,6 @@ final class PlanningInputs {
                 @NotNull @Pattern(regexp=TIME) String startLocal,
                 @NotNull @Pattern(regexp=TIME) String endLocal,
                 @NotNull @Valid Schedule schedule,
-                @NotEmpty @Size(max=100) List<@NotNull @Valid RoutePoint> points) {}
+                @Size(min=1,max=100) List<@NotNull @Valid RoutePoint> points,
+                @Pattern(regexp=ID) String routeId,@Positive Integer routeVersion) {}
 }

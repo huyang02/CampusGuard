@@ -95,7 +95,7 @@ public class PointCatalog {
         }
         return page("""
             SELECT CAST(p.id AS CHAR) AS id,CAST(p.area_id AS CHAR) AS areaId,p.code,p.label AS name,
-                   p.enabled,p.version,p.qr_version AS qrVersion
+                   p.enabled,p.version,p.qr_version AS qrVersion,p.latitude,p.longitude
             """,from,args,page,size);
     }
 

@@ -6,10 +6,10 @@ const names={admin:'区域管理员',inspector:'巡检员',worker:'整改员',st
 // Reuse the launch defaults so sign-out clears every live view in one render.
 function initialData(){
   return {
-    campusName:site.name,campusShort:site.campus,messageThrough:null,studentSession:false,studentForm:false,changingPassword:false,passwordHint:'',mapOpen:false,
+    avatar:'',initial:'',avatarHint:'',campusName:site.name,campusShort:site.campus,messageThrough:null,studentSession:false,studentForm:false,changingPassword:false,passwordHint:'',mapOpen:false,routeMapFailed:false,fixPoint:null,fixHint:'',
     signedOut:false,signingOut:false,logoutHint:'',activeRole:'',roleLabel:'',roleOptions:[],
     workKind:'',workScope:'',workTarget:'',workNested:false,fading:false,messageWriting:false,
-    meter:null,stats:null,inboxOpen:false,liveTab:0,messageBusy:false,messageMore:false,messageError:'',messagePage:0,
+    searchActive:false,searchOpen:false,inboxSearch:{},inboxCriteria:{},meter:null,stats:null,inboxOpen:false,liveTab:0,messageBusy:false,messageMore:false,messageError:'',messagePage:0,
     shownUnreadOnly:false,unreadOnly:false,unreadCount:0,messages:[],worker:false,student:false,inspector:false,
     managed:false,dualRole:false,changeForm:null,previewing:'',submitting:false,
     scanning:false,scanError:'',busy:false,liveError:'',invalidPreview:false,liveName:'',
@@ -28,7 +28,7 @@ function profileState(me,previousScope,choice){
   const enabled=id=>areas.has(id)&&(!activeRole||activeRole===id)
   const admin=enabled('admin'),inspector=enabled('inspector')
   return {
-    liveName:me.name,unreadCount:me.unreadCount||0,roleOptions,activeRole,
+    liveName:me.name,initial:Array.from(me.name||'我')[0],unreadCount:me.unreadCount||0,roleOptions,activeRole,
     roleLabel:names[activeRole]||(roleOptions.length===1?roleOptions[0].name:'全部岗位'),
     student:enabled('student'),worker:enabled('worker'),inspector,
     managed:admin&&(!inspector||!!previousScope),dualRole:admin&&inspector,
@@ -42,13 +42,40 @@ function clearAccount(page){
   page.messageSeq=(page.messageSeq||0)+1
   page.finishListFade()
   page.session=page.sessionBase=page.draftOwner=page.application=null
-  page.statsReturn=page.liveTaskId=page.pendingScan=page.readAttempt=null
+  page.statsReturn=page.liveTaskId=page.pendingScan=page.readAttempt=page.fix=page.fixRequest=null
   page.expiresAt=0
   page.checks={}
   page.attempts={}
 }
 
+function avatarFor(owner){
+  try{
+    const value=wx.getStorageSync?.(owner+':avatar')
+    return typeof value==='string'&&/^data:image\/(png|jpeg|webp);base64,[a-zA-Z0-9+/=]+$/.test(value)?value:''
+  }catch{return ''}
+}
+
 const actions={
+  changeAvatar(e){
+    const filePath=e.detail?.avatarUrl,owner=this.draftOwner
+    if(!filePath||!owner||!this.session)return
+    const attempt=this.avatarAttempt=(this.avatarAttempt||0)+1
+    const valid=()=>!this.unloaded&&owner===this.draftOwner&&this.session&&this.avatarAttempt===attempt
+    const fail=()=>{if(valid())this.setData({avatarHint:'请选用小于 500 KB 的 JPG、PNG 或 WebP 头像'})}
+    wx.getFileSystemManager().readFile({filePath,encoding:'base64',fail,success:({data})=>{
+      if(!valid())return
+      const type=data.startsWith('/9j/')?'jpeg':data.startsWith('iVBOR')?'png':data.startsWith('UklG')?'webp':''
+      if(!type||data.length>666666)return fail()
+      const avatar='data:image/'+type+';base64,'+data
+      try{wx.setStorageSync(owner+':avatar',avatar);this.setData({avatar,avatarHint:''})}
+      catch{this.setData({avatarHint:'本机存储不足，头像未更新'})}
+    }})
+  },
+  resetAvatar(){
+    this.avatarAttempt=(this.avatarAttempt||0)+1
+    try{wx.removeStorageSync(this.draftOwner+':avatar');this.setData({avatar:'',avatarHint:''})}
+    catch{this.setData({avatarHint:'未能清除本机头像，请重试'})}
+  },
   toggleLogin(){
     if(this.data.busy||this.data.signingOut)return
     this.setData({studentForm:!this.data.studentForm,liveError:''})
@@ -86,9 +113,9 @@ const actions={
       this.session=auth.sessionToken
       this.expiresAt=Date.parse(auth.expiresAt)
       this.sessionBase=transport.base
-      this.draftOwner='campus:live:v1:'+transport.base+':'+auth.profile.id
+      this.draftOwner=transport.storageOwner(auth.profile.id)
       const profile=profileState(auth.profile)
-      this.setData({...initialData(),...profile,studentSession:true,liveTab:changing?3:0,
+      this.setData({...initialData(),...profile,avatar:avatarFor(this.draftOwner),studentSession:true,liveTab:changing?3:0,
         meter:dashboard(profile,auth.profile.overview,[])})
       if(changing)wx.showToast({title:'密码已修改'})
       else if(auth.passwordChangeRecommended)wx.showModal({
@@ -149,4 +176,4 @@ const actions={
   }
 }
 
-module.exports={initialData,profileState,actions}
+module.exports={initialData,profileState,actions,avatarFor}

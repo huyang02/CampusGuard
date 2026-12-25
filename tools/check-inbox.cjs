@@ -18,7 +18,9 @@ function simulate(){
     if(route==='/sessions/wechat')return ok({sessionToken:'test'})
     if(route==='/me')return ok({id:'5',name:'周宁',binding:'approved',unreadCount,grants:[{role:'worker'},{role:'student'}]})
     if(route==='/notices'){
-      const items=messages.filter(n=>!o.url.includes('unread=true')||!n.read)
+      const q=new URL(o.url).searchParams
+      const items=messages.filter(n=>(!q.has('unread')||n.read===(q.get('unread')==='false'))&&
+        (!q.get('keyword')||n.title.includes(q.get('keyword')))&&(!q.get('type')||n.targetType===q.get('type')))
       if(window.holdUnread && o.url.includes('unread=true')){
         window.releaseUnread=()=>ok({items,page:1,total:items.length,unreadCount})
         window.holdUnread=false
@@ -68,6 +70,20 @@ async function run(){
       assert.deepEqual(await p.locator('main').evaluate(m=>[m.clientWidth,m.scrollWidth]),[width,width])
       await p.screenshot({path:'.vendor/inbox-'+width+'.png'})
       assert.equal(await p.locator('.page-back:visible').count(),0)
+      await tap('toggleSearch')
+      await p.locator('.search-panel input:visible').fill('转派')
+      await tap('editSearch','[data-value=order]')
+      await tap('editSearch','[data-field=readOnly]')
+      await p.waitForTimeout(380)
+      await p.screenshot({path:'.vendor/history-'+width+'.png'})
+      await tap('searchInbox',':not([data-reset])')
+      await wait('清除筛选 · 查看全部消息')
+      await p.waitForFunction(()=>!current.p.data.messageBusy)
+      assert.equal(await p.locator('.message:visible').count(),1)
+      assert.equal(await p.locator('[data-tap=readInbox]:visible').count(),0)
+      await tap('searchInbox','.search-reset')
+      await wait('全部已读')
+      await p.waitForTimeout(340)
       const results=p.locator('#message-results')
       await results.evaluate(el=>{
         window.motion=[]

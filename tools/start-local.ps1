@@ -47,6 +47,8 @@ try {
   if ($LASTEXITCODE) { throw 'Database check failed' }
   mysql.exe --no-defaults '--host=127.0.0.1' "--port=$port" "--user=$env:SPRING_DATASOURCE_USERNAME" -NB campus_guard -e 'SELECT version FROM ci_campus_password LIMIT 0'
   if ($LASTEXITCODE) { throw 'Apply sql/16_campus_login.sql to campus_guard before starting.' }
+  mysql.exe --no-defaults '--host=127.0.0.1' "--port=$port" "--user=$env:SPRING_DATASOURCE_USERNAME" -NB campus_guard -e 'SELECT latitude,location_accuracy,route_version FROM ci_point,ci_task_point,ci_plan LIMIT 0'
+  if ($LASTEXITCODE) { throw 'Apply sql/17_field_routes.sql to campus_guard before starting.' }
   Write-Output "MySQL $port ready, tasks: $count"
 } finally {Remove-Item Env:MYSQL_PWD}
 # Keep the QR signing secret across restarts, protected by the Windows user profile.

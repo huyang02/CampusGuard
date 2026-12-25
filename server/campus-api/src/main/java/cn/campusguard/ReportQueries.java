@@ -23,6 +23,27 @@ public class ReportQueries {
         )
         """;
 
+    // The map is independent of list pagination. Keep orders without a model anchor in the result.
+    public Object orderMap(long actor,boolean managed) {
+        String visible=managed?"mgr.area IS NOT NULL":"own.area IS NOT NULL";
+        var rows=sql.queryForList(ACCESS+"""
+            SELECT CAST(p.id AS CHAR) AS pointId,
+              CAST(IF(a.kind='floor',b.id,a.id) AS CHAR) AS buildingId,
+              """+PLACE+" AS pointName, "+"""
+              COUNT(*) AS openCount,
+              SUM(IF(o.status IN ('assigned','review') AND o.due_at<UTC_TIMESTAMP(3),1,0)) AS overdueCount,
+              anchor.building_key AS buildingKey,anchor.floor_key AS floorKey,
+              anchor.x AS x,anchor.z AS z,p.latitude,p.longitude
+            """+ORDER_SCOPE+"""
+            LEFT JOIN ci_point_anchor anchor ON anchor.point_id=p.id AND anchor.model_version='mengxi-light-v1'
+            WHERE o.status IN ('unassigned','assigned','review') AND """+" "+visible+"""
+             GROUP BY p.id,a.id,b.id,anchor.id
+             ORDER BY overdueCount DESC,openCount DESC,p.id
+            """,actor,actor);
+        rows.forEach(row->row.values().removeIf(Objects::isNull));
+        return Map.of("modelVersion","mengxi-light-v1","items",rows);
+    }
+
     // One aggregate over authorized rows, independent of pagination in the lists.
     public Map<String,Map<String,Long>> overview(long actor) {
         var counts=new LinkedHashMap<String,Map<String,Long>>();

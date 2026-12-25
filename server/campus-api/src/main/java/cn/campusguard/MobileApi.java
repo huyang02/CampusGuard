@@ -218,8 +218,10 @@ public class MobileApi {
     @GetMapping("/notices")
     public Object notices(@RequestHeader(value="Authorization",required=false) String header,
                           @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="20") int size,
-                          @RequestParam(required=false) Boolean unread){
-        return notices.list(recipient(header),page,size,unread);
+                          @RequestParam(required=false) Boolean unread,@RequestParam(required=false) String keyword,
+                          @RequestParam(required=false) String type,@RequestParam(required=false) LocalDate from,
+                          @RequestParam(required=false) LocalDate to){
+        return notices.list(recipient(header),page,size,unread,keyword,type,from,to);
     }
 
     @PostMapping("/notices/read")
@@ -267,6 +269,43 @@ public class MobileApi {
         @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="20") int size,
         @RequestParam(required=false) Long areaId) {
         return queries.list(administrator(header),areaId,page,size,false);
+    }
+
+    @PostMapping("/points/{id}/location")
+    public Object locate(@RequestHeader(value="Authorization",required=false) String header,
+        @PathVariable long id,@Valid @RequestBody PlanningInputs.Location input) {
+        return planning.locate(administrator(header),id,input);
+    }
+
+    @GetMapping("/routes")
+    public Object routes(@RequestHeader(value="Authorization",required=false) String header,
+        @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="20") int size,
+        @RequestParam(required=false) Long areaId) {
+        return planning.routes(administrator(header),areaId,page,size);
+    }
+
+    @GetMapping("/routes/{id}")
+    public Object routeDetail(@RequestHeader(value="Authorization",required=false) String header,
+        @PathVariable long id,@RequestParam(required=false) Integer version) {
+        return planning.routeDetail(administrator(header),id,version);
+    }
+
+    @PostMapping("/routes")
+    public Object createRoute(@RequestHeader(value="Authorization",required=false) String header,
+        @Valid @RequestBody PlanningInputs.Route input) {
+        return planning.route(administrator(header),null,input);
+    }
+
+    @PostMapping("/routes/{id}/versions")
+    public Object reviseRoute(@RequestHeader(value="Authorization",required=false) String header,
+        @PathVariable long id,@Valid @RequestBody PlanningInputs.Route input) {
+        return planning.route(administrator(header),id,input);
+    }
+
+    @PostMapping("/routes/{id}/retire")
+    public Object retireRoute(@RequestHeader(value="Authorization",required=false) String header,
+        @PathVariable long id,@Valid @RequestBody PlanningInputs.Stop input) {
+        return planning.retireRoute(administrator(header),id,input);
     }
 
     @GetMapping("/plans")
@@ -333,7 +372,8 @@ public class MobileApi {
     }
 
     record Scan(@NotBlank @Size(max=80) String requestId, @NotNull @PositiveOrZero Long version,
-                @NotBlank @Size(max=512) String qrContent) {}
+                @NotBlank @Size(max=512) String qrContent,
+                @Min(1) @Max(100000) Integer accuracy,@Min(0) @Max(20100000) Integer distance) {}
 
     @GetMapping("/inspections/{id}")
     public Object inspection(@RequestHeader(value="Authorization",required=false) String header,
@@ -466,6 +506,16 @@ public class MobileApi {
     public Object reviewRound(@RequestHeader(value="Authorization",required=false) String header,@PathVariable long id,
                               @Valid @RequestBody Orders.Review body) throws Exception {
         return orders.reviewRound(administrator(header),id,body);
+    }
+
+    @GetMapping("/orders/map")
+    public Object orderMap(@RequestHeader(value="Authorization",required=false) String header,
+                           @RequestParam String scope) {
+        return switch(scope) {
+            case "managed" -> reportQueries.orderMap(administrator(header),true);
+            case "mine" -> reportQueries.orderMap(participant(header,"worker"),false);
+            default -> throw new Problem(422,"INVALID_INPUT","请选择工单范围");
+        };
     }
 
     @GetMapping("/orders")

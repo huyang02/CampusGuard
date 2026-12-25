@@ -1,6 +1,7 @@
 @import "./styles/keyline.wxss";
 @import "./styles/dashboard.wxss";
 @import "./styles/campus.wxss";
+@import "./styles/hazards.wxss";
 page{background:#f3f4f6;color:#111114;font-family:system-ui,-apple-system,sans-serif;font-size:30rpx;line-height:1.45}
 .app{box-sizing:border-box;min-height:100vh;padding:26rpx 32rpx calc(190rpx + env(safe-area-inset-bottom));background:#f3f4f6}
 .title{font-size:62rpx;font-weight:700;line-height:1.2;margin:4rpx 8rpx 26rpx}

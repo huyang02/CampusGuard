@@ -8,7 +8,7 @@ module.exports=({data,onLoad,onUnload,onShow,onHide,...methods})=>({
     backPage(){
       if(this.data.writing||this.data.uploading)return
       if(this.data.target)return this.triggerEvent('home')
-      if(this.data.opening||this.data.detail||this.data.compose)return this.back()
+      if(this.data.opening||this.data.detail||this.data.compose||this.data.mapPoint)return this.back()
       this.triggerEvent('home')
     }
   },
@@ -21,8 +21,8 @@ module.exports=({data,onLoad,onUnload,onShow,onHide,...methods})=>({
     hide(){onHide?.call(this)}
   },
   observers:{
-    'detail,compose,opening'(detail,compose,opening){
-      const nested=!!(detail||compose||opening)
+    'detail,compose,opening,mapPoint'(detail,compose,opening,mapPoint){
+      const nested=!!(detail||compose||opening||mapPoint)
       if(!!this.nested===nested)return
       this.nested=nested
       this.triggerEvent('depth',{nested})

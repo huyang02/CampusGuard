@@ -147,6 +147,7 @@ async function checkCampus({work,password,port,start,run,delay}) {
   run(read('sql/14_merge_grants.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
   run(read('sql/15_notice_grants.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
   run(read('sql/16_campus_login.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
+  run(read('sql/17_field_routes.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
   const stub=http.createServer((req,res)=>{
     const code=new URL(req.url,'http://localhost').searchParams.get('js_code')
     res.end(JSON.stringify({openid:'fixture-'+code}))
@@ -185,6 +186,27 @@ async function checkCampus({work,password,port,start,run,delay}) {
     await request('/notices',applicant,403)
     assert.ok((await request('/bindings/organizations',applicant)).find(a=>a.id==='2'))
     const admin=await login('M1'), outside=await login('M3')
+    {
+      const map='/orders/map?scope=managed',mine='/orders/map?scope=mine'
+      await request(map,null,401)
+      await request('/orders/map?scope=any',admin,422)
+      await request(map,await login('S1'),403)
+      await request(mine,admin,403)
+      assert.deepEqual((await request(map,outside)).items,[])
+      assert.deepEqual((await request(mine,await login('W1'))).items,[])
+      const emptyAnchor=await request(map,admin)
+      assert.equal(emptyAnchor.items.length,1)
+      assert.equal(emptyAnchor.items[0].pointId,'101')
+      assert.equal(emptyAnchor.items[0].openCount,1)
+      assert.equal(emptyAnchor.items[0].x,undefined)
+      run("INSERT INTO ci_point_anchor(point_id,model_version,building_key,floor_key,x,y,z) VALUES(101,'mengxi-light-v1','test','F1',-80,0,155),(101,'older','test','F1',0,0,0)")
+      const worker=await request(mine,await login('W2'))
+      assert.deepEqual(worker,await request(map,admin))
+      assert.equal(worker.items[0].x,-80)
+      assert.equal(worker.items[0].z,155)
+      assert.equal(worker.items[0].openCount,1)
+      console.log('PASS map: scope, open orders only, missing and versioned anchors')
+    }
     assert.deepEqual((await request('/me',admin)).overview,{admin:{closed:1,review:1}})
     assert.deepEqual((await request('/me',outside)).overview,{})
     assert.deepEqual((await request('/me',await login('W1'))).overview,{worker:{closed:1}})
@@ -506,7 +528,26 @@ async function testPlans(request,run,admin,inspector,outside,url) {
   const before=run('SELECT COUNT(*) FROM ci_plan')
   await write('/plans',{...weekly,points:[route[0],{...route[1],pointId:'201'}]},422)
   assert.equal(run('SELECT COUNT(*) FROM ci_plan'),before)
-  const plan=await write('/plans',weekly)
+  const input={name:'综合楼日巡',areaId:'2',version:0,points:route,requestId:randomUUID()}
+  await write('/routes',{...input,points:route.concat(route)},422)
+  await write('/routes',{...input,points:[{...route[0],pointId:'201'}]},422)
+  const saved=await write('/routes',input)
+  assert.deepEqual(await write('/routes',input),saved)
+  assert.equal((await request('/routes?areaId=2',admin)).items[0].id,saved.id)
+  await request('/routes',inspector,403)
+  const resource='/routes/'+saved.id
+  await request(resource,outside,404)
+  assert.equal((await request(resource,admin)).points[0].pointId,'101')
+  const using={...weekly,points:undefined,routeId:saved.id,routeVersion:1}
+  const plan=await write('/plans',using)
+  assert.equal((await request('/plans/'+plan.id,admin)).routeId,saved.id)
+  await write(resource+'/versions',{...input,version:1,points:[route[0]]})
+  await write('/plans',using,409)
+  assert.equal((await request(resource+'?version=1',admin)).points.length,2)
+  assert.equal((await request(resource,admin)).points.length,1)
+  await write(resource+'/retire',{version:2,reason:'测试停用'})
+  await write('/plans',{...using,routeVersion:2},409)
+  console.log('PASS reusable routes, snapshot, authorization and retirement')
   const publish='/plans/'+plan.id+'/publish'
   const window={version:0,from:day,to:'2030-01-13',requestId:randomUUID()}
   await write(publish,window,403,outside)
@@ -595,7 +636,12 @@ async function testPlans(request,run,admin,inspector,outside,url) {
     const details=()=>request('/tasks/'+autoId,inspector)
     const point=(await details()).points[0]
     const path='/task-points/'+point.id+'/verify'
-    const scan={requestId:randomUUID(),qrContent:first.qrContent,version:point.version}
+    const coords={latitude:32.195,longitude:119.468,version:first.version}
+    await write('/points/101/location',coords,403,outside)
+    await write('/points/101/location',{version:first.version,latitude:32},422)
+    const located=await write('/points/101/location',coords)
+    assert.equal((await details()).points[0].latitude,coords.latitude)
+    const scan={requestId:randomUUID(),qrContent:first.qrContent,version:point.version,accuracy:400,distance:1900}
     const send=(body,status=200,token=inspector)=>request(path,token,status,body)
     run("UPDATE ci_task SET start_at=UTC_TIMESTAMP()+INTERVAL 1 HOUR,due_at=UTC_TIMESTAMP()+INTERVAL 2 HOUR WHERE id="+Number(autoId))
     await send(scan,409)
@@ -611,7 +657,11 @@ async function testPlans(request,run,admin,inspector,outside,url) {
     assert.equal((await details()).status,'in_progress')
     assert.equal((await details()).checked,0)
     await send({...scan,requestId:randomUUID()},409)
-    const next=await write('/points/101/reissue',{version:first.version,reason:'测试换码'})
+    assert.equal(a.distance,1900)
+    assert.equal(a.accuracy,400)
+    const clearLocation=await write('/points/101/location',{version:located.version,clear:true})
+    assert.equal((await details()).points[0].latitude,undefined)
+    const next=await write('/points/101/reissue',{version:clearLocation.version,reason:'测试换码'})
     await send(scan,422)
     const refreshed=(await details()).points[0]
     assert.equal(refreshed.status,'pending')
@@ -1284,6 +1334,11 @@ async function testNotices(request,run,login){
   const list=await request('/notices?unread=true&size=100',a)
   const other=await request('/notices?unread=true&size=100',b)
   assert.equal(list.items.filter(n=>n.title==='同一事件').length,1)
+  const date=new Date(Date.parse(list.items.find(n=>n.title==='同一事件').createdAt)+28800000).toISOString().slice(0,10)
+  const search='/notices?keyword='+encodeURIComponent('同一事件')+'&from='+date+'&to='+date
+  assert.equal((await request(search+'&type=report',a)).total,1)
+  assert.equal((await request(search+'&type=task',a)).total,0)
+  await request('/notices?from=2030-01-02&to=2030-01-01',a,422)
   assert.equal(other.items.filter(n=>n.title==='同一事件').length,1)
   assert.ok(list.items.length>1&&list.items.every(n=>!n.read))
   assert.equal(list.total,(await request('/me',a)).unreadCount)

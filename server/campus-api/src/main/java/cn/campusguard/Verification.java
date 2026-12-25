@@ -72,6 +72,7 @@ public class Verification {
         var target=locked.target();
         String op="verifyPoint/"+id;
         String payload=body.version()+":"+body.qrContent();
+        if(body.accuracy()!=null) payload+=":"+body.accuracy()+":"+body.distance();
         if(!MessageDigest.isEqual(catalog.content(locked.physical(),locked.qr()).getBytes(StandardCharsets.UTF_8),
                                   body.qrContent().getBytes(StandardCharsets.UTF_8)))
             throw new Problem(422,"QR_MISMATCH","二维码不匹配或已换发，请核对点位");
@@ -84,8 +85,8 @@ public class Verification {
             throw new Problem(409,"VERSION_CONFLICT","点位状态已变化，请刷新");
         sql.update("""
             UPDATE ci_task_point SET status='verified',verified_by=?,verified_at=UTC_TIMESTAMP(3),
-              verified_qr_version=?,version=version+1 WHERE id=?
-            """,actor,locked.qr(),id);
+              verified_qr_version=?,location_accuracy=?,location_distance=?,version=version+1 WHERE id=?
+            """,actor,locked.qr(),body.accuracy(),body.accuracy()==null?null:body.distance(),id);
         sql.update("UPDATE ci_task SET status='in_progress',version=version+1 WHERE id=? AND status='pending'",locked.task());
         // JdbcTemplate writes do not evict the MyBatis transaction cache.
         session.clearCache();
