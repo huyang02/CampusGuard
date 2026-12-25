@@ -1,13 +1,23 @@
 const api=require('../../api/inspection')
 const ui=require('../../utils/ui')
 const live=require('../../api/live')
+const gestures=require('../../utils/page-navigation')
+const navigation=require('./navigation')
 Page({
   ...live,
-  data:{stats:null,inboxOpen:false,messageBusy:false,messageMore:false,messageError:'',unreadOnly:false,unreadCount:0,messages:[],worker:false,student:false,inspector:false,managed:false,dualRole:false,changeForm:null,previewing:'',submitting:false,live:false,scanning:false,scanError:'',busy:false,liveError:'',liveName:'',expanded:null,binding:'',personNo:'',organization:null,organizations:[],tasks:[],detail:null,roles:api.roles,tab:0,filter:0,ticks:Array.from({length:48},(_,i)=>i),choosing:false,error:''},
-  onLoad(q){if(q.mode==='live')return this.startLive();this.setData({tab:Number(q.tab)||0})},
+  ...gestures,
+  ...navigation,
+  data:{
+    ...live.initialData(),live:false,
+    roles:api.roles,tab:0,filter:0,ticks:Array.from({length:48},(_,i)=>i),choosing:false,error:''
+  },
+  onLoad(q){
+    if(q.mode==='live')return this.startLive(q.apiOrigin,q.phoneOrigin)
+    this.setData({tab:Number(q.tab)||0})
+  },
   onShow(){
     if(!this.data.live)return this.refresh()
-    if(this.data.inboxOpen)return this.refreshInbox()
+    if(this.data.inboxOpen&&!this.data.workTarget)return this.refreshInbox()
   },
   refresh(enter=false){
     const d=new Date()

@@ -1,3 +1,4 @@
+const {place}=require('./campus')
 const labels={
   dueTasks:'到期班次',completedTasks:'已完成班次',onTimeTasks:'按期完成班次',
   missedPoints:'漏巡点位',outstandingPoints:'尚未补巡',
@@ -52,7 +53,7 @@ module.exports=request=>({
         for(let page=1;;page++){
           const group=await request('/areas?size=100&page='+page,this.session)
           if(seq!==this.statsSeq)return
-          areas.push(...group.items)
+          areas.push(...group.items.map(a=>({...a,name:place(a.name)})))
           if(!group.items.length||areas.length>=group.total)break
         }
         if(!areas.length)throw new Error('当前暂无可统计的辖区')
@@ -98,7 +99,8 @@ module.exports=request=>({
       if(seq!==this.statsSeq)return
       const expected=s.report.tasks.concat(s.report.orders).find(row=>row.key===metric).count
       if(result.total!==expected)throw new Error('记录已变化，请返回概览刷新后重试')
-      this.setData({stats:{...next,busy:false,page,total:result.total,rows:page===1?result.items:s.rows.concat(result.items)}})
+      const items=result.items.map(row=>({...row,label:place(row.label)}))
+      this.setData({stats:{...next,busy:false,page,total:result.total,rows:page===1?items:s.rows.concat(items)}})
     }catch(err){if(seq===this.statsSeq)this.statsFailure(err)}
   },
   async statsRecord(e){
@@ -107,7 +109,7 @@ module.exports=request=>({
     const row=s.rows.find(r=>r.id===e.currentTarget.dataset.id)
     if(!row)return
     if(row.entity==='order'){
-      return wx.navigateTo({url:'/pages/dispatch/index?scope=managed&targetId='+row.id})
+      return this.openWorkDetail('dispatch','managed',row.id)
     }
     const task=row.taskId||row.id
     this.setData({stats:null,detail:null})

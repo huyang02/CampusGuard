@@ -2,6 +2,7 @@ package cn.campusguard;
 
 import com.fasterxml.jackson.databind.*;
 import com.ruoyi.common.core.redis.RedisCache;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.net.*;
@@ -40,7 +41,9 @@ public class MobileApi {
     private final Verification verification;
     private final Notices notices;
     private final Statistics statistics;
-    public MobileApi(Statistics statistics,Notices notices,Orders orders,Reports reports,ReportQueries reportQueries,PointChanges changes, Inspections inspections, Photos photos, Verification verification, PlanQueries queries, Planning planning, PointCatalog catalog, Bindings bindings, CampusMapper db, RedisCache sessions, ObjectMapper json) {
+    private final StudentAccounts students;
+    public MobileApi(StudentAccounts students,Statistics statistics,Notices notices,Orders orders,Reports reports,ReportQueries reportQueries,PointChanges changes, Inspections inspections, Photos photos, Verification verification, PlanQueries queries, Planning planning, PointCatalog catalog, Bindings bindings, CampusMapper db, RedisCache sessions, ObjectMapper json) {
+        this.students=students;
         this.statistics=statistics;
         this.notices=notices;
         this.orders=orders;
@@ -112,32 +115,83 @@ public class MobileApi {
     @PostMapping("/sessions/wechat")
     public Object login(@Valid @RequestBody Login login) throws Exception {
         long id=bindings.resolve(openId(login.code()));
+        return issue(id,id,null);
+    }
+
+    record StudentLogin(@NotBlank @Pattern(regexp="[0-9]{4,32}") String personNo,
+                        @NotBlank @Size(max=128) String password) {}
+    record ChangePassword(@NotBlank @Size(max=128) String currentPassword,
+                          @NotBlank @Size(min=15,max=128) String newPassword) {}
+
+    // The HTTPS development gateway connects over loopback. Never accept passwords on the LAN listener.
+    private void requirePrivateTransport(HttpServletRequest request) {
+        if(!request.isSecure() && !"127.0.0.1".equals(request.getRemoteAddr()) && !"0:0:0:0:0:0:0:1".equals(request.getRemoteAddr()))
+            throw new Problem(403,"HTTPS_REQUIRED","请使用 HTTPS 或本机模拟器登录");
+    }
+
+    @PostMapping("/sessions/student")
+    public Object loginStudent(@Valid @RequestBody StudentLogin input,HttpServletRequest request) {
+        requirePrivateTransport(request);
+        var account=students.authenticate(input);
+        return issue(account.id(),account.session(),account.initial());
+    }
+
+    @PostMapping("/me/password")
+    public Object changePassword(@RequestHeader(value="Authorization",required=false) String header,
+                                 @Valid @RequestBody ChangePassword input,HttpServletRequest request) {
+        requirePrivateTransport(request);
+        String key=sessionKey(header);
+        Object cached=sessions.getCacheObject(key);
+        if(cached==null) throw expired();
+        if(!(cached instanceof String session)) throw denied();
+        var account=students.change(session,input);
+        sessions.deleteObject(key);
+        return issue(account.id(),account.session(),false);
+    }
+
+    private Object issue(long id,Object identity,Boolean recommend) {
         var profile=profile(id);
         String token=UUID.randomUUID().toString();
-        sessions.setCacheObject("cg:session:"+token,id,3600,TimeUnit.SECONDS);
-        return Map.of("sessionToken",token,"expiresAt",Instant.now().plusSeconds(3600),"profile",profile);
+        sessions.setCacheObject("cg:session:"+token,identity,3600,TimeUnit.SECONDS);
+        var response=new HashMap<String,Object>(Map.of("sessionToken",token,"expiresAt",Instant.now().plusSeconds(3600),"profile",profile));
+        if(recommend!=null) response.put("passwordChangeRecommended",recommend);
+        return response;
+    }
+
+    private String sessionKey(String header) {
+        if(header==null || !header.matches("Bearer [a-f0-9-]{36}")) throw expired();
+        return "cg:session:"+header.substring(7);
+    }
+
+    @PostMapping("/sessions/logout")
+    public Map<String,Boolean> logout(@RequestHeader(value="Authorization",required=false) String header) {
+        // One deletion, even if the previous response was lost or the binding changed.
+        sessions.deleteObject(sessionKey(header));
+        return Map.of("signedOut",true);
     }
 
     private long user(String header) {
-        if(header==null || !header.matches("Bearer [a-f0-9-]{36}")) throw expired();
-        Long id=sessions.getCacheObject("cg:session:"+header.substring(7));
-        if(id==null || db.profile(id)==null) throw expired();
-        return id;
+        Object cached=sessions.getCacheObject(sessionKey(header));
+        if(cached instanceof String session) return students.active(session).id();
+        if(!(cached instanceof Number id) || db.profile(id.longValue())==null) throw expired();
+        return id.longValue();
     }
 
     private Map<String,Object> profile(long id) {
         var result=db.profile(id);
         if(result==null) throw denied();
-        result.put("grants","approved".equals(result.get("binding"))?db.grants(id):List.of());
+        boolean approved="approved".equals(result.get("binding"));
+        result.put("grants",approved?db.grants(id):List.of());
+        if(approved){
+            result.put("unreadCount",notices.unread(id));
+            result.put("overview",reportQueries.overview(id));
+        }
         return result;
     }
 
     @GetMapping("/me")
     public Object me(@RequestHeader(value="Authorization",required=false) String header) {
-        long actor=user(header);
-        var me=profile(actor);
-        if("approved".equals(me.get("binding")))me.put("unreadCount",notices.unread(actor));
-        return me;
+        return profile(user(header));
     }
 
     private long recipient(String header){
@@ -312,19 +366,23 @@ public class MobileApi {
 
     @Value("${campus.public-origin:http://127.0.0.1:${server.port}}")
     private String publicOrigin;
+    @Value("${campus.preview-address:}")
+    private String previewAddress;
     @Value("${campus.preview-seconds:120}")
     private int previewSeconds;
 
     @GetMapping("/attachments/{id}")
     public ResponseEntity<?> preview(@RequestHeader(value="Authorization",required=false) String header,
-                                     @PathVariable long id) {
+                                     @PathVariable long id, jakarta.servlet.http.HttpServletRequest request) {
         long actor=user(header);
         photos.readable(actor,id);
+        String origin=previewAddress.equals(request.getLocalAddr())
+            ? "http://"+previewAddress+":"+request.getLocalPort() : publicOrigin;
         String ticket=UUID.randomUUID().toString();
         Instant expires=Instant.now().plusSeconds(previewSeconds);
         sessions.setCacheObject("cg:preview:"+id+":"+ticket,actor,previewSeconds,TimeUnit.SECONDS);
         return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
-            .body(Map.of("url",publicOrigin+"/api/v1/attachments/"+id+"/image/"+ticket,"expiresAt",expires));
+            .body(Map.of("url",origin+"/api/v1/attachments/"+id+"/image/"+ticket,"expiresAt",expires));
     }
 
     @GetMapping("/attachments/{id}/image/{ticket}")
@@ -501,7 +559,9 @@ public class MobileApi {
             case "managed" -> "admin";
             default -> throw new Problem(422,"INVALID_SCOPE","范围无效");
         };
-        if(!"approved".equals(profile(id).get("binding")) || db.grants(id).stream().noneMatch(g -> value.equals(g.get("role")))) throw denied();
+        var account=db.profile(id);
+        if(account==null || !"approved".equals(account.get("binding"))
+                || db.grants(id).stream().noneMatch(g -> value.equals(g.get("role")))) throw denied();
         return value;
     }
 

@@ -1,96 +1,30 @@
+const {place}=require('./campus')
 // Only the WeChat runtime uses this transport. No local demo fallback.
 const statistics=require('./statistics')
 const inbox=require('./inbox')
 const drafts=require('./drafts')
 const changes=require('./point-changes')
-const {base,request,upload,login,previewPhoto}=require('./transport')
-function issue(item){
-  if(!item.verdict)return '请选择正常或异常'
-  if(item.verdict==='normal')return ''
-  if(!item.note.trim())return '请说明异常位置和现场情况'
-  if(item.uploading)return '照片上传中，请稍候'
-  if(item.photos.some(p=>!p.fileId||Date.parse(p.expiresAt)<=Date.now()))return '请重试失败的照片或重新拍摄'
-  if(item.photos.length<item.minAbnormalPhotos)return '请至少拍摄 '+item.minAbnormalPhotos+' 张照片'
-  return ''
-}
-function updateChecks(point){
-  point.missing=point.items.filter(i=>issue(i)).length
-  point.submitError=''
-}
-function presentRecord(point,{receipt,items}){
-  const pending=receipt.reports.filter(r=>!r.orderId).length
-  const orders=receipt.reports.length-pending
-  const summary=[orders?orders+' 张工单已创建':'',pending?pending+' 项上报已收到，待核实':''].filter(Boolean)
-  return {
-    summary:summary.join(' · ')||'全部正常',
-    remaining:receipt.remaining,
-    entries:items.map(i=>{
-      const definition=point.items.find(d=>d.key===i.key)
-      const report=receipt.reports.find(r=>r.itemKey===i.key)
-      return {key:i.key,name:definition?.name||i.key,note:i.note||'',
-        result:i.verdict==='abnormal'?'异常':'正常',
-        fileIds:i.fileIds||[],
-        evidence:report?'上报 #'+report.reportId+' · '+i.fileIds.length+' 张照片':''}
-    })
-  }
-}
-function preparePoint(p,page){
-  const cache=page.checks
-  const editable=(p.actions||[]).includes('fill')
-  p.editable=editable
-  drafts.restore(page,p)
-  const key=p.id+':'+p.version
-  const items=p.items.map((item,index)=>{
-    const old=editable&&cache[key]?.[index]
-    if(old&&old.key===item.key){
-      old.photos=old.photos.filter(photo=>{
-        if(!photo.path&&photo.fileId&&Date.parse(photo.expiresAt)<=Date.now()){
-          old.error='照片暂存已过期，请重新拍摄'
-          return false
-        }
-        return true
-      })
-      for(const photo of old.photos){
-        if(photo.fileId&&Date.parse(photo.expiresAt)<=Date.now()){
-          delete photo.fileId
-          photo.requestId='photo-'+Date.now()+'-'+index+'-'+Math.random()
-          photo.error='暂存已过期'
-        }
-      }
-      return old
-    }
-    return {...item,editable,photos:[],note:'',verdict:'',error:''}
-  })
-  if(editable)cache[key]=items
-  const operation=(p.actions||[]).find(a=>['block','transfer','makeup'].includes(a))||''
-  const point={...p,operation,editable,items,label:labels[p.status],canScan:(p.actions||[]).includes('verify')}
-  if(editable)updateChecks(point)
-  return point
-}
-const labels={pending:'待执行',in_progress:'进行中',completed:'已完成',cancelled:'已取消',
-  inspected:'已实查',verified:'已核验',blocked:'无法进入',makeup:'待补巡'}
-const shanghaiTime=value=>new Date(Date.parse(value)+8*3600000).toISOString()
-function decorate(t){
-  const start=shanghaiTime(t.startAt), end=shanghaiTime(t.dueAt)
-  const tomorrow=start.slice(0,10)!==end.slice(0,10)
-  return {...t,label:t.overdue?'已逾期':labels[t.status],
-    shift:({AM:'早班',PM:'晚班',NIGHT:'夜班'})[t.shiftKey]||t.shiftKey,
-    place:t.areaName||'区域 '+t.areaId,progress:t.total?100*t.checked/t.total:0,
-    hours:start.slice(11,16)+' – '+(tomorrow?'次日 ':'')+end.slice(11,16)}
-}
+const transport=require('./transport')
+const {request,upload,login,previewPhoto}=transport
+const {issue,updateChecks,presentRecord,preparePoint,labels,decorate}=require('./task-model')
+
+const account=require('./account')
+const dashboard=require('./dashboard')
 module.exports={
+  initialData:account.initialData,
+  ...account.actions,
   ...changes(request,upload),
   ...inbox(request),
   ...statistics(request),
   changeSequence:0,
-  openDispatch(e){
-    if(!this.data.busy)wx.navigateTo({url:'/pages/dispatch/index?scope='+e.currentTarget.dataset.scope})
-  },
-  openReports(e){
-    if(!this.data.busy)wx.navigateTo({url:'/pages/intake/index?scope='+e.currentTarget.dataset.scope})
-  },
-  startLive(){
+  startLive(apiOrigin,phoneOrigin){
+    try{transport.configurePreview(apiOrigin,phoneOrigin)}
+    catch(error){
+      this.setData({live:true,liveError:error.message,invalidPreview:true})
+      return
+    }
     this.setData({live:true,liveDate:new Date(Date.now()+28800000).toISOString().slice(0,10)})
+    if(transport.signedOut())return this.setData({signedOut:true})
     return this.loadLive()
   },
   pickOrganization(e){
@@ -200,15 +134,25 @@ module.exports={
   editCheck(e){
     if(this.data.submitting)return
     const {detail,expanded}=this.data
-    const point=detail&&detail.points.find(p=>p.id===expanded)
-    const item=point?.items[Number(e.currentTarget.dataset.idx)]
+    const index=detail?.points.findIndex(p=>p.id===expanded)
+    const point=detail?.points[index]
+    const itemIndex=Number(e.currentTarget.dataset.idx)
+    const item=point?.items[itemIndex]
     if(!item?.editable)return
-    if(e.detail?.value!==undefined)item.note=e.detail.value
-    else item.verdict=e.currentTarget.dataset.verdict
+    const field=e.detail?.value!==undefined?'note':'verdict'
+    item[field]=field==='note'?e.detail.value:e.currentTarget.dataset.verdict
     item.validation=''
     updateChecks(point)
     drafts.save(this,point)
-    this.setData({detail})
+    const path='detail.points['+index+']'
+    const entry=path+'.items['+itemIndex+']'
+    this.setData({
+      [entry+'.'+field]:item[field],
+      [entry+'.validation']:'',
+      [path+'.submitError']:'',
+      [path+'.missing']:point.missing,
+      [path+'.draftHint']:point.draftHint||''
+    })
   },
   async evidence(e){
     if(this.data.submitting)return
@@ -357,8 +301,14 @@ module.exports={
       if(seq===this.seq&&this.data.detail)this.setData({detail})
     }
   },
+  toggleMap(){this.setData({mapOpen:!this.data.mapOpen})},
+  openLocation(){
+    const ref=this.data.detail?.reference
+    if(ref)wx.openLocation({...ref,fail:()=>wx.showToast({title:'地图未打开，请稍后重试',icon:'none'})})
+  },
   openTask(e){return this.loadLive(e.currentTarget.dataset.id)},
   backToTasks(){
+    if(this.data.submitting||this.data.scanning||this.data.changeForm?.uploading)return
     const stats=this.statsReturn
     this.statsReturn=null
     this.setData({detail:null})
@@ -368,45 +318,51 @@ module.exports={
     return this.loadStatsRows(stats.metric,1)
   },
   retryLive(){return this.loadLive(this.liveTaskId)},
-  async loadLive(taskId){
+  async loadLive(taskId,explicit=false){
+    if(this.unloaded||(this.data.signedOut&&!explicit))return
     if(!taskId)this.statsReturn=null
+    if(this.data.mapOpen&&taskId!==this.liveTaskId)this.setData({mapOpen:false})
     this.liveTaskId=taskId
     const seq=this.seq=(this.seq||0)+1
     this.setData({busy:true,liveError:'',scanError:'',changeForm:null})
     try {
-      const token=this.session||await login()
+      const fresh=!this.session || this.expiresAt<=Date.now()+30000
+      if(fresh&&this.data.studentSession)return this.expireStudent()
+      const auth=fresh?await login(explicit):{sessionToken:this.session}
       if(seq!==this.seq)return
+      const token=auth.sessionToken
       this.session=token
-      const me=await request('/me',token)
+      if(fresh){
+        this.expiresAt=Date.parse(auth.expiresAt)
+        this.sessionBase=transport.base
+      }
+      const me=auth.profile||await request('/me',token)
       if(seq!==this.seq)return
-      const owner=me.id?'campus:live:v1:'+base+':'+me.id:null
+      if(explicit)this.setData({signedOut:false,logoutHint:''})
+      const owner=me.id?'campus:live:v1:'+transport.base+':'+me.id:null
       if(this.draftOwner!==owner){
         this.draftOwner=owner
         this.checks={}
         this.attempts={}
         this.pendingScan=null
-        this.setData({tasks:[],detail:null,liveName:''})
+        if(this.data.liveName)this.setData({...account.initialData(),busy:true})
       }
       if(me.binding!=='approved'){
         this.checks={}
         this.attempts={}
         const organizations=me.binding==='pending'?[]:await request('/bindings/organizations',token)
-        if(seq===this.seq)this.setData({binding:me.binding,organizations,liveName:'',tasks:[],detail:null,busy:false})
+        if(seq===this.seq)this.setData({...account.initialData(),binding:me.binding,organizations:organizations.map(o=>({...o,name:place(o.name)}))})
         return
       }
-      const inspector=me.grants.some(g=>g.role==='inspector')
-      const admin=me.grants.some(g=>g.role==='admin')
-      const student=me.grants.some(g=>g.role==='student')
-      const worker=me.grants.some(g=>g.role==='worker')
-      this.setData({student,inspector,worker,unreadCount:me.unreadCount||0})
-      if(!inspector&&!admin){
+      const profile=account.profileState(me,this.data.managed,this.data.activeRole)
+      if(profile.binding==='noTasks'){
         this.checks={}
         this.attempts={}
-        this.setData({binding:'noTasks',liveName:me.name,tasks:[],detail:null,busy:false})
+        this.setData({...profile,tasks:[],detail:null,busy:false,meter:dashboard(profile,me.overview,[])})
         return
       }
-      const managed=admin&&(!inspector||!!this.data.managed)
-      this.setData({binding:'approved',managed,dualRole:admin&&inspector})
+      const {managed}=profile
+      this.setData(profile)
       const date=this.data.liveDate
       let update
       if(taskId){
@@ -419,18 +375,20 @@ module.exports={
         const tasks=[]
         for(let page=1;;page++){
           const result=await request('/tasks?size=100&page='+page+'&from='+date+'&to='+date+(managed?'&scope=managed':''),token)
+          if(seq!==this.seq)return
           tasks.push(...result.items.map(decorate))
           if(!result.items.length||tasks.length>=result.total)break
         }
-        update={tasks,detail:null}
+        update={tasks,detail:null,meter:dashboard(profile,me.overview,tasks)}
       }
-      if(seq===this.seq)this.setData({...update,liveName:me.name,busy:false})
+      if(seq===this.seq)this.setData({...update,busy:false})
     }catch(e){
       if(seq!==this.seq)return
       const clear=[401,403,404].includes(e.statusCode)
+      if(clear&&this.data.studentSession)return this.expireStudent()
       if(clear){this.checks={};this.attempts={};this.session=null;this.liveTaskId=null}
-      this.setData({busy:false,liveError:e.message,...(clear?{detail:null,tasks:[],liveName:''}:{})})
+      this.setData({...(clear?account.initialData():{}),busy:false,liveError:e.message,signedOut:!!this.data.signedOut})
     }
   },
-  onUnload(){this.statsSeq++;this.unloaded=true;this.seq=(this.seq||0)+1;this.session=null}
+  onUnload(){this.finishListFade();this.statsSeq++;this.unloaded=true;this.seq=(this.seq||0)+1;this.session=null}
 }

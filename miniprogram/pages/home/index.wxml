@@ -1,12 +1,32 @@
-<view class="app">
-  <view wx:if="{{live}}" class="rise">
-    <view class="brand flex">
-      <text>CampusGuard · {{liveName || '微信登录'}}</text>
-      <button wx:if="{{liveName && !inboxOpen && !detail && !stats}}" class="circle" aria-label="消息中心，{{unreadCount}} 条未读" bindtap="openInbox" disabled="{{busy}}">
-        <view class="bell"></view><view wx:if="{{unreadCount}}" class="unread"></view>
+<view class="app" bindtouchstart="backSwipeStart" bindtouchend="backSwipeEnd" bindtouchcancel="backSwipeCancel">
+  <view wx:if="{{live && signedOut}}" class="sign-in">
+    <view class="brand live-brand">CampusGuard</view>
+    <view class="title enter">{{signingOut?'正在退出…':'校安巡检'}}</view>
+    <view class="panel enter step1">
+      <view class="school-label">{{campusName}}</view>
+      <view class="name">{{studentForm?'学号登录':'校园身份登录'}}</view>
+      <view class="hint">{{studentForm?'使用校安巡检演示账号，请勿输入学校统一认证密码。':'管理及巡检人员使用微信登录，首次使用需绑定校园身份。'}}</view>
+      <view wx:if="{{logoutHint}}" class="hint check-error">{{logoutHint}}</view>
+      <view wx:if="{{liveError}}" class="hint check-error">{{liveError}}</view>
+      <form wx:if="{{studentForm}}" bindsubmit="submitStudent">
+        <input class="auth-field" name="personNo" type="number" maxlength="32" placeholder="学号" />
+        <input class="auth-field" name="password" password="true" maxlength="128" placeholder="密码" />
+        <button class="primary" form-type="submit" loading="{{busy}}" disabled="{{busy || signingOut}}">登录</button>
+      </form>
+      <button wx:if="{{!studentForm}}" class="primary wechat-login" type="primary" bindtap="signIn" loading="{{busy}}" disabled="{{busy || signingOut}}"><view wx:if="{{!busy}}" class="glyph k-wechat"></view>{{busy?'登录中…':'微信登录'}}</button>
+      <button class="other-login" bindtap="toggleLogin" disabled="{{busy || signingOut}}">{{studentForm?'返回微信登录':'师生学号登录'}}</button>
+    </view>
+  </view>
+  <view wx:if="{{live && !signedOut}}" class="live-shell">
+    <view class="brand flex live-brand">
+      <text>CampusGuard · {{liveTab===3?'个人中心':liveName || '微信登录'}}{{liveTab!==3 && liveName && roleLabel?' · '+roleLabel:''}}</text>
+      <button wx:if="{{liveName && liveTab===0 && !inboxOpen && !detail && !stats}}" class="circle" aria-label="消息中心，{{unreadCount}} 条未读" bindtap="openInbox" disabled="{{busy}}">
+        <view class="glyph k-bell"></view><view wx:if="{{unreadCount}}" class="unread">{{unreadCount>99?'99+':unreadCount}}</view>
       </button>
     </view>
-    <view wx:if="{{stats}}" class="rise stats-view">
+    <view wx:if="{{stats && !workTarget}}" class="rise stats-view">
+      <button wx:if="{{stats.metric}}" class="stats-back" bindtap="statsBack">‹　返回统计概览</button>
+      <button wx:else class="stats-back" bindtap="closeStats">‹　返回辖区班次</button>
       <view class="title">{{stats.metric?stats.heading:'辖区统计'}}</view>
       <view wx:if="{{!stats.metric}}">
         <view wx:if="{{stats.area}}" class="panel">
@@ -64,48 +84,91 @@
         <view class="check-error">{{stats.error}}</view>
         <button wx:if="{{!stats.metric}}" bindtap="statsRefresh">重试</button>
       </view>
-      <button wx:if="{{stats.metric}}" bindtap="statsBack">返回统计概览</button>
-      <button wx:else bindtap="closeStats">返回辖区班次</button>
     </view>
-    <view wx:if="{{inboxOpen}}" class="rise inbox">
-      <view class="title">消息中心</view>
-      <view class="pair segment">
+    <view wx:if="{{inboxOpen && !workTarget}}" class="inbox">
+      <view class="title enter">消息中心</view>
+      <view class="pair segment enter step1">
         <view class="slider {{unreadOnly?'bad':'good'}}"></view>
-        <button class="{{unreadOnly?'':'ok'}}" bindtap="filterInbox" data-filter="all" disabled="{{messageBusy}}">全部</button>
-        <button class="{{unreadOnly?'warn':''}}" bindtap="filterInbox" data-filter="unread" disabled="{{messageBusy}}">未读 {{unreadCount}}</button>
+        <button class="{{unreadOnly?'':'ok'}}" bindtap="filterInbox" data-filter="all" disabled="{{messageWriting}}">全部</button>
+        <button class="{{unreadOnly?'warn':''}}" bindtap="filterInbox" data-filter="unread" disabled="{{messageWriting}}">未读 {{unreadCount}}</button>
       </view>
-      <view class="flex inbox-tools">
-        <button bindtap="refreshInbox" disabled="{{messageBusy}}" loading="{{messageBusy}}">刷新</button>
+      <view class="flex inbox-tools enter step2">
+        <button bindtap="refreshInbox" disabled="{{messageBusy}}" loading="{{messageBusy && !fading}}">刷新</button>
         <button bindtap="readInbox" disabled="{{messageBusy || !unreadCount || !messages.length}}">全部已读</button>
       </view>
-      <view wx:if="{{messageError}}" class="panel check-error">{{messageError}}</view>
-      <view wx:if="{{messages.length}}" class="panel list">
-        <view wx:for="{{messages}}" wx:key="id" class="line message" data-id="{{item.id}}" bindtap="visitMessage">
-          <view class="name {{item.read?'inbox-read':''}}">
-            <view>{{item.title}}</view>
-            <view class="muted">{{item.label}} · {{item.time}}</view>
+      <view class="results-wrap">
+        <view id="message-results" class="list-results {{fading?'leaving':''}}" bindtransitionend="finishListFade">
+          <view wx:if="{{messageError}}" class="panel check-error">{{messageError}}</view>
+          <view wx:if="{{messages.length}}" class="panel list">
+            <view wx:for="{{messages}}" wx:key="id" class="line message" data-id="{{item.id}}" bindtap="visitMessage">
+              <view class="well {{item.read?'seen':''}}"><view class="glyph k-{{item.targetType==='task'?'route':item.targetType==='order'?'clipboard-alert':item.targetType==='report'?'file-text':'mail'}}"></view></view>
+              <view class="name {{item.read?'inbox-read':''}}">
+                <view>{{item.title}}</view>
+                <view class="muted">{{item.label}} · {{item.time}}</view>
+              </view>
+              <view wx:if="{{!item.read}}" class="pin unread-pin" aria-label="未读"></view>
+              <text class="muted">›</text>
+            </view>
           </view>
-          <view wx:if="{{!item.read}}" class="pin" aria-label="未读"></view>
-          <text class="muted">›</text>
+          <view wx:if="{{!messages.length && (!messageBusy || fading) && !messageError}}" class="panel muted">{{shownUnreadOnly?'没有未读消息':'暂时没有消息'}}</view>
+          <button wx:if="{{messagePage>1}}" bindtap="previousInbox" disabled="{{messageBusy}}">上一页</button>
+          <button wx:if="{{messageMore}}" bindtap="moreInbox" disabled="{{messageBusy}}">下一页</button>
+        </view>
+        <view wx:if="{{fading}}" class="filter-wait muted">正在读取…</view>
+      </view>
+    </view>
+    <order-panel wx:if="{{workKind==='dispatch'}}" class="work-panel" entry="{{workScope}}" target="{{workTarget}}" bindchanged="workChanged" binddepth="workDepth" bindhome="workHome"></order-panel>
+    <report-panel wx:if="{{workKind==='intake'}}" class="work-panel" entry="{{workScope}}" target="{{workTarget}}" bindchanged="workChanged" binddepth="workDepth" bindhome="workHome"></report-panel>
+    <view wx:if="{{!inboxOpen && !stats && liveTab!==3 && !workKind}}">
+    <view wx:if="{{!binding}}" class="panel">
+      <view class="name">{{liveName?(busy?'正在更新岗位…':'岗位加载失败'):(busy?'正在登录…':'登录未完成')}}</view>
+      <view wx:if="{{liveError}}" class="hint">{{liveError}}</view>
+      <button wx:if="{{!busy && !invalidPreview}}" class="primary" bindtap="retryLive">重试</button>
+    </view>
+    <view wx:if="{{!detail && (binding==='approved' || binding==='noTasks')}}">
+      <view class="title enter">{{liveTab===1?'巡检记录':managed?'管理工作台':inspector?'我的班次':student||worker?'校园安全':'我的身份'}}</view>
+      <view wx:if="{{dualRole}}" class="pair segment enter step1">
+        <view class="slider {{managed?'bad':'good'}}"></view>
+        <button class="{{managed?'':'ok'}}" data-scope="mine" bindtap="switchScope">本人巡检</button>
+        <button class="{{managed?'warn':''}}" data-scope="managed" bindtap="switchScope">辖区调度</button>
+      </view>
+      <view wx:if="{{meter && !busy && !liveError && liveTab===0}}" class="panel dashboard enter step2">
+        <view class="flex">
+          <view class="metric">
+            <view class="muted">{{meter.title}}</view>
+            <view class="number {{meter.done>999?'compact':''}}">{{meter.done}}<text class="unit"> / {{meter.total}} {{meter.unit}}</text></view>
+            <view class="status"><view class="dot {{meter.total?'positive':''}}"></view>{{meter.status}}{{inspector && !managed?' · '+liveDate:''}}</view>
+          </view>
+          <view class="dial">
+            <view wx:for="{{ticks}}" wx:key="*this" class="tick {{meter.lit>item?'ink':''}}" style="transform:rotate({{item*7.5}}deg);animation-delay:{{item*8}}ms"></view>
+            <view class="percent">{{meter.total?meter.percent:'—'}}<text wx:if="{{meter.total}}" class="pct">%</text></view>
+          </view>
+        </view>
+        <view class="stats">
+          <view wx:for="{{meter.rows}}" wx:key="label">{{item.label}}<text class="value">{{item.count}}</text></view>
         </view>
       </view>
-      <view wx:if="{{!messages.length && !messageBusy && !messageError}}" class="panel muted">{{unreadOnly?'没有未读消息':'暂时没有消息'}}</view>
-      <button wx:if="{{messageMore && messages.length}}" bindtap="moreInbox" disabled="{{messageBusy}}">加载更多</button>
-      <button bindtap="closeInbox" disabled="{{messageBusy}}">返回首页</button>
+      <view wx:if="{{binding==='approved' && !busy && !liveError && liveTab===0 && (managed || worker || student)}}" class="shortcuts enter step3">
+        <button wx:if="{{managed}}" bindtap="openReports" data-scope="inbox"><view class="well"><view class="glyph k-inbox"></view></view>上报受理</button>
+        <button wx:if="{{managed}}" bindtap="openDispatch" data-scope="managed"><view class="well"><view class="glyph k-clipboard-list"></view></view>辖区工单</button>
+        <button wx:if="{{managed}}" bindtap="openStats"><view class="well"><view class="glyph k-chart-column"></view></view>辖区统计</button>
+        <button wx:if="{{student}}" bindtap="openReports" data-scope="new"><view class="well"><view class="glyph k-camera"></view></view>随手拍</button>
+        <button wx:if="{{student}}" bindtap="openReports" data-scope="mine"><view class="well"><view class="glyph k-file-text"></view></view>我的上报</button>
+        <button wx:if="{{worker}}" bindtap="openDispatch" data-scope="mine"><view class="well"><view class="glyph k-wrench"></view></view>我的工单</button>
+      </view>
     </view>
-    <view wx:if="{{!inboxOpen && !stats}}">
-    <view wx:if="{{binding && binding!=='approved'}}" class="rise">
-      <view class="title">{{binding==='noTasks'?(student||worker?'校园安全':'我的身份'):'绑定校园身份'}}</view>
-      <view wx:if="{{binding==='noTasks' && worker}}" class="panel">
+    <view wx:if="{{binding && binding!=='approved'}}">
+      <view wx:if="{{binding!=='noTasks'}}" class="title enter">绑定校园身份</view>
+      <view wx:if="{{binding==='noTasks' && worker}}" class="action-area enter step3">
         <view class="section">整改任务</view>
         <view class="hint">查看分配给你的隐患、现场照片和整改期限。</view>
-        <button class="primary" bindtap="openDispatch" data-scope="mine">我的工单</button>
+        <button class="primary" bindtap="openDispatch" data-scope="mine"><view class="glyph k-wrench"></view>我的工单</button>
       </view>
-      <view wx:if="{{binding==='noTasks' && student}}" class="panel">
+      <view wx:if="{{binding==='noTasks' && student}}" class="action-area enter step3">
         <view class="section">发现隐患</view>
         <view class="hint">选择现场点位，拍下异常情况。提交后可在我的上报中查看处理进度。</view>
-        <button class="primary" bindtap="openReports" data-scope="new">随手拍</button>
-        <button bindtap="openReports" data-scope="mine">我的上报</button>
+        <button class="primary" bindtap="openReports" data-scope="new"><view class="glyph k-camera"></view>随手拍</button>
+        <button bindtap="openReports" data-scope="mine"><view class="glyph k-file-text"></view>我的上报</button>
       </view>
       <view wx:if="{{binding==='pending' || (binding==='noTasks' && !student && !worker)}}" class="panel">
         <view class="section">{{binding==='pending'?'等待管理员审核':'身份已确认'}}</view>
@@ -123,27 +186,19 @@
         <button class="primary" bindtap="submitBinding" disabled="{{busy}}" loading="{{busy}}">提交绑定申请</button>
       </view>
       <view wx:if="{{liveError}}" class="hint gutter">{{liveError}}</view>
+      <button wx:if="{{liveError && binding==='noTasks' && (student || worker)}}" bindtap="retryLive" disabled="{{busy}}">重试</button>
       <button wx:if="{{(!student && !worker) || binding!=='noTasks'}}" bindtap="refreshBinding" disabled="{{busy}}">刷新审核状态</button>
     </view>
-    <view wx:else>
-    <view class="title">{{detail ? '班次详情' : managed?'辖区班次':'我的班次'}}</view>
-    <view wx:if="{{dualRole && !detail}}" class="pair segment">
-      <view class="slider {{managed?'bad':'good'}}"></view>
-      <button class="{{managed?'':'ok'}}" data-scope="mine" bindtap="switchScope">本人巡检</button>
-      <button class="{{managed?'warn':''}}" data-scope="managed" bindtap="switchScope">辖区调度</button></view>
-    <view wx:if="{{!detail && !busy && !liveError}}" class="pair">
-      <button wx:if="{{managed}}" bindtap="openReports" data-scope="inbox">上报受理 ›</button>
-      <button wx:if="{{!managed || student}}" bindtap="openReports" data-scope="mine">我的上报 ›</button>
-      <button wx:if="{{student}}" bindtap="openReports" data-scope="new">随手拍</button>
+    <button wx:if="{{binding && binding!=='approved' && binding!=='noTasks'}}" class="logout" bindtap="confirmLogout" disabled="{{busy}}">退出登录</button>
+    <view wx:if="{{binding==='approved'}}">
+    <button wx:if="{{detail}}" class="page-back" bindtap="backPage" disabled="{{submitting}}">‹　返回上一页</button>
+    <view wx:if="{{detail}}" class="title enter">班次详情</view>
+    <view wx:if="{{!detail}}" class="schedule flex enter step3">
+      <view>{{managed?'辖区班次':'班次安排'}}</view>
+      <picker disabled="{{submitting || busy}}" mode="date" value="{{liveDate}}" bindchange="changeDate">
+        <view class="date-link"><view class="glyph k-calendar-days"></view>{{liveDate}}<view class="glyph k-chevron-right"></view></view>
+      </picker>
     </view>
-    <view wx:if="{{!detail && !busy && !liveError && (managed || worker)}}" class="pair dispatch-entry">
-      <button wx:if="{{managed}}" bindtap="openDispatch" data-scope="managed">辖区工单 ›</button>
-      <button wx:if="{{worker}}" bindtap="openDispatch" data-scope="mine">我的工单 ›</button>
-      <button wx:if="{{managed}}" bindtap="openStats">辖区统计 ›</button>
-    </view>
-    <picker disabled="{{submitting}}" mode="date" value="{{liveDate}}" bindchange="changeDate">
-      <view class="panel flex">{{liveDate}}<text class="muted">更改日期 ›</text></view>
-    </picker>
     <view wx:if="{{busy}}" class="panel muted">正在读取班次…</view>
     <view wx:if="{{liveError}}" class="panel">
       <view>{{liveError}}</view>
@@ -158,6 +213,18 @@
         <view class="track"><view class="fill" style="width:{{detail.progress}}%"></view></view>
       </view>
       <view class="section">巡检路线</view>
+      <view wx:if="{{detail.reference}}" class="panel map-panel">
+        <button class="line" bindtap="toggleMap">
+          <view class="well pin-well"><view class="glyph k-site-map"></view></view>
+          <view class="name">{{campusShort}} · {{detail.place}}<view class="muted">综合楼区域参考点 · 楼内按序巡检</view></view>
+          <text class="map-link">{{mapOpen?'收起':'看地图'}}</text>
+        </button>
+        <view wx:if="{{mapOpen}}" class="reveal">
+          <map class="campus-map" latitude="{{detail.reference.latitude}}" longitude="{{detail.reference.longitude}}" scale="{{detail.reference.scale}}" circles="{{detail.circles}}"></map>
+          <view class="hint">{{detail.reference.address}}，楼栋入口待核实。</view>
+          <button bindtap="openLocation">在微信地图查看</button>
+        </view>
+      </view>
       <view class="panel">
         <view wx:for="{{detail.points}}" wx:key="id" id="route-{{item.id}}" class="route-stop">
           <view class="line" bindtap="toggleStop" data-id="{{item.id}}">
@@ -259,18 +326,64 @@
       <button disabled="{{submitting}}" bindtap="backToTasks">返回班次</button>
     </view>
     <view wx:if="{{!detail}}">
-      <view wx:if="{{!busy && !liveError && !tasks.length}}" class="panel">当天暂无排班</view>
-      <view wx:for="{{tasks}}" wx:key="id" class="panel shift-card" data-id="{{item.id}}" bindtap="openTask">
-        <view class="flex"><view class="place">{{item.shift}} · {{item.place}}</view><text class="shift-tag">{{item.label}}</text></view>
-        <view class="shift-hours">{{item.hours}}</view>
-        <view class="track"><view class="fill" style="width:{{item.progress}}%"></view></view>
-        <view class="flex muted">{{managed?"辖区已查":"本人已查"}} {{item.checked}} / {{item.total}}<text>查看路线 ›</text></view>
+      <view wx:if="{{!busy && !liveError && !tasks.length}}" class="panel enter step4">当天暂无排班</view>
+      <view wx:if="{{tasks.length}}" class="panel list schedule-list enter step4">
+        <view wx:for="{{tasks}}" wx:key="id" class="line shift-card" data-id="{{item.id}}" bindtap="openTask">
+          <view class="well"><view class="glyph k-route"></view></view>
+          <view class="shift-body">
+            <view class="flex"><view class="place">{{item.shift}} · {{item.place}}</view><text class="shift-tag">{{item.label}}</text></view>
+            <view class="hours">{{item.hours}}</view>
+            <view class="track"><view class="fill" style="width:{{item.progress}}%"></view></view>
+            <view class="flex muted">{{managed?"辖区已查":"本人已查"}} {{item.checked}} / {{item.total}}<text>查看路线 ›</text></view>
+          </view>
+        </view>
       </view>
     </view>
   </view>
   </view>
+  <view wx:if="{{liveTab===3}}" class="live-profile">
+    <view class="title enter">{{changingPassword?'修改密码':'我的身份'}}</view>
+    <view wx:if="{{changingPassword}}" class="panel enter step1">
+      <form bindsubmit="submitStudent">
+        <view class="name">师生账号</view>
+        <view class="hint">新密码至少 15 位，修改后其他设备需要重新登录。</view>
+        <input class="auth-field" name="currentPassword" password="true" maxlength="128" placeholder="当前密码" />
+        <input class="auth-field" name="newPassword" password="true" maxlength="128" placeholder="新密码" />
+        <input class="auth-field" name="repeat" password="true" maxlength="128" placeholder="再次输入新密码" />
+        <view wx:if="{{passwordHint}}" class="hint check-error">{{passwordHint}}</view>
+        <button class="primary" form-type="submit" loading="{{busy}}" disabled="{{busy}}">确认修改</button>
+        <button class="other-login" bindtap="togglePassword" disabled="{{busy}}">取消</button>
+      </form>
+    </view>
+    <view wx:if="{{!changingPassword}}">
+    <view class="panel account-card enter step1">
+      <view class="flex"><view class="name">{{liveName}}</view><text class="account-state">{{studentSession?'学号登录':'已绑定'}}</text></view>
+      <view class="hint">当前视图 · {{roleLabel}}</view>
+    </view>
+    <view class="account-heading enter step2">{{roleOptions.length>1?'切换岗位':'岗位与辖区'}}</view>
+    <view class="panel list account-roles">
+      <button wx:if="{{roleOptions.length>1}}" class="line role-choice enter step2" data-role="" bindtap="switchRole" disabled="{{busy}}">
+        <view class="well"><view class="glyph k-building"></view></view><text class="name">全部岗位</text><view class="radio {{!activeRole?'selected':''}}"></view>
+      </button>
+      <button wx:for="{{roleOptions}}" wx:key="id" class="line role-choice enter {{index===0?'step2':index===1?'step3':'step4'}}" data-role="{{item.id}}" bindtap="switchRole" disabled="{{busy || roleOptions.length===1}}">
+        <view class="well"><view class="glyph k-{{item.id==='admin'?'shield-check':item.id==='worker'?'wrench':item.id==='inspector'?'route':'user'}}"></view></view>
+        <view class="name">{{item.name}}<view class="muted">{{item.regions}}</view></view>
+        <view class="radio {{activeRole===item.id || roleOptions.length===1?'selected':''}}"></view>
+      </button>
+    </view>
+    <button wx:if="{{studentSession}}" class="enter step3" bindtap="togglePassword">修改密码</button>
+    <button class="logout enter step4" bindtap="confirmLogout" disabled="{{busy}}">退出登录</button>
+    </view>
   </view>
-  <view wx:if="{{!live}}">
+  <view wx:if="{{liveName && !detail && !workNested && !stats && (binding==='approved' || binding==='noTasks')}}" class="dock">
+    <view class="lens shift{{liveTab}}"></view>
+    <button class="nav {{liveTab===0?'active':''}}" data-tab="0" bindtap="liveNavigate"><view class="nav-symbol"><view class="glyph k-home{{liveTab===0?'-fill':''}}"></view></view>首页</button>
+    <button class="nav {{liveTab===1?'active':''}}" data-tab="1" bindtap="liveNavigate"><view class="nav-symbol"><view class="glyph k-clipboard-list{{liveTab===1?'-fill':''}}"></view></view>{{workKind==='intake'?'上报':managed||worker?'工单':student?'上报':'记录'}}</button>
+    <button class="nav {{liveTab===2?'active':''}}" data-tab="2" bindtap="liveNavigate"><view class="nav-symbol"><view class="glyph k-message{{liveTab===2?'-fill':''}}"></view><view wx:if="{{unreadCount}}" class="unread">{{unreadCount>99?'99+':unreadCount}}</view></view>消息</button>
+    <button class="nav {{liveTab===3?'active':''}}" data-tab="3" bindtap="liveNavigate"><view class="nav-symbol"><view class="glyph k-user{{liveTab===3?'-fill':''}}"></view></view>我的</button>
+  </view>
+  </view>
+  <view wx:if="{{!live && person}}">
   <view wx:if="{{choosing}}" class="rise">
     <view class="brand"><view class="seal"><view class="draw"></view></view>CampusInspect</view>
     <view class="title">校安巡检</view>
@@ -290,7 +403,7 @@
       <view class="muted">{{date}}</view>
       <view class="title">{{tab===0?(role==='inspect'?'今日巡检':role==='student'?'校园随手拍':role==='repair'?'今日整改':'管理工作台'):tab===1?'隐患工单':tab===2?'消息中心':'个人中心'}}</view>
       <view class="tools">
-        <button class="circle {{tab===2?'ringing':''}}" aria-label="消息" data-tab="2" bindtap="switchTab"><view class="bell"></view><view wx:if="{{unread}}" class="unread"></view></button>
+        <button class="circle {{tab===2?'ringing':''}}" aria-label="消息" data-tab="2" bindtap="switchTab"><view class="glyph k-bell"></view><view wx:if="{{unread}}" class="unread">{{unread>99?'99+':unread}}</view></button>
         <button class="circle avatar" aria-label="切换身份" bindtap="changeRole">{{person.name[0]}}</button>
       </view>
     </view>
@@ -355,7 +468,7 @@
       <view class="section flex">{{unread}} 条未读<text class="muted" bindtap="markAll">全部已读</text></view>
       <view class="panel list" wx:if="{{notices.length}}">
         <view wx:for="{{notices}}" wx:key="id" class="line message" data-id="{{item.oid}}" bindtap="order">
-          <view class="name">{{item.title}}<view class="muted">{{item.time}} · {{item.place}}</view></view><view class="pin" wx:if="{{!item.read}}"></view>
+          <view class="name">{{item.title}}<view class="muted">{{item.time}} · {{item.place}}</view></view><view class="pin unread-pin" wx:if="{{!item.read}}"></view>
         </view>
       </view>
       <view wx:else class="panel hint">当前没有工单消息。</view>
@@ -371,10 +484,10 @@
     </view>
     <view class="dock">
       <view class="lens shift{{tab}}"></view>
-      <button class="nav {{tab===0?'active':''}}" data-tab="0" bindtap="switchTab"><view class="icon i0"></view>首页</button>
-      <button class="nav {{tab===1?'active':''}}" data-tab="1" bindtap="switchTab"><view class="icon i1"></view>工单</button>
-      <button class="nav {{tab===2?'active':''}}" data-tab="2" bindtap="switchTab"><view class="icon i2"></view>消息</button>
-      <button class="nav {{tab===3?'active':''}}" data-tab="3" bindtap="switchTab"><view class="icon i3"></view>我的</button>
+      <button class="nav {{tab===0?'active':''}}" data-tab="0" bindtap="switchTab"><view class="nav-symbol"><view class="glyph k-home{{tab===0?'-fill':''}}"></view></view>首页</button>
+      <button class="nav {{tab===1?'active':''}}" data-tab="1" bindtap="switchTab"><view class="nav-symbol"><view class="glyph k-clipboard-list{{tab===1?'-fill':''}}"></view></view>工单</button>
+      <button class="nav {{tab===2?'active':''}}" data-tab="2" bindtap="switchTab"><view class="nav-symbol"><view class="glyph k-message{{tab===2?'-fill':''}}"></view><view wx:if="{{unread}}" class="unread">{{unread>99?'99+':unread}}</view></view>消息</button>
+      <button class="nav {{tab===3?'active':''}}" data-tab="3" bindtap="switchTab"><view class="nav-symbol"><view class="glyph k-user{{tab===3?'-fill':''}}"></view></view>我的</button>
     </view>
   </view>
   </view>

@@ -18,8 +18,34 @@ node tools/verify-mysql.cjs --campus
 1. 在独立空库 campus_guard 执行 [建表](../sql/01_schema.sql)。仅在空白演示环境导入 [样例](../sql/02_demo.sql)。开发库账号默认为 campus_guard，读取班次只需查询权限，绑定功能还需下文的列级授权。此前临时测试库不可复用。
 2. 在启动进程环境配置 CAMPUS_DB_PASSWORD。连接地址、账号可分别用 SPRING_DATASOURCE_URL、SPRING_DATASOURCE_USERNAME 覆盖。Redis 默认 127.0.0.1:6379，按需配置 SPRING_DATA_REDIS_HOST、SPRING_DATA_REDIS_PORT 和 SPRING_DATA_REDIS_PASSWORD。
 3. 直接运行 Java 时成对配置服务端 CAMPUS_WECHAT_APPID、CAMPUS_WECHAT_SECRET，确保与微信端项目一致。使用 Windows 本机启动脚本时也可按下节从加密文件读取。将受控测试人员在该应用下的 OpenID 预先映射到 ci_account.binding_key，binding 需为 approved。未匹配时进入绑定申请。不要提交凭据、真实 OpenID 或测试账号映射。
-4. 运行 `java -jar server/campus-api/target/campus-api.jar`。默认只监听 127.0.0.1:8080，GET / 返回 CampusGuard。在微信开发者工具中以 pages/home/index 和参数 mode=live 启动。默认无参数仍进入独立演示。联调开放身份申请和本人任务查询，选择 2026-12-22 可核对样例早班。
-5. 本地回环地址仅适用于同机工具。真机前须在 [请求模块](../miniprogram/api/transport.js) 配置可访问的 HTTPS 服务地址和小程序请求域名。发布前需移除演示入口、切换正式地址并复测，当前版本仅供开发。
+4. 电脑联调时从项目根目录运行 `powershell.exe -NoProfile -File tools/start-local.ps1`。默认监听 127.0.0.1:8080。在微信开发者工具选 `pages/home/index`，启动参数填 `mode=live`。普通编译仍进入本地演示。
+5. 如需同时用手机调试，在启动前设置 `$env:CAMPUS_BIND_ADDRESS='192.168.1.20'`，示例地址需换成电脑当前 Wi-Fi 的私网 IPv4。先用 Maven 重新打包，再启动项目。脚本会检查端口占用，等两个地址的 GET / 均返回 CampusGuard 后才显示就绪。服务只在回环和指定网卡上监听。恢复仅电脑模式时清除该变量并重启项目。
+
+### 临时 HTTPS 联调
+
+适用于手机使用流量或 Wi-Fi 设备间隔离的开发测试。使用 [Pinggy 免费隧道](https://pinggy.io/help/) 转发 HTTPS。该服务会终止 TLS，能接触请求及响应，请使用开发账号和测试数据。免费地址包含出口 IP，重启后会变化。生产环境应使用自己的正式服务和合法域名。
+
+1. 本机准备 Node.js 22 或更高版本、Windows OpenSSH 客户端，并启动 127.0.0.1:8080 的 CampusGuard。无需给数据库、Redis 或 Java 新增入站放行。开发者工具的本地编译配置中需有名为 `pages/home/index` 的同名启动页。
+2. 在项目根目录执行 `node tools/phone-preview.cjs`。工具校验 SSH 主机公钥，在 .vendor/phone 生成独立的开发密钥，用临时地址自检，确认未携带联调凭据的接口返回 403、缺少登录会话的接口返回 401。显示 Ready 后选择 `pages/home/index`，重新编译并点「真机调试」扫码。启动参数为 `mode=live&phoneOrigin=tunnel`。模拟器继续使用回环，开发版手机从本地生成的文件读取地址。开发者工具若保留旧编译参数，重开项目再扫码。
+3. 调试期间保持服务、隧道及电脑联网。根路径仅返回 CampusGuard。临时网关只转发小程序用到的业务路径，后端仍负责登录和岗位校验。手机请求、上传和下载都携带临时校验头。该文件 `miniprogram/api/phone-local.js` 由脚本生成，已排除在 Git 之外，请勿分发测试包或分享请求头。
+4. 结束时在项目根目录执行 `node tools/phone-preview.cjs stop`，或在启动终端按 Ctrl+C。工具会停掉连接、清空临时凭据并恢复未被手动改动的原编译参数。免费服务有 60 分钟时限，脚本每次最长运行 59 分钟，网络中断或域名变化可能提前结束。重新启动后需生成新码。发布前应结束联调，确认本地文件不含临时凭据。
+
+### 手机预览
+
+电脑和手机连接同一 Wi-Fi。在手机浏览器打开 `http://192.168.1.20:8080/`，确认出现 CampusGuard。若连接失败，先检查当前 IP、Wi-Fi 客户端隔离和 Windows 入站设置。开发库仍由后端通过回环地址访问，手机只需要访问 8080。
+
+开发版可在微信开发者工具的 `pages/home/index` 编译项设置 `mode=live&phoneOrigin=http%3A%2F%2F192.168.1.20%3A8080`。手机使用指定地址，模拟器继续使用回环。原有 `apiOrigin` 参数优先级更高，显式指定时手机和模拟器都会使用该地址。只把个人电脑的地址保存在本机忽略的编译配置中。更换 Wi-Fi 后同步更新启动脚本的环境变量和编译项，重新编译并扫码。正式环境使用配置好的 HTTPS 服务域名。
+
+微信真机调试连接正常时，业务请求仍可能失败。在 Network 中检查登录请求的 Request URL。手机上的 127.0.0.1 指向手机自身。若地址正确且手机浏览器也无法打开服务首页，先确认电脑对应网卡已监听，再核对当前网络配置文件的入站规则和设备间是否隔离。电脑访问自己的 Wi-Fi 地址成功只能证明本机可用。
+
+### 独立师生登录
+
+1. 在本机 `campus_guard` 开发库完成 04–15 授权后，以维护账号执行 [16_campus_login.sql](../sql/16_campus_login.sql)。旧库创建凭据表，新库补列级改密权限。不会创建初始用户或改动既有微信绑定。升级后再启动新服务。
+2. 如需额外的本地演示账号，在仓库根目录运行 `powershell.exe -NoProfile -File tools/add-student.ps1`，按提示录入专用测试学号和单人初始密码。脚本依赖 Node 和 MySQL 的 campus-admin 登录配置，事务只创建 MAIN 校区 student 身份。重复学号会失败，不能重置已有账号。不要使用学校统一认证密码。
+3. 自定义编译 `pages/home/index`，参数 `mode=live`。选择「师生学号登录」。微信会话已登录时先到「我的」退出。初始密码登录允许推迟改密。新密码 15–128 位，保存后换发本机会话，旧版本会话下次请求失效。五分钟内同一学号连续验证失败五次后暂时限制，正确验证会清除计数。服务端按随机盐和 60 万轮 PBKDF2-HMAC-SHA256 验证，客户端不持久化任何密码或令牌。
+4. 学号入口限本机模拟器和 HTTPS 手机联调。Pinggy 为临时开发通道，第三方终止 TLS，只能使用演示凭据与演示资料。上线使用校方受控 HTTPS 域名和统一身份认证或独立的一次性激活方式。当前没有对接学校统一认证。
+5. [学校配置](../miniprogram/api/campus.js) 统一显示名称、楼栋别名和地图参考点。换校演示需替换配置与区域点位、重新编译，独立配置小程序 AppID、服务、数据库、Redis 和附件目录。没有运行时跨校切换或租户隔离。地图不采集当前位置，室内仍以班次顺序和点位码为准。
+6. 消息留在服务端，读后记录时间。小程序每页 20 条，翻页替换，离开消息视图清空。未启用服务端定时删除。归档前要确认学校的保留期和事件去重要求，不能靠删除已读消息清理审计历史。
 
 ### Windows 本机微信登录
 
@@ -37,7 +63,7 @@ Read-Host 'WeChat AppSecret' -AsSecureString | Export-Clixml -LiteralPath (Join-
 
 ## 接口范围
 
-[契约](../docs/openapi.json) 中已接入 POST /sessions/wechat、GET /me、GET /tasks、GET /tasks/{id} 和下节 4 个绑定操作，共同前缀 /api/v1。会话令牌有效期一小时，客户端只在页面内存中保存。登录失败重新获取微信 code。任务按班次开始日筛选，mine 按实际点位负责人过滤，managed 需管理员授权。详情 actions 包含 verify 时可核验，含 fill 时可填写并提交。另已实现区域、点位、模板、计划、调度及取消。
+[契约](../docs/openapi.json) 中已接入 POST /sessions/wechat、POST /sessions/logout、GET /me、GET /tasks、GET /tasks/{id} 和下节 4 个绑定操作，共同前缀 /api/v1。会话令牌有效期一小时，客户端只在页面内存中保存。退出时使用当前 Authorization 调用 POST /sessions/logout，按当前会话删除 Redis 记录，重复请求返回同一结果。保留校园绑定及其他独立会话。未绑定及待审核用户也可退出。登录失败重新获取微信 code。任务按班次开始日筛选，mine 按实际点位负责人过滤，managed 需管理员授权。详情 actions 包含 verify 时可核验，含 fill 时可填写并提交。另已实现区域、点位、模板、计划、调度及取消。
 
 ## 微信绑定申请与审核
 
@@ -91,7 +117,7 @@ Read-Host 'WeChat AppSecret' -AsSecureString | Export-Clixml -LiteralPath (Join-
 
 GET /api/v1/attachments/{id} 返回 url 和 expiresAt。预览使用已去除原始元数据的存储版本。临时链接默认 120 秒有效。用同一账号的 Bearer 会话访问返回的地址可获取 JPEG 或 PNG。服务端在下载时重新检查暂存有效期、归属和当前岗位辖区。暂存照片仅上传者本人可读，实查照片遵循实查记录的权限。无法进入的照片仅原登记人和当前辖区管理员可查看，均须仍具备相应辖区权限。链接过期时重新申请预览。样例数据库只提供照片元数据，缺少实体文件时返回 404。
 
-本机默认使用 http://127.0.0.1:8080。真机联调时配置后端 CAMPUS_PUBLIC_ORIGIN 为外部 HTTPS 源地址，不附带路径或尾部斜杠。小程序 transport.js 的 base 需使用相同源地址并追加 /api/v1。微信侧还要配置请求、上传和下载域名。不要记录或共享预览链接和会话令牌。
+本机默认使用 http://127.0.0.1:8080。局域网预览时照片链接自动使用请求到达的私网地址。部署到外部服务时配置后端 CAMPUS_PUBLIC_ORIGIN 为外部 HTTPS 源地址，不附带路径或尾部斜杠。小程序 transport.js 的 base 需使用相同源地址并追加 /api/v1。微信侧还要配置请求、上传和下载域名。不要记录或共享预览链接和会话令牌。
 
 重新进入联调模式时，先联网确认账号和点位权限，再从本机恢复同一账号、同一任务点位、同一版本的结论、说明、有效照片编号和未确认的提交请求号。已过期或未上传完成的照片需重拍。提交成功后只清除该点位的草稿。草稿不跨设备同步，本机存储失败时会提示仅保留在页面内存。
 
@@ -113,7 +139,7 @@ GET /api/v1/attachments/{id} 返回 url 和 expiresAt。预览使用已去除原
 
 ## M4 随手拍与上报受理
 
-在 04–10 的基础上应用 [11 上报授权](../sql/11_report_grants.sql)。只补充上报的处理字段和两类事件的新增字段。无需重新建库。50 个操作均已接入。以下路径统一加 /api/v1 前缀。
+在 04–10 的基础上应用 [11 上报授权](../sql/11_report_grants.sql)。只补充上报的处理字段和两类事件的新增字段。无需重新建库。当前契约的 53 个操作均已接入。以下路径统一加 /api/v1 前缀。
 
 1. 师生以 mode=live 进入「随手拍」，通过 GET /points?scope=report 选取本人授权区域内的启用点位。接口仅返回编号和位置。填写类型和说明，用 POST /attachments 上传 1–6 张照片，再 POST /reports。网络超时后在当前表单重试相同内容沿用原请求号。
 2. GET /reports?scope=mine 查看本人记录，GET /reports/{id} 查看进度和材料。本人可在待受理阶段 POST /reports/{id}/withdraw，须填写原因。巡检异常不能撤回。
@@ -155,7 +181,7 @@ GET /api/v1/attachments/{id} 返回 url 和 expiresAt。预览使用已去除原
 
 在 04–14 授权基础上应用 [15 消息授权](../sql/15_notice_grants.sql)，只允许更新 ci_notice 的 read_at 和 version。无需重建开发库。以下路径统一加 /api/v1 前缀。
 
-1. 已绑定账号以 mode=live 进入首页，GET /me 返回 unreadCount。点右上角铃铛，GET /notices?page=1&size=20 获取本人消息，按创建时间和编号倒序。unread=true 只看未读，false 只看已读，不传则显示全部。每页最多 100 条。total 随筛选变化，unreadCount 始终统计本人所有未读消息。
+1. 已绑定账号以 mode=live 进入首页，GET /me 和登录响应中的 profile 返回 unreadCount 与 overview。后者按当前岗位授权累计非作废工单和有效随手拍，缺省状态按零计，详见[接口契约](../docs/09-关键业务时序与接口.md)。点右上角铃铛，GET /notices?page=1&size=20 获取本人消息，按创建时间和编号倒序。unread=true 只看未读，false 只看已读，不传则显示全部。每页最多 100 条。total 随筛选变化，unreadCount 始终统计本人所有未读消息。
 2. POST /notices/read 使用 requestId 和 selection。ids 传 1 至 100 个消息编号字符串。任一消息不属于本人或不存在时整批返回 404。through 传列表最新消息的 createdAt，包含该时刻，不能使用未来时间。两个条件只能选一个。返回 changed，表示实际变更条数。相同请求号和内容重试返回原结果，换内容返回 409。
 3. 点未读消息先标记，再进入对应工单、上报或班次。scope 仅决定建议视图，业务服务重新校验权限。原负责人从转派前消息进入会被拒绝。已读消息仍保留在全部列表。
 4. 从根目录执行 node tools/verify-mysql.cjs --campus --contract，T19 在临时库验证同一事件多收件人、重复写入、并发重试、分页和截止时间。运行 node tools/build-preview.cjs 后执行 node tools/check-inbox.cjs，用模拟响应验证三种屏宽、失权提示和网络重试。

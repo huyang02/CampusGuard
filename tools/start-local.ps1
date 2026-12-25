@@ -1,4 +1,18 @@
-﻿$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Stop'
+$addresses = @('127.0.0.1')
+$preview = $env:CAMPUS_BIND_ADDRESS
+$previewOption = ''
+if ($preview -and $preview -ne '127.0.0.1') {
+  $localIPs = foreach ($adapter in [Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces()) {
+    foreach ($entry in $adapter.GetIPProperties().UnicastAddresses) { $entry.Address.IPAddressToString }
+  }
+  if ($preview -notmatch '^(10\.[0-9]{1,3}|192\.168|172\.(1[6-9]|2[0-9]|3[01]))(\.[0-9]{1,3}){2}$' -or
+      $preview -notin $localIPs) {
+    throw 'CAMPUS_BIND_ADDRESS must be a private IPv4 on this computer.'
+  }
+  $addresses += $preview
+  $previewOption = "--campus.preview-address=$preview"
+}
 $dir = Join-Path $env:LOCALAPPDATA 'CampusGuard'
 New-Item -ItemType Directory -Path $dir -Force | Out-Null
 $port = 3306
@@ -21,12 +35,18 @@ function Test-CampusPort([int]$Number) {
   finally {$c.Dispose()}
 }
 if (!(Test-CampusPort 6379)) {throw 'Redis is not reachable on 6379'}
-if (Test-CampusPort 8080) {throw 'Port 8080 is occupied'}
+foreach ($endpoint in [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners()) {
+  if ($endpoint.Port -eq 8080 -and $endpoint.Address.IPAddressToString -in ($addresses + '0.0.0.0' + '::')) {
+    throw 'Port 8080 is occupied'
+  }
+}
 if (!(Test-CampusPort $port)) { throw 'MySQL is unavailable' }
 $env:MYSQL_PWD = $env:CAMPUS_DB_PASSWORD
 try {
   $count = mysql.exe --no-defaults '--host=127.0.0.1' "--port=$port" "--user=$env:SPRING_DATASOURCE_USERNAME" -NB campus_guard -e 'SELECT COUNT(*) FROM ci_task'
   if ($LASTEXITCODE) { throw 'Database check failed' }
+  mysql.exe --no-defaults '--host=127.0.0.1' "--port=$port" "--user=$env:SPRING_DATASOURCE_USERNAME" -NB campus_guard -e 'SELECT version FROM ci_campus_password LIMIT 0'
+  if ($LASTEXITCODE) { throw 'Apply sql/16_campus_login.sql to campus_guard before starting.' }
   Write-Output "MySQL $port ready, tasks: $count"
 } finally {Remove-Item Env:MYSQL_PWD}
 # Keep the QR signing secret across restarts, protected by the Windows user profile.
@@ -57,11 +77,21 @@ try {
     $env:CAMPUS_WECHAT_APPID=$appId
     $env:CAMPUS_WECHAT_SECRET=[PSCredential]::new('wechat',$wechatKey).GetNetworkCredential().Password
   }
-  $app=Start-Process java.exe -ArgumentList "-Dfile.encoding=UTF-8 -jar `"$jar`" --server.address=127.0.0.1 --server.port=8080 --campus.integration-port=0" -WorkingDirectory $dir -WindowStyle Hidden -RedirectStandardOutput (Join-Path $dir 'campus.log') -RedirectStandardError (Join-Path $dir 'campus-error.log') -PassThru
+  $app=Start-Process java.exe -ArgumentList "-Dfile.encoding=UTF-8 -jar `"$jar`" --server.address=127.0.0.1 --server.port=8080 --campus.integration-port=0 $previewOption" -WorkingDirectory $dir -WindowStyle Hidden -RedirectStandardOutput (Join-Path $dir 'campus.log') -RedirectStandardError (Join-Path $dir 'campus-error.log') -PassThru
 } finally {
   if ($useLocalWechat) {
     if ($wechatKey -is [SecureString]) {$wechatKey.Dispose()}
     Remove-Item Env:CAMPUS_WECHAT_APPID,Env:CAMPUS_WECHAT_SECRET -ErrorAction SilentlyContinue
   }
 }
-Write-Output "CampusGuard PID $($app.Id)"
+$deadline = (Get-Date).AddSeconds(45)
+foreach ($address in $addresses) {
+  $url = "http://${address}:8080/"
+  do {
+    if ($app.HasExited -or (Get-Date) -gt $deadline) {throw "API failed to start at $url. See $dir\campus.log"}
+    Start-Sleep -Milliseconds 400
+    try { $ready = (Invoke-WebRequest -UseBasicParsing -Uri $url -TimeoutSec 2).Content -eq 'CampusGuard' }
+    catch { $ready = $false }
+  } until ($ready)
+  Write-Output "CampusGuard PID $($app.Id) ready at $url"
+}

@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "CampusGuard 校园安全巡检业务接口",
-    "version": "2.6.0",
+    "version": "2.9.0",
     "description": "设计评审用，未部署。以服务端当前账号判定权限。ID 为字符串，日期范围两端含当日，时间戳携带时区偏移。写操作重试复用 requestId。"
   },
   "servers": [
@@ -86,6 +86,227 @@
           }
         },
         "security": []
+      }
+    },
+    "/sessions/student": {
+      "post": {
+        "tags": [
+          "身份与区域"
+        ],
+        "operationId": "studentLogin",
+        "summary": "独立师生学号登录",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "personNo",
+                  "password"
+                ],
+                "properties": {
+                  "personNo": {
+                    "type": "string",
+                    "pattern": "^[0-9]{4,32}$"
+                  },
+                  "password": {
+                    "type": "string",
+                    "format": "password",
+                    "writeOnly": true,
+                    "minLength": 1,
+                    "maxLength": 128
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "师生会话",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "sessionToken",
+                    "expiresAt",
+                    "profile",
+                    "passwordChangeRecommended"
+                  ],
+                  "properties": {
+                    "sessionToken": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "profile": {
+                      "$ref": "#/components/schemas/Profile"
+                    },
+                    "passwordChangeRecommended": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "description": "五分钟内尝试次数过多",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/me/password": {
+      "post": {
+        "tags": [
+          "身份与区域"
+        ],
+        "operationId": "changeStudentPassword",
+        "summary": "修改师生密码并换发会话，撤销所有旧版本会话",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "currentPassword",
+                  "newPassword"
+                ],
+                "properties": {
+                  "currentPassword": {
+                    "type": "string",
+                    "format": "password",
+                    "writeOnly": true,
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "newPassword": {
+                    "type": "string",
+                    "format": "password",
+                    "writeOnly": true,
+                    "minLength": 15,
+                    "maxLength": 128
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "师生会话",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "sessionToken",
+                    "expiresAt",
+                    "profile",
+                    "passwordChangeRecommended"
+                  ],
+                  "properties": {
+                    "sessionToken": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "profile": {
+                      "$ref": "#/components/schemas/Profile"
+                    },
+                    "passwordChangeRecommended": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "description": "五分钟内尝试次数过多",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/sessions/logout": {
+      "post": {
+        "tags": ["身份与区域"],
+        "operationId": "logout",
+        "summary": "退出当前会话",
+        "description": "只撤销 Authorization 所指的当前会话。重复退出返回相同结果，保留校园绑定和其他设备的独立会话。",
+        "responses": {
+          "200": {
+            "description": "当前会话已失效",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["signedOut"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "signedOut": {"type": "boolean", "enum": [true]}
+                  }
+                }
+              }
+            }
+          },
+          "401": {"$ref": "#/components/responses/Error401"},
+          "503": {"$ref": "#/components/responses/Error503"}
+        }
       }
     },
     "/me": {
@@ -4070,6 +4291,16 @@
           "message"
         ]
       },
+      "OrderOverview": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "unassigned": {"type": "integer", "minimum": 0},
+          "assigned": {"type": "integer", "minimum": 0},
+          "review": {"type": "integer", "minimum": 0},
+          "closed": {"type": "integer", "minimum": 0}
+        }
+      },
       "Profile": {
         "type": "object",
         "additionalProperties": false,
@@ -4113,6 +4344,10 @@
                     "admin"
                   ]
                 },
+                "areaName": {
+                  "type": "string",
+                  "description": "授权区域名称"
+                },
                 "areaId": {
                   "type": "string",
                   "minLength": 1,
@@ -4122,8 +4357,27 @@
               },
               "required": [
                 "role",
-                "areaId"
+                "areaId",
+                "areaName"
               ]
+            }
+          },
+          "overview": {
+            "type": "object",
+            "description": "已审核账号首页累计数量，按授权岗位分别统计。缺省的岗位或状态计为零，作废单和无效、撤回的上报不计入。",
+            "additionalProperties": false,
+            "properties": {
+              "admin": {"$ref": "#/components/schemas/OrderOverview"},
+              "worker": {"$ref": "#/components/schemas/OrderOverview"},
+              "student": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "pending": {"type": "integer", "minimum": 0},
+                  "handling": {"type": "integer", "minimum": 0},
+                  "resolved": {"type": "integer", "minimum": 0}
+                }
+              }
             }
           },
           "unreadCount": {

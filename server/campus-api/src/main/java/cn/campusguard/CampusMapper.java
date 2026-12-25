@@ -7,12 +7,13 @@ import org.apache.ibatis.annotations.*;
 @Mapper
 public interface CampusMapper {
 
-    @Select("SELECT CAST(id AS CHAR) AS id, display_name AS name, binding FROM ci_account WHERE id=#{id} AND binding!='disabled' AND binding_key IS NOT NULL")
+    @Select("SELECT CAST(id AS CHAR) AS id, display_name AS name, binding FROM ci_account WHERE id=#{id} AND binding!='disabled' AND (binding_key IS NOT NULL OR EXISTS (SELECT 1 FROM ci_campus_password WHERE user_id=ci_account.id))")
     Map<String,Object> profile(long id);
 
     @Select("""
-        SELECT r.role_code AS role, CAST(a.area_id AS CHAR) AS areaId
+        SELECT r.role_code AS role, CAST(a.area_id AS CHAR) AS areaId, region.name AS areaName
         FROM ci_account_role r JOIN ci_account_area a ON a.account_role_id=r.id
+        JOIN ci_area region ON region.id=a.area_id
         WHERE r.user_id=#{id} ORDER BY r.id,a.area_id
         """)
     List<Map<String,String>> grants(long id);

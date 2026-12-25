@@ -123,7 +123,7 @@ public class Bindings {
         if(approve) {
             // Only roster entries with no existing identity and no out-of-area or admin posts.
             var targets=sql.queryForList("""
-                SELECT u.id FROM ci_account u WHERE u.person_no=? AND u.binding_key IS NULL
+                SELECT u.id FROM ci_account u WHERE u.person_no=? AND u.binding_key IS NULL AND NOT EXISTS (SELECT 1 FROM ci_campus_password WHERE user_id=u.id)
                   AND u.binding IN ('unbound','approved') AND u.id<>?
                   AND EXISTS (SELECT 1 FROM ci_account_role r JOIN ci_account_area a
                     ON a.account_role_id=r.id WHERE r.user_id=u.id AND a.area_id=?)

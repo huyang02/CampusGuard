@@ -1,6 +1,6 @@
 # CampusGuard · 校园安全巡检系统
 
-软件工程毕业设计《基于小程序的校园安全巡检系统设计与实现》。微信小程序已接入扫码巡检、师生上报、工单派发和转派。默认入口使用本地演示数据，可体验整改和复查。早期文档中的 CampusInspect 是项目原名。
+软件工程毕业设计《基于小程序的校园安全巡检系统设计与实现》。项目最初是本地 demo，默认入口仍是本地演示数据；微信开发者工具以 `mode=live` 进入服务端联调。live 已接入巡检、师生上报、工单处置、消息和统计等 M1–M5 流程。早期文档中的 CampusInspect 是项目原名。
 
 ![校安巡检四屏预览](design/校安巡检四屏.png)
 
@@ -10,7 +10,11 @@
 
 [巡检计划联调与验收](docs/20-巡检计划联调与验收.md) · [工单派单与转派联调、Apifox 示例](docs/21-工单派单与转派联调.md)
 
-先按[服务端说明](server/README.md)启动后端并配置微信登录。微信开发者工具选择启动页 `pages/home/index`，参数填 `mode=live`。目前 50 个设计操作均已通过隔离环境的响应契约校验。
+先按[服务端说明](server/README.md)启动后端并配置微信登录。普通编译进入本地演示，联调在微信开发者工具的自定义编译中选择 `pages/home/index`。电脑模拟器用 `mode=live`。手机使用流量时，可从项目根目录运行 `node tools/phone-preview.cjs`，显示 Ready 后重新编译扫码。详见[临时 HTTPS 联调](server/README.md#临时-https-联调)与[同网预览](server/README.md#手机预览)。当前 OpenAPI 的 53 项操作已通过隔离环境响应契约校验。身份审核、区域/点位维护和模板/排班管理界面仍待开发。
+
+在「我的」查看校园身份和辖区，点击岗位可切换本人视图。「退出登录」保留校园绑定，退出后可选「微信登录」或「师生学号登录」。学号账号独立开通，初始密码登录后可立即改密，也可从「我的」修改。首次部署或升级请先执行[师生登录迁移与授权](server/README.md#独立师生登录)。待绑定及待审核用户可直接在身份页退出。
+
+已审核账号的 live 首页、岗位业务、消息、我的共用底栏。进入工单或上报列表时保留底栏，查看详情、填写表单、进入统计后改用顶部返回按钮。左右横滑均可回到上一层。未绑定账号仍先显示身份绑定状态。
 
 已绑定用户可点首页右上角铃铛打开个人消息中心，筛选未读、查看关联详情或标记全部已读。
 
@@ -52,7 +56,7 @@
 
 首次进入选择巡检员可从零巡检，也可用「载入示例工单」直接体验派单、整改和复查。首页右上角的姓氏按钮可切换演示身份。在「我的」中重置本地演示。
 
-微信开发者工具导入 miniprogram 目录。预设游客 AppID，真机调试需要自己的测试 AppID。本地演示中的微信端照片暂用临时文件，重启可能失效。演示数据保存在本机，浏览器与微信端各自独立。真实微信登录待验证，Web 管理端页面尚未开发。
+微信开发者工具导入 miniprogram 目录。预设游客 AppID，真机调试需要自己的测试 AppID。本地演示中的微信端照片暂用临时文件，重启可能失效。演示数据保存在本机，浏览器与微信端各自独立。微信换码已在开发者工具验证，真机仍需按设备验收，Web 管理端页面尚未开发。
 
 ## 开发与测试
 
@@ -60,6 +64,6 @@
 
 运行 `node tools/check-route.cjs` 可在 Chrome 中复测联调入口的路线与检查表。脚本使用模拟班次和微信接口，检查 320、375、430 CSS 像素下的实际内容宽度、横向溢出和表单操作。微信真机上的相机、键盘及安全区需单独验收。
 
-在项目根目录运行 `node --test tests/inspection.test.js tests/live-checks.test.js`。组件库已预留，需恢复依赖时在 miniprogram 内运行 `npm ci`。
+在项目根目录运行 `node --test tests/inspection.test.js tests/live-checks.test.js tests/live-start.test.js tests/dashboard.test.js`。岗位表盘和未读提示可用 `node tools/check-account.cjs`、`node tools/check-inbox.cjs` 在重建预览后复测。组件库已预留，需恢复依赖时在 miniprogram 内运行 `npm ci`。
 
 工程参考 [TDesign Starter](https://github.com/TDesignOteam/tdesign-miniprogram-starter/tree/80142f36468c0499a8d0f69b1e7f0c8c695b8662)，原样保留 utils/util.js 用于时间格式化，见 [MIT 许可](docs/TDesign-Starter-LICENSE)。业务页面与本地数据逻辑独立实现。原始模板和独立编译工具保存在本地 .vendor 目录，不参与小程序打包。

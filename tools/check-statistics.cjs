@@ -7,6 +7,7 @@ function simulate(){
   const asOf='2026-12-24T03:10:00Z'
   const data={dueTasks:2,completedTasks:2,onTimeTasks:1,missedPoints:1,outstandingPoints:0,
     validOrders:2,closedOrders:1,overdueOrders:1,unassignedOrders:0}
+  wx.setStorageSync('campus:wechat:remembered',true)
   wx.login=o=>o.success({code:'mock'})
   let failed=false
   wx.request=o=>{
@@ -54,14 +55,33 @@ async function run(){
       }
       await p.goto(pathToFileURL(path.resolve('design/玻璃导航预览.html')).href)
       await p.evaluate(simulate)
+      const swipe=async(from,to)=>p.locator('.live-shell').evaluate((el,[x1,x2])=>{
+        const event=(type,x)=>{const e=new Event(type,{bubbles:true});Object.defineProperty(e,'touches',{value:type==='touchstart'?[{clientX:x,clientY:300}]:[]});Object.defineProperty(e,'changedTouches',{value:[{clientX:x,clientY:300}]});el.dispatchEvent(e)}
+        event('touchstart',x1);event('touchend',x2)
+      },[from,to])
+      assert.equal(await p.locator('.live-shell .dock:visible').count(),1)
+      await p.locator('[data-tap=liveNavigate][data-tab="3"]:visible').click()
+      await wait('我的身份')
+      assert.equal(await p.locator('.page-back:visible').count(),0)
+      assert.equal(await p.locator('.dock .active[data-tab="3"]:visible').count(),1)
+      await swipe(280,170)
+      await wait('辖区班次')
       await tap('openStats')
       await wait('无法连接服务器，请检查网络后重试')
+      await p.locator('[data-tap=closeStats]:visible').first().waitFor()
+      assert.equal(await p.locator('.app').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(243, 244, 246)')
+      assert.equal(await p.locator('.app').evaluate(el=>getComputedStyle(el).backgroundImage),'none')
       await tap('statsRefresh')
       await wait('暂无数据')
       await tap('statsRange','[data-days="7"]')
       await wait('100.0%')
       assert.equal(await p.getByText('50.0%',{exact:true}).count(),2)
       await snapshot('stats')
+      await tap('statsMetric','[data-key=missedPoints]')
+      await p.locator('[data-tap=statsBack]:visible').first().waitFor()
+      await wait('晚班 · 二楼东侧楼梯口')
+      await swipe(280,170)
+      await wait('辖区统计')
       await tap('statsMetric','[data-key=missedPoints]')
       await wait('晚班 · 二楼东侧楼梯口')
       await snapshot('missed')
@@ -74,11 +94,12 @@ async function run(){
       await tap('statsMetric','[data-key=overdueOrders]')
       await tap('statsRecord')
       await wait('工单详情')
-      await p.locator('header b').click()
+      assert.equal(await p.evaluate(()=>stack.length),0)
+      await p.locator('.page-back:visible').click()
       await tap('statsBack')
       await tap('statsRange','[data-days="1"]')
       await wait('暂无数据')
-      await tap('closeStats')
+      await swipe(170,280)
       await wait('辖区班次')
       assert.deepEqual(errors,[])
       console.log('PASS statistics, retry, empty day, point and order drilldown '+width+' CSS px')

@@ -1,0 +1,238 @@
+const test=require('node:test')
+const assert=require('node:assert/strict')
+const live=require('../miniprogram/api/live')
+const transport=require('../miniprogram/api/transport')
+
+function runtime(t){
+  const calls=[]
+  const storage=new Map([['campus:wechat:remembered',true]])
+  const home={...live,data:{},setData(change){Object.assign(this.data,change)}}
+  global.getCurrentPages=()=>[home,{}]
+  global.wx={
+    setStorageSync:(key,value)=>storage.set(key,value),
+    getStorageSync:key=>storage.get(key),
+    removeStorageSync:key=>storage.delete(key),
+    pageScrollTo(){},
+    getAccountInfoSync:()=>({miniProgram:{envVersion:'develop'}}),
+    login:({success})=>success({code:'fixture'}),
+    request({url,success}){
+      const path=new URL(url).pathname
+      calls.push(path)
+      const profile={id:'5',name:'测试',binding:'approved',unreadCount:2,grants:[{role:'admin',areaId:'2'}]}
+      const data=path.endsWith('/sessions/wechat')
+        ? {profile,sessionToken:'test-'+calls.length,expiresAt:new Date(Date.now()+3600000).toISOString()}
+        : {items:[],total:0}
+      success({statusCode:200,data})
+    }
+  }
+  t.after(()=>{
+    if(!global.wx)return
+    delete wx.getDeviceInfo
+    transport.configurePreview()
+    delete global.wx
+    delete global.getCurrentPages
+  })
+  return {home,calls,storage}
+}
+
+test('首页一次换码即取身份与未读数，子页面只复用同源有效会话',async t=>{
+  const {home,calls}=runtime(t)
+  await home.startLive()
+  assert.deepEqual(calls,['/api/v1/sessions/wechat','/api/v1/tasks'])
+  assert.equal(home.data.unreadCount,2)
+  assert.equal((await transport.childSession()).sessionToken,home.session)
+  assert.notEqual((await transport.childSession(true)).sessionToken,home.session)
+  transport.configurePreview('http://192.168.1.2:8080')
+  assert.notEqual((await transport.childSession()).sessionToken,home.session)
+  transport.configurePreview()
+  home.expiresAt=Date.now()
+  assert.notEqual((await transport.childSession()).sessionToken,home.session)
+  global.getCurrentPages=()=>[home]
+  const expired=home.session
+  const renewed=await transport.childSession(false,true)
+  assert.notEqual(renewed.sessionToken,expired)
+  assert.equal(home.session,renewed.sessionToken)
+})
+
+test('取消退出保持原会话，确认后只撤销当前会话，重开和子页均不能自动登录',async t=>{
+  const {home,calls,storage}=runtime(t)
+  await home.startLive()
+  const token=home.session
+  storage.set('sample-draft','保留')
+  Object.assign(home.data,{liveTab:3,tasks:[{id:'2'}],messages:[{title:'私人消息'}],personNo:'M1'})
+  home.checks={secret:'input'}
+  wx.showModal=o=>o.success({confirm:false})
+  home.confirmLogout()
+  assert.equal(home.session,token)
+  const request=wx.request
+  let finish
+  wx.request=o=>{
+    assert.equal(o.header.Authorization,'Bearer '+token)
+    assert.ok(o.url.endsWith('/sessions/logout'))
+    finish=()=>o.success({statusCode:200,data:{signedOut:true}})
+  }
+  const exiting=home.logout()
+  assert.equal(home.session,null)
+  assert.equal(home.data.liveName,'')
+  assert.deepEqual(home.data.roleOptions,[])
+  assert.equal(home.data.personNo,'')
+  assert.deepEqual(home.checks,{})
+  assert.deepEqual(home.data.tasks,[])
+  assert.deepEqual(home.data.messages,[])
+  assert.equal(home.data.signingOut,true)
+  assert.equal(home.signIn(),undefined)
+  finish()
+  await exiting
+  assert.equal(storage.get('sample-draft'),'保留')
+  assert.ok(![...storage.values()].includes(token))
+  wx.request=request
+  const reopened={...live,data:live.initialData(),setData:home.setData}
+  await reopened.startLive()
+  assert.equal(reopened.data.signedOut,true)
+  await assert.rejects(transport.childSession(true),/请先在首页登录/)
+  assert.equal(calls.length,2)
+  await reopened.signIn()
+  assert.equal(reopened.data.signedOut,false)
+  assert.equal(reopened.data.liveName,'测试')
+  assert.equal(transport.signedOut(),false)
+})
+
+test('断网退出立即隐藏本机信息，提示远端未确认，登录失败仍停在登录页',async t=>{
+  const {home}=runtime(t)
+  await home.startLive()
+  wx.request=o=>o.fail({errMsg:'network error'})
+  await home.logout()
+  assert.equal(home.data.signedOut,true)
+  assert.match(home.data.logoutHint,/服务器未确认/)
+  await home.signIn()
+  assert.equal(home.data.busy,false)
+  assert.equal(home.data.signedOut,true)
+  assert.equal(transport.signedOut(),true)
+})
+
+test('退出后迟到的消息不会重新显示',async t=>{
+  const {home}=runtime(t)
+  await home.startLive()
+  let late
+  wx.request=o=>{
+    if(o.url.includes('/notices?'))late=()=>o.success({statusCode:200,data:{items:[],unreadCount:7}})
+    else o.success({statusCode:200,data:{signedOut:true}})
+  }
+  const pending=home.openInbox()
+  await home.logout()
+  late()
+  await pending
+  assert.equal(home.data.inboxOpen,false)
+  assert.equal(home.data.unreadCount,0)
+})
+
+test('手机联调参数只用于开发版，普通 live 启动恢复回环地址',async t=>{
+  const {home,calls}=runtime(t)
+  const address='http://10.1.2.3:8080'
+  await home.startLive(encodeURIComponent(address))
+  assert.equal(transport.base,address+'/api/v1')
+  const simulator=runtime(t).home
+  await simulator.startLive()
+  assert.equal(transport.base,'http://127.0.0.1:8080/api/v1')
+  for(const value of ['%','http://10.0.0.999:8080','http://example.org:8080','http://192.168.1.2:3306']){
+    assert.throws(()=>transport.configurePreview(value))
+  }
+  wx.getAccountInfoSync=()=>({miniProgram:{envVersion:'release'}})
+  assert.throws(()=>transport.configurePreview(address))
+  assert.equal(calls.length,2)
+})
+
+test('同一个 live 编译项按设备选址，真机无可用地址时不向回环发送登录请求',async t=>{
+  const {home,calls}=runtime(t)
+  const phoneOrigin=encodeURIComponent('http://10.1.2.3:8080')
+  wx.getDeviceInfo=()=>({platform:'ios'})
+  await home.startLive()
+  assert.match(home.data.liveError,/指向手机自身/)
+  assert.equal(calls.length,0)
+  assert.throws(()=>transport.configurePreview('http%3a%2f%2f127.0.0.1%3a8080'),/指向手机自身/)
+  await home.startLive(undefined,phoneOrigin)
+  assert.equal(transport.base,'http://10.1.2.3:8080/api/v1')
+  assert.equal(calls.length,2)
+  wx.getDeviceInfo=()=>({platform:'devtools'})
+  transport.configurePreview(undefined,phoneOrigin)
+  assert.equal(transport.base,'http://127.0.0.1:8080/api/v1')
+  wx.getDeviceInfo=()=>({platform:'android'})
+  transport.configurePreview(undefined,phoneOrigin)
+  assert.equal(transport.base,'http://10.1.2.3:8080/api/v1')
+  wx.getAccountInfoSync=()=>({miniProgram:{envVersion:'release'}})
+  assert.throws(()=>transport.configurePreview(undefined,phoneOrigin))
+})
+
+test('编辑说明只传当前检查项变化和点位反馈',()=>{
+  const item={editable:true,verdict:'abnormal',note:'',photos:[],minAbnormalPhotos:1}
+  const point={id:'7',items:[item]}
+  let patch
+  const page={...live,data:{detail:{points:[point]},expanded:'7'},setData(d){patch=d}}
+  page.editCheck({currentTarget:{dataset:{idx:0}},detail:{value:'门锁损坏'}})
+  assert.equal(patch['detail.points[0].items[0].note'],'门锁损坏')
+  assert.equal(patch['detail.points[0].missing'],1)
+  assert.ok(!('detail' in patch))
+})
+
+test('新设备选学号，改密提示可推迟，失效不会回切微信管理员',async t=>{
+  const {home,calls,storage}=runtime(t)
+  storage.clear()
+  Object.assign(home.data,live.initialData())
+  await home.startLive()
+  assert.equal(home.data.signedOut,true)
+  assert.deepEqual(calls,[])
+  home.toggleLogin()
+  let prompted=0
+  wx.showModal=o=>{prompted++;o.success({confirm:false})}
+  wx.login=()=>assert.fail('unexpected WeChat login')
+  wx.request=({url,success})=>{
+    calls.push(url)
+    success({statusCode:200,data:{sessionToken:'campus-session',expiresAt:new Date(Date.now()+3600000).toISOString(),
+      passwordChangeRecommended:true,profile:{id:'90',binding:'approved',name:'同学',grants:[{role:'student'}]}}})
+  }
+  await home.submitStudent({detail:{value:{personNo:'900090',password:'demo-only'}}})
+  assert.equal(prompted,1)
+  assert.equal(home.data.student,true)
+  assert.equal(home.data.managed,false)
+  assert.equal(home.data.changingPassword,false)
+  assert.deepEqual([...storage.values()],[false])
+  assert.equal((await transport.childSession()).sessionToken,'campus-session')
+  home.expiresAt=Date.now()
+  await assert.rejects(transport.childSession(),/学号登录已过期/)
+  assert.equal(home.session,null)
+  assert.equal(home.data.signedOut,true)
+  assert.equal(home.data.studentForm,true)
+  assert.equal(calls.length,1)
+  transport.configurePreview('http://192.168.1.2:8080')
+  await assert.rejects(transport.request('/sessions/student',null,{}),/HTTPS/)
+  assert.equal(calls.length,1)
+})
+
+test('翻页仅保留一页，全部已读仍使用第一页最新消息的时间',async t=>{
+  const {home}=runtime(t)
+  Object.assign(home.data,live.initialData())
+  home.session='test'
+  const createdAt=i=>new Date(1798000000000-i*1000).toISOString()
+  let cutoff
+  wx.request=({url,data,success})=>{
+    if(data){cutoff=data.selection.through;return success({statusCode:200,data:{}})}
+    const page=Number(new URL(url).searchParams.get('page'))
+    const items=Array.from({length:20},(_,idx)=>{
+      const id=(page-1)*20+idx
+      return {id:String(id),createdAt:createdAt(id)}
+    })
+    success({statusCode:200,data:{total:40,unreadCount:40,items}})
+  }
+  await home.openInbox()
+  await home.moreInbox()
+  assert.equal(home.data.messages.length,20)
+  assert.equal(home.data.messages[0].id,'20')
+  await home.previousInbox()
+  assert.equal(home.data.messages[0].id,'0')
+  await home.moreInbox()
+  await home.readInbox()
+  assert.equal(cutoff,createdAt(0))
+  home.closeInbox()
+  assert.deepEqual(home.data.messages,[])
+  assert.equal(home.data.messageThrough,null)
+})

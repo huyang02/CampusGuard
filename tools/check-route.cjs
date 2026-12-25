@@ -19,6 +19,7 @@ async function testChanges(page,width){
       startAt:'2030-01-07T00:00:00Z',dueAt:'2030-01-07T01:00:00Z',status:'in_progress'}
     const point={id:'72',name:'一楼防火门',pointAreaId:'11',version:0,status:'pending',
       items:[{key:'exit',name:'通道',standard:'保持通畅',minAbnormalPhotos:1}]}
+    wx.setStorageSync('campus:wechat:remembered',true)
     wx.login=opts=>opts.success({code:'test'})
     wx.chooseMedia=opts=>opts.success({tempFiles:[{tempFilePath:'/assets/before.svg',size:100}]})
     wx.uploadFile=opts=>opts.success({statusCode:200,data:JSON.stringify({fileId:'91',expiresAt:'2099-01-01T00:00:00Z'})})
@@ -117,6 +118,7 @@ async function run() {
           items:[{key:'passage',name:'消防通道',standard:'通道保持畅通，疏散标识清晰可见。',minAbnormalPhotos:1}]
         }))
         if(restoring)Object.assign(points[1],{status:'verified',actions:['fill'],version:1})
+        wx.setStorageSync('campus:wechat:remembered',true)
         wx.login=opts=>opts.success({code:'test'})
         wx.scanCode=opts=>opts.success({result:'test-qr'})
         wx.chooseMedia=opts=>opts.success({tempFiles:[{tempFilePath:'/assets/before.svg',size:100}]})
@@ -166,6 +168,13 @@ async function run() {
       await p.evaluate(simulate,false)
       await p.getByText('23:30 – 次日 00:30').first().waitFor()
       await p.locator('[data-tap=openTask]:visible').click()
+      const toggleMap=p.locator('[data-tap=toggleMap]:visible')
+      await toggleMap.click()
+      await p.locator('.campus-map:visible').waitFor()
+      await p.evaluate(()=>{wx.openLocation=options=>{window.opened=options}})
+      await p.locator('[data-tap=openLocation]:visible').click()
+      assert.equal(await p.evaluate(()=>opened.name.includes('综合楼')),true)
+      await toggleMap.click()
       const row=p.locator('[data-tap=toggleStop]:visible').nth(1)
       await row.click()
       const check=p.getByText('通道保持畅通',{exact:false}).filter({visible:true})

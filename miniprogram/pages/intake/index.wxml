@@ -1,28 +1,40 @@
-<view class="app intake rise">
-  <view class="brand">CampusGuard · {{inbox?'辖区管理':'校园安全'}}</view>
-  <view class="title">{{compose?'随手拍':detail?'上报详情':inbox?'上报受理':'我的上报'}}</view>
+<view class="{{embedded?'work-pane':'app'}} intake" bindtouchstart="backSwipeStart" bindtouchend="backSwipeEnd" bindtouchcancel="backSwipeCancel">
+  <view wx:if="{{!embedded}}" class="brand">CampusGuard · {{inbox?'辖区管理':'校园安全'}}</view>
+  <button wx:if="{{!embedded || direct || opening || detail || compose}}" class="page-back" bindtap="backPage" disabled="{{writing || uploading}}">‹　返回上一页</button>
+  <view class="title enter">{{compose?'随手拍':(direct || opening || detail)?'上报详情':inbox?'上报受理':'我的上报'}}</view>
   <view wx:if="{{notice}}" class="intake-notice reveal">{{notice}}</view>
-  <view wx:if="{{loading}}" class="panel muted">正在读取…</view>
-  <view wx:if="{{!compose && !detail}}">
-    <view wx:if="{{inbox}}" class="pair segment">
+  <view wx:if="{{!compose && !detail && !opening && !direct}}">
+    <view wx:if="{{inbox}}" class="pair segment enter step1">
       <view class="slider {{waiting?'good':'bad'}}"></view>
       <button bindtap="filter" data-mode="pending" class="{{waiting?'ok':''}}">待受理</button>
       <button bindtap="filter" data-mode="all" class="{{waiting?'':'warn'}}">全部记录</button>
     </view>
     <button wx:if="{{student && !inbox && !loading}}" class="primary" bindtap="compose">上报新隐患</button>
-    <view wx:if="{{!loading && !error}}" class="intake-head flex">
-      <text>{{inbox && waiting?'待处理':'上报记录'}} · {{total}}</text>
-      <button bindtap="back">刷新</button>
+    <view class="results-wrap">
+      <view id="intake-results" class="list-results {{fading?'leaving':''}} {{filtered?'filtered':''}}" bindtransitionend="finishListFade">
+        <view wx:if="{{(!loading || fading) && !error}}" class="intake-head flex enter step1">
+          <text>{{inbox && shownWaiting?'待处理':'上报记录'}} · {{total}}</text>
+          <button bindtap="back" disabled="{{loading}}">刷新</button>
+        </view>
+        <view wx:if="{{(!loading || fading) && !error && !rows.length}}" class="panel muted enter step2">{{inbox && shownWaiting?'暂时没有待受理的上报':'暂无上报记录'}}</view>
+        <view wx:if="{{rows.length}}" class="panel list work-list">
+          <view wx:for="{{rows}}" wx:key="id" class="line intake-card {{index===0?'enter step2':index===1?'enter step3':index===2?'enter step4':''}}" bindtap="open" data-id="{{item.id}}">
+            <view class="well pin-well"><view class="glyph k-site-pin"></view></view>
+            <view class="work-copy">
+              <view class="flex"><view class="place">{{item.location.building || item.location.spot || item.type}}</view><text class="badge">{{item.label}}</text></view>
+              <view wx:if="{{item.location.building}}" class="spot-name">{{item.location.spot}}</view>
+              <view class="hint issue-type">{{item.type}}</view>
+              <view class="intake-note">{{item.note}}</view>
+              <view class="flex muted"><text>{{item.date}} · {{item.fileIds.length}} 张照片</text><view class="glyph k-chevron-right"></view></view>
+            </view>
+          </view>
+        </view>
+        <button wx:if="{{rows.length!==total && !loading}}" bindtap="more">加载更多</button>
+      </view>
+      <view wx:if="{{fading}}" class="filter-wait muted">正在读取…</view>
     </view>
-    <view wx:if="{{!loading && !error && !rows.length}}" class="panel muted">{{inbox && waiting?'暂时没有待受理的上报':'暂无上报记录'}}</view>
-    <view wx:for="{{rows}}" wx:key="id" class="panel intake-card reveal" bindtap="open" data-id="{{item.id}}">
-      <view class="flex"><view class="place">{{item.type}}</view><text class="badge">{{item.label}}</text></view>
-      <view class="hint">{{item.pointName}}</view>
-      <view class="intake-note">{{item.note}}</view>
-      <view class="flex muted"><text>{{item.date}} · {{item.fileIds.length}} 张照片</text><text>详情 ›</text></view>
-    </view>
-    <button wx:if="{{rows.length!==total && !loading}}" bindtap="more">加载更多</button>
   </view>
+  <view wx:if="{{loading && !fading}}" class="panel muted loading-card">正在读取…</view>
   <view wx:if="{{compose && !loading}}" class="reveal">
     <view class="panel">
       <view class="intake-heading">现场位置</view>
@@ -93,5 +105,5 @@
   </view>
   <view wx:if="{{error}}" class="hint check-error">{{error}}</view>
   <button wx:if="{{error && !detail && (!compose || !locations.length)}}" bindtap="retry">重新加载</button>
-  <button wx:if="{{detail || compose}}" bindtap="back" disabled="{{writing || uploading}}">返回列表</button>
+  <button wx:if="{{!embedded && (detail || compose)}}" bindtap="back" disabled="{{writing || uploading}}">返回列表</button>
 </view>

@@ -14,6 +14,15 @@ CREATE TABLE ci_account (
   binding ENUM('unbound','pending','approved','rejected','disabled') NOT NULL DEFAULT 'unbound' COMMENT '绑定状态'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs COMMENT='人员档案';
 
+CREATE TABLE IF NOT EXISTS ci_campus_password (
+  user_id BIGINT NOT NULL PRIMARY KEY COMMENT '独立师生账号',
+  version INT UNSIGNED NOT NULL DEFAULT 0 COMMENT '密码版本，改密后旧会话失效',
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+  password_hash VARCHAR(160) NOT NULL COMMENT 'PBKDF2 算法、迭代数、随机盐和摘要',
+  initial_password BOOLEAN NOT NULL DEFAULT TRUE COMMENT '登录后建议改密',
+  FOREIGN KEY(user_id) REFERENCES ci_account(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='师生登录凭据';
+
 CREATE TABLE ci_area (
   id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY COMMENT '内部编号',
   version INT UNSIGNED NOT NULL DEFAULT 0 COMMENT '记录版本',

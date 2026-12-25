@@ -1,0 +1,6 @@
+{
+  "usingComponents": {
+    "order-panel": "../dispatch/panel",
+    "report-panel": "../intake/panel"
+  }
+}

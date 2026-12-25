@@ -41,8 +41,8 @@ async function main(){
   query('CREATE DATABASE campuscheck CHARACTER SET utf8mb4')
   const run=sql=>query("SET time_zone = '+00:00';\n"+sql,db)
   run(read('sql/01_schema.sql'))
-  assert.equal(run("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()"),'26')
-  console.log('PASS 26 tables')
+  assert.equal(run("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()"),'27')
+  console.log('PASS 27 tables')
   if(process.argv.includes('--boot')) await boot({root,work,password,port,start,run,read,delay,query})
   run(read('sql/02_demo.sql'))
   const scopes = run("SELECT GROUP_CONCAT(CONCAT(r.role_code, ':', a.area_id) ORDER BY a.area_id) FROM ci_account_role r JOIN ci_account_area a ON a.account_role_id=r.id WHERE r.user_id=5")
@@ -108,8 +108,8 @@ async function boot({root,work,password,port,start,run,read,delay,query}){
   const base='.vendor/ruoyi3/'
   for(const file of ['ry_20261117.sql','quartz.sql'])query(read(base+'sql/'+file),'rycheck')
   query(read('sql/01_schema.sql'),'rycheck')
-  assert.equal(query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='rycheck'","rycheck"),'57')
-  console.log('PASS 57 tables in rycheck')
+  assert.equal(query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='rycheck'","rycheck"),'58')
+  console.log('PASS 58 tables in rycheck')
   const redis=start(path.join(root,'.vendor/redis-server-5.0.14.1-windows-amd64.exe'),['--bind','127.0.0.1','--port','36379','--save',''])
   await delay(1000)
   assert.equal(redis.exitCode,null,'Redis did not start')
@@ -146,6 +146,7 @@ async function checkCampus({work,password,port,start,run,delay}) {
   run(read('sql/13_round_grants.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
   run(read('sql/14_merge_grants.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
   run(read('sql/15_notice_grants.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
+  run(read('sql/16_campus_login.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
   const stub=http.createServer((req,res)=>{
     const code=new URL(req.url,'http://localhost').searchParams.get('js_code')
     res.end(JSON.stringify({openid:'fixture-'+code}))
@@ -184,6 +185,52 @@ async function checkCampus({work,password,port,start,run,delay}) {
     await request('/notices',applicant,403)
     assert.ok((await request('/bindings/organizations',applicant)).find(a=>a.id==='2'))
     const admin=await login('M1'), outside=await login('M3')
+    assert.deepEqual((await request('/me',admin)).overview,{admin:{closed:1,review:1}})
+    assert.deepEqual((await request('/me',outside)).overview,{})
+    assert.deepEqual((await request('/me',await login('W1'))).overview,{worker:{closed:1}})
+    assert.deepEqual((await request('/me',await login('S1'))).overview,{student:{handling:1}})
+    console.log('PASS live dashboard counts, void exclusion and area isolation')
+    {
+      const salt=require('node:crypto').randomBytes(16),initial=randomUUID(),newPassword=randomUUID()
+      const digest=require('node:crypto').pbkdf2Sync(initial,salt,600000,32,'sha256')
+      const hash='pbkdf2-sha256$600000$'+salt.toString('hex')+'$'+digest.toString('hex')
+      run(`INSERT INTO ci_account(id,person_no,display_name,binding) VALUES (90,'900090','测试师生','approved');
+          INSERT INTO ci_account_role(id,user_id,role_code) VALUES(90,90,'student');
+          INSERT INTO ci_account_area(account_role_id,area_id) VALUES(90,1);
+          INSERT INTO ci_campus_password(user_id,password_hash) VALUES(90,'${hash}');`)
+      const studentLogin=(pass,status=200)=>request('/sessions/student',null,status,{personNo:'900090',password:pass})
+      await studentLogin('wrong',401)
+      const first=await studentLogin(initial),second=await studentLogin(initial)
+      assert.equal(first.passwordChangeRecommended,true)
+      assert.deepEqual(first.profile.grants.map(x=>x.role),['student'])
+      await request('/tasks',first.sessionToken,403)
+      const form={currentPassword:initial,newPassword}
+      await request('/me/password',admin,403,form)
+      await request('/me/password',first.sessionToken,422,{...form,newPassword:'short'})
+      const changed=await request('/me/password',first.sessionToken,200,form)
+      assert.equal(changed.passwordChangeRecommended,false)
+      for(const old of [first,second])await request('/me',old.sessionToken,401)
+      await studentLogin(initial,401)
+      assert.equal((await studentLogin(newPassword)).passwordChangeRecommended,false)
+      await request('/me',changed.sessionToken)
+      run("INSERT INTO ci_account_role(user_id,role_code) VALUES(90,'admin')")
+      await request('/me',changed.sessionToken,401)
+      await studentLogin(newPassword,401)
+      run("DELETE FROM ci_account_role WHERE user_id=90 AND role_code='admin'")
+      for(let i=0;i<4;i++)await studentLogin('wrong',401)
+      await studentLogin('wrong',429)
+      console.log('PASS student isolation, password rotation and revocation')
+    }
+    const device=await login('M1')
+    await request('/sessions/logout',null,401,{})
+    assert.deepEqual(await request('/sessions/logout',device,200,{}),{signedOut:true})
+    await request('/me',device,401)
+    await request('/sessions/logout',device,200,{})
+    assert.equal((await request('/me',admin)).binding,'approved')
+    const again=await login('M1')
+    assert.equal((await request('/me',again)).id,(await request('/me',admin)).id)
+    await request('/sessions/logout',again,200,{})
+    console.log('PASS logout, repeat, independent session and re-login with original binding')
     const apply={requestId:randomUUID(),organizationId:'2',personNo:'NEW'}
     const pending=await request('/bindings',applicant,200,apply)
     assert.equal(pending.status,'pending')
@@ -215,7 +262,7 @@ async function checkCampus({work,password,port,start,run,delay}) {
     assert.equal((await request('/tasks',approved)).total,0)
     console.log('PASS binding application, scope, rejection, retry, approval, session renewal')
     const i=await login('I1'),other=await login('I2'),m=await login('M1')
-    assert.deepEqual((await request('/me',m)).grants,[{role:'admin',areaId:'2'},{role:'inspector',areaId:'3'}])
+    assert.deepEqual((await request('/me',m)).grants,[{role:'admin',areaId:'2',areaName:'教学楼 A 栋'},{role:'inspector',areaId:'3',areaName:'教学楼 B 栋'}])
     await testStatistics(request,m,i,outside)
     const day='/tasks?from=2026-12-22&to=2026-12-22'
     assert.equal((await request(day,i)).items[0].id,'500')
@@ -357,7 +404,7 @@ async function checkCampus({work,password,port,start,run,delay}) {
       console.log('PASS preview: uploaded, expired, linked, session isolation, wrong ticket, jurisdiction revoked')
       console.log('PASS photo: authentication, scope, format, size, concurrent retry, conflict, expiration')
     }
-    if(validate){assert.equal(validated,50); console.log('PASS OpenAPI responses: '+validated+' endpoints')}
+    if(validate){assert.equal(validated,validate.operationCount); console.log('PASS OpenAPI responses: '+validated+' endpoints')}
     run("UPDATE ci_account SET binding='disabled' WHERE id=2")
     await request('/me',other,401)
     console.log('PASS CampusGuard M1 HTTP: simulated WeChat, grants, dates, ownership, snapshots, revocation')
@@ -367,6 +414,7 @@ async function checkCampus({work,password,port,start,run,delay}) {
 async function testMobile(url) {
   let offline=false
   global.wx={
+    getStorageSync:key=>key==='campus:wechat:remembered',
     login:({success})=>success({code:'I1'}),
     async request(opts){
       if(offline)return opts.fail()
@@ -500,6 +548,7 @@ async function testPlans(request,run,admin,inspector,outside,url) {
   assert.deepEqual(await request('/tasks/'+id,inspector),task)
   assert.equal((await request('/tasks?from='+day+'&to='+day,inspector)).total,2)
   global.wx={
+    getStorageSync:key=>key==='campus:wechat:remembered',
     login:({success})=>success({code:'I1'}),
     async request(opts){
       const reply=await fetch(opts.url.replace('http://127.0.0.1:8080',url),{
@@ -664,7 +713,8 @@ async function testChangePage(url,run,i,admin,other){
       INSERT INTO ci_task_point(id,task_id,point_id,assignee_id,seq,snapshot_json)
         SELECT 7011,701,point_id,1,seq,snapshot_json FROM ci_task_point WHERE id=5001;`)
   global.wx={
-    showToast(){},getStorageSync(){},
+    getStorageSync:key=>key==='campus:wechat:remembered',
+    showToast(){},
     async request(opts){
       const res=await fetch(opts.url.replace('http://127.0.0.1:8080',url),{
         method:opts.method,headers:{...opts.header,'Content-Type':'application/json'},body:JSON.stringify(opts.data)
@@ -854,7 +904,7 @@ async function contractCheck() {
   const ajv=new (dependency('ajv'))({strict:false,allErrors:true})
   dependency('ajv-formats')(ajv)
   const checked=new Set()
-  return (route,method,status,data)=>{
+  const validate=(route,method,status,data)=>{
     const key=route.split('?')[0].replace(/\/\d+(?=\/|$)/g,'/{id}')
     const op=spec.paths[key]?.[method]
     assert.ok(op,'Missing endpoint '+method+' '+key)
@@ -863,12 +913,15 @@ async function contractCheck() {
     if(status===200)checked.add(op.operationId)
     return checked.size
   }
+  validate.operationCount=Object.values(spec.paths).flatMap(path=>Object.values(path)).filter(op=>op.operationId).length
+  return validate
 }
 
 async function testIntakePage(url,photo){
   let template,code
   global.Page=p=>{template=p}
   global.wx={
+    getStorageSync:key=>key==='campus:wechat:remembered',
     login:o=>o.success({code}),pageScrollTo(){},
     chooseMedia:o=>o.success({tempFiles:[{size:photo.length,tempFilePath:'test.png'}]}),
     async request(opts){
@@ -1013,20 +1066,20 @@ async function testIntakePage(url,photo){
     assert.equal(manager.data.detail.status,'void',manager.data.error)
     console.log('PASS mobile HTTP merge -> two sources -> void')
     code='W1'
-    const home={...require('../miniprogram/api/live'),data:{},setData(d){Object.assign(this.data,d)}}
+    const home={...require('../miniprogram/api/live'),...require('../miniprogram/pages/home/navigation'),data:{},setData(d){Object.assign(this.data,d)}}
     await home.startLive()
     await home.openInbox()
     assert.ok(home.data.unreadCount>0,home.data.messageError)
     const old=home.data.messages.find(n=>n.targetType==='order'&&n.targetId===found.id)
     assert.ok(old)
-    let destination
-    wx.navigateTo=o=>{destination=o.url}
     await home.visitMessage(event({id:old.id}))
-    assert.ok(destination.includes('/pages/dispatch/'))
+    assert.equal(home.data.workKind,'dispatch')
+    assert.equal(home.data.workTarget,String(old.targetId))
     const stale={...template,data:structuredClone(template.data),setData(d){Object.assign(this.data,d)}}
-    await stale.onLoad(Object.fromEntries(new URLSearchParams(destination.split('?')[1])))
+    await stale.onLoad({scope:home.data.workScope,noticeId:home.data.workTarget})
     assert.equal(stale.data.detail,null)
     assert.ok(stale.data.error.includes('无权'),stale.data.error)
+    home.workHome()
     await home.refreshInbox()
     assert.equal(home.data.messages.find(n=>n.id===old.id).read,true)
     await home.readInbox()

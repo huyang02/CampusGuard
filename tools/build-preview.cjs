@@ -3,9 +3,11 @@ const path=require('node:path')
 const base=path.join(__dirname,'..','miniprogram')
 const read=p=>fs.readFileSync(path.join(base,p),'utf8')
 const pages=JSON.parse(read('app.json')).pages.map(p=>p.split('/')[1])
-const css=read('app.wxss').replace('page{','.screen{').replace(/(-?\d+(?:\.\d+)?)rpx/g,'calc($1 * var(--u))').replace(/\bview\b/g,'div').replace(/\bimage\b/g,'img')
+const css=read('app.wxss').replace(/@import "\.\/(styles\/[\w-]+\.wxss)";/g,(_,file)=>read(file)).replace('page{','.screen{').replace(/(-?\d+(?:\.\d+)?)rpx/g,'calc($1 * var(--u))').replace(/\bview\b/g,'div').replace(/\bimage(?=\s*[{,.])/g,'img')
 function convert(page){
   return read('pages/'+page+'/index.wxml')
+    .replace(/<map (.*?)><\/map>/g,'<div $1>微信地图 · 请在小程序内查看</div>')
+    .replaceAll(' password="true"',' type="password"').replaceAll('form-type="submit"','type="submit"')
     .replaceAll('wx:for','data-for').replaceAll('wx:if','data-if').replaceAll('wx:else','data-else')
     .replaceAll('bindtap','data-tap').replaceAll('<view','<div').replaceAll('</view','</div')
     .replace(/<(\/?)text\b/g,'<$1span').replaceAll('<image ','<img ').replaceAll('</image>','')
@@ -16,9 +18,22 @@ for(const k of ['before','after']){
  assets[file]='data:image/svg+xml;base64,'+Buffer.from(read(file)).toString('base64')
 }
 const templates=pages.map(p=>'<template id="'+p+'">'+convert(p)+'</template>').join('')
-const modules={'../../api/evidence':'api/evidence.js','../../api/live':'api/live.js','./statistics':'api/statistics.js','./inbox':'api/inbox.js','./drafts':'api/drafts.js','./transport':'api/transport.js','./point-changes':'api/point-changes.js','../../api/inspection':'api/inspection.js','../../utils/ui':'utils/ui.js','../utils/util':'utils/util.js'}
+const modules={
+  '../../utils/work-panel':'utils/work-panel.js',
+  './navigation':'pages/home/navigation.js','../../utils/page-navigation':'utils/page-navigation.js',
+  '../../api/evidence':'api/evidence.js','../../api/live':'api/live.js','./task-model':'api/task-model.js',
+  './statistics':'api/statistics.js','./inbox':'api/inbox.js','./drafts':'api/drafts.js',
+  './account':'api/account.js','./dashboard':'api/dashboard.js','./transport':'api/transport.js','./point-changes':'api/point-changes.js',
+  '../../api/inspection':'api/inspection.js','../../utils/ui':'utils/ui.js','../utils/util':'utils/util.js',
+  '../utils/list-fade':'utils/list-fade.js','../../utils/list-fade':'utils/list-fade.js',
+  './campus':'api/campus.js','../../api/campus':'api/campus.js'
+}
 const code=Object.entries(modules).map(([k,file])=>'modules['+JSON.stringify(k)+']=(function(module){'+read(file)+'\nreturn module.exports})({})').reverse().join(';\n')
-const factories=pages.map(k=>k+':function(Page){'+read('pages/'+k+'/index.js')+'\n}').join(',')
+const factories=pages.map(k=>{
+  const shared=['dispatch','intake'].includes(k)
+  const code=read('pages/'+k+(shared?'/controller.js':'/index.js'))
+  return k+':function(Page){'+(shared?'const module={};'+code+'\nPage(module.exports())':code)+'\n}'
+}).join(',')
 const html=`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>校安巡检 · 交互演示</title>
 <style>*{box-sizing:border-box}body{background:#dfe3e9;margin:0;display:grid;place-items:center;min-height:100vh}
 .screen{--u:min(.13333333vw,.536px);width:min(402px,100vw);height:min(874px,100dvh);position:relative;overflow:hidden;transform:translateZ(0);border-radius:36px;box-shadow:0 22px 65px #12162023}
@@ -39,4 +54,4 @@ ${code}
 const factories={${factories}}
 ${fs.readFileSync(path.join(__dirname,'browser-runtime.js'),'utf8')}
 </script></html>`
-fs.writeFileSync(path.join(base,'../design/玻璃导航预览.html'),html)
+fs.writeFileSync(path.join(base,'../design/玻璃导航预览.html'),html.replace(/\r\n/g,'\n'))

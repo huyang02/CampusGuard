@@ -9,6 +9,7 @@ function simulate(){
     targetId:String(41+i),targetType:i===1?'report':'order',scope:'mine',read:i===2
   }))
   window.attempts=[]
+  wx.setStorageSync('campus:wechat:remembered',true)
   wx.login=o=>o.success({code:'test'})
   wx.request=o=>{
     const route=o.url.split('/api/v1')[1].split('?')[0]
@@ -18,6 +19,11 @@ function simulate(){
     if(route==='/me')return ok({id:'5',name:'周宁',binding:'approved',unreadCount,grants:[{role:'worker'},{role:'student'}]})
     if(route==='/notices'){
       const items=messages.filter(n=>!o.url.includes('unread=true')||!n.read)
+      if(window.holdUnread && o.url.includes('unread=true')){
+        window.releaseUnread=()=>ok({items,page:1,total:items.length,unreadCount})
+        window.holdUnread=false
+        return
+      }
       return ok({items,page:1,total:items.length,unreadCount})
     }
     if(route==='/notices/read'){
@@ -47,26 +53,55 @@ async function run(){
       p.setDefaultTimeout(5000)
       const tap=(action,attr='')=>p.locator('[data-tap='+action+']'+attr+':visible').first().click()
       const wait=text=>p.getByText(text,{exact:true}).first().waitFor()
-      const back=()=>p.locator('header b').click()
+      const back=async()=>{
+        assert.equal(await p.locator('.dock:visible').count(),0)
+        assert.equal(await p.evaluate(()=>stack.length),0)
+        await p.locator('.page-back:visible').click()
+      }
       await p.goto(pathToFileURL(path.resolve('design/玻璃导航预览.html')).href)
       await p.evaluate(simulate)
+      await p.locator('.live-brand .unread:visible').waitFor()
+      assert.deepEqual(await p.locator('.unread:visible').allTextContents(),['2','2'])
       await tap('openInbox')
       await wait('未读 2')
       await p.evaluate(()=>Promise.all(document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).map(a=>a.finished)))
       assert.deepEqual(await p.locator('main').evaluate(m=>[m.clientWidth,m.scrollWidth]),[width,width])
       await p.screenshot({path:'.vendor/inbox-'+width+'.png'})
+      assert.equal(await p.locator('.page-back:visible').count(),0)
+      const results=p.locator('#message-results')
+      await results.evaluate(el=>{
+        window.motion=[]
+        el.addEventListener('transitionend',e=>{
+          if(e.target===el&&e.propertyName==='opacity')
+            motion.push([getComputedStyle(el).opacity,el.querySelectorAll('.message').length,el.querySelectorAll('.list').length])
+        },true)
+      })
+      await tap('filterInbox','[data-filter=unread]')
+      await p.waitForFunction(()=>motion.length>=2)
+      assert.deepEqual(await p.evaluate(()=>motion.slice(0,2)),[['0',3,1],['1',2,1]])
+      await tap('filterInbox','[data-filter=all]')
+      await p.waitForFunction(()=>motion.length>=4)
+      await p.evaluate(()=>{window.holdUnread=true})
+      await tap('filterInbox','[data-filter=unread]')
+      await p.waitForFunction(()=>motion.length>=5 && !!window.releaseUnread)
+      await tap('filterInbox','[data-filter=all]')
+      await p.waitForFunction(()=>motion.length>=6)
+      await p.evaluate(()=>window.releaseUnread())
+      assert.equal(await results.locator('.message:visible').count(),3)
       await tap('visitMessage','[data-id="1"]')
       await wait('无法连接服务器，请检查网络后重试')
       await tap('visitMessage','[data-id="1"]')
       await wait('工单详情')
       await back()
       await wait('未读 1')
+      assert.deepEqual(await p.locator('.unread:visible').allTextContents(),['1'])
       await tap('visitMessage','[data-id="3"]')
       await wait('无权访问该记录')
       await back()
       await tap('filterInbox','[data-filter=unread]')
       await tap('readInbox')
       await wait('没有未读消息')
+      assert.equal(await p.locator('.unread:visible').count(),0)
       const attempts=await p.evaluate(()=>window.attempts)
       assert.deepEqual(attempts[0],attempts[1])
       assert.equal(attempts[2].selection.through,'2026-12-24T05:12:00.000000Z')
@@ -74,7 +109,18 @@ async function run(){
       await tap('visitMessage','[data-id="2"]')
       await wait('通道堆放纸箱')
       await back()
-      await tap('closeInbox')
+      await p.emulateMedia({reducedMotion:'reduce'})
+      await tap('filterInbox','[data-filter=unread]')
+      await wait('没有未读消息')
+      assert.equal(await results.evaluate(el=>getComputedStyle(el).transitionDuration),'0s')
+      await p.evaluate(()=>{window.holdUnread=true;window.releaseUnread=null})
+      await tap('filterInbox','[data-filter=all]')
+      await wait('工单已转派给其他人')
+      await tap('filterInbox','[data-filter=unread]')
+      await p.waitForFunction(()=>!!window.releaseUnread)
+      await tap('liveNavigate','[data-tab="0"]')
+      await p.evaluate(()=>window.releaseUnread())
+      assert.equal(await p.locator('.inbox:visible').count(),0)
       await wait('校园安全')
       assert.deepEqual(errors,[])
       console.log('PASS inbox, retry, order, revoked access, cutoff and report '+width+' CSS px')

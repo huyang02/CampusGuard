@@ -1,34 +1,52 @@
-<view class="app intake dispatch rise">
-  <view class="brand">CampusGuard · {{managed?'辖区管理':'现场整改'}}</view>
-  <view class="title">{{detail?'工单详情':managed?'辖区工单':'我的工单'}}</view>
+<view class="{{embedded?'work-pane':'app'}} intake dispatch" bindtouchstart="backSwipeStart" bindtouchend="backSwipeEnd" bindtouchcancel="backSwipeCancel">
+  <view wx:if="{{!embedded}}" class="brand">CampusGuard · {{managed?'辖区管理':'现场整改'}}</view>
+  <button wx:if="{{!embedded || direct || opening || detail}}" class="page-back" bindtap="backPage" disabled="{{writing || uploading}}">‹　返回上一页</button>
+  <view class="title enter">{{(direct || opening || detail)?'工单详情':managed?'辖区工单':'我的工单'}}</view>
   <view wx:if="{{notice}}" class="{{conflictReason?'panel':'intake-notice'}} reveal">
     <view>{{notice}}</view>
     <view class="hint" wx:if="{{conflictReason}}">上次填写的内容未提交，可长按复制</view>
     <text wx:if="{{conflictReason}}" user-select="true">{{conflictReason}}</text>
   </view>
-  <view wx:if="{{!detail}}">
-    <view class="pair segment filters">
+  <view wx:if="{{!detail && !opening && !direct}}">
+    <view class="pair segment enter step1 filters">
       <view class="slider good {{!filter?'shift2':filter===(managed?'assigned':'review')?'shift1':''}}"></view>
       <button wx:for="{{filters}}" wx:key="label" bindtap="filterBy" data-id="{{item.id}}" class="{{filter===item.id?'ok':''}}">{{item.label}}</button>
     </view>
-    <view wx:if="{{!loading}}" class="intake-head flex">
-      <text>{{managed?'辖区内':'本人负责'}} · {{total}} 张</text>
-      <button bindtap="back">刷新</button>
+    <view class="results-wrap">
+      <view id="dispatch-results" class="list-results {{fading?'leaving':''}} {{filtered?'filtered':''}}" bindtransitionend="finishListFade">
+        <view wx:if="{{(!loading || fading) && !error}}" class="intake-head flex enter step1">
+          <text>{{managed?'辖区内':'本人负责'}} · {{total}} 张</text>
+          <button bindtap="back" disabled="{{loading}}">刷新</button>
+        </view>
+        <view wx:if="{{(!loading || fading) && !error && !rows.length}}" class="panel muted enter step2">暂无符合条件的工单</view>
+        <view wx:if="{{rows.length}}" class="panel list work-list">
+          <view wx:for="{{rows}}" wx:key="id" class="line ticket {{index===0?'enter step2':index===1?'enter step3':index===2?'enter step4':''}}" data-id="{{item.id}}" bindtap="open">
+            <view class="well pin-well"><view class="glyph k-site-pin"></view></view>
+            <view class="work-copy">
+              <view class="flex"><view class="place">{{item.location.building || item.location.spot || item.type}}</view><text class="badge state-{{item.status}} {{item.overdue?'dispatch-late':''}}">{{item.overdue?'已逾期':item.label}}</text></view>
+              <view wx:if="{{item.location.building}}" class="spot-name">{{item.location.spot}}</view>
+              <view class="hint issue-type">{{item.type}}</view>
+              <view class="dispatch-meta">{{item.urgent?'优先 · ':''}}{{item.assigneeName || '尚未派单'}}{{item.due?' · '+item.due:''}}</view>
+              <view class="flex muted"><text>{{item.code}}</text><view class="glyph k-chevron-right"></view></view>
+            </view>
+          </view>
+        </view>
+        <button wx:if="{{!loading && rows.length!==total}}" bindtap="more">加载更多</button>
+      </view>
+      <view wx:if="{{fading}}" class="filter-wait muted">正在读取…</view>
     </view>
-    <view wx:if="{{!loading && !error && !rows.length}}" class="panel muted">暂无符合条件的工单</view>
-    <view wx:for="{{rows}}" wx:key="id" class="panel reveal ticket" data-id="{{item.id}}" bindtap="open">
-      <view class="flex"><view class="place">{{item.type}}</view><text class="badge {{item.overdue?'dispatch-late':''}}">{{item.overdue?'已逾期':item.label}}</text></view>
-      <view class="hint">{{item.pointName}}</view>
-      <view class="dispatch-meta">{{item.urgent?'优先 · ':''}}{{item.assigneeName || '尚未派单'}}{{item.due?' · '+item.due:''}}</view>
-      <view class="flex muted"><text>{{item.code}}</text><text>查看详情 ›</text></view>
-    </view>
-    <button wx:if="{{!loading && rows.length!==total}}" bindtap="more">加载更多</button>
   </view>
-  <view wx:if="{{loading}}" class="panel muted">正在读取…</view>
+  <view wx:if="{{loading && !fading}}" class="panel muted loading-card">正在读取…</view>
   <view wx:if="{{detail}}" class="reveal">
     <view class="panel">
       <view class="flex"><view class="place">{{detail.type}}</view><text class="badge">{{detail.label}}</text></view>
       <view class="hint">{{detail.pointName}} · {{detail.code}}</view>
+      <view wx:if="{{detail.status!=='void'}}" class="steps order-progress">
+        <view class="step done">已建单</view>
+        <view class="step {{detail.status!=='unassigned'?'done':''}}">派单</view>
+        <view class="step {{detail.status==='review'||detail.status==='closed'?'done':''}}">整改</view>
+        <view class="step {{detail.status==='closed'?'done':''}}">复查关闭</view>
+      </view>
       <view wx:if="{{detail.assigneeId}}" class="dispatch-meta">
         <view class="flex"><text>{{detail.assigneeName}}</text><text class="muted">{{detail.urgent?'优先处理':'普通优先级'}}</text></view>
         <view class="hint {{detail.overdue?'dispatch-late':''}}">{{detail.overdue?'已逾期':'整改期限'}} · {{detail.due}}</view>
@@ -139,5 +157,5 @@
   </view>
   <view wx:if="{{error && !retiring && !editing && operation!=='submit' && operation!=='review'}}" class="hint check-error">{{error}}</view>
   <button wx:if="{{error && !detail}}" bindtap="retry">重新加载</button>
-  <button wx:if="{{detail}}" bindtap="back" disabled="{{writing || uploading}}">返回列表</button>
+  <button wx:if="{{!embedded && (detail)}}" bindtap="back" disabled="{{writing || uploading}}">返回列表</button>
 </view>

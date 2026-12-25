@@ -1,61 +1,78 @@
+const {place}=require('./campus')
+const {fadeOut,finishListFade}=require('../utils/list-fade')
 const labels={task:'巡检班次',order:'隐患工单',report:'现场上报'}
 const time=value=>new Date(Date.parse(value.replace(/(\.\d{3})\d+Z$/,'$1Z'))+28800000).toISOString().slice(0,16).replace('T',' ')
-const empty={messages:[],messagePage:0,messageMore:false,messageError:'',messageBusy:false}
+const empty={messages:[],messageThrough:null,messagePage:0,messageMore:false,messageError:'',messageBusy:false,messageWriting:false,fading:false}
 
 module.exports=request=>({
   openInbox(){
-    if(this.data.busy||!this.session||this.data.detail)return
-    this.setData({...empty,inboxOpen:true,unreadOnly:false})
+    if(this.data.busy||!this.session||this.data.detail||this.data.inboxOpen)return
+    wx.pageScrollTo?.({scrollTop:0,duration:0})
+    this.setData({...empty,liveTab:2,workKind:'',workNested:false,inboxOpen:true,unreadOnly:false})
     return this.loadInbox()
   },
-  closeInbox(){
-    if(this.data.messageBusy)return
-    this.setData({...empty,inboxOpen:false})
+  finishListFade,
+  closeInbox(next={}){
+    if(this.data.messageWriting)return
+    this.messageSeq++
+    this.finishListFade()
+    this.setData({...empty,liveTab:0,inboxOpen:false,...next})
     this.readAttempt=null
     if(!this.session)return this.loadLive()
+    return this.refreshDashboard?.()
   },
   filterInbox(e){
-    if(this.data.messageBusy)return
-    this.setData({...empty,unreadOnly:e.currentTarget.dataset.filter==='unread'})
-    return this.loadInbox()
+    const unreadOnly=e.currentTarget.dataset.filter==='unread'
+    if(this.data.messageWriting||this.data.unreadOnly===unreadOnly)return
+    return this.loadInbox(false,unreadOnly)
   },
-  moreInbox(){return this.loadInbox(true)},
+  moreInbox(){return this.loadInbox(1)},
+  previousInbox(){return this.loadInbox(-1)},
   refreshInbox(){return this.loadInbox()},
   inboxFailure(err){
     if([401,403].includes(err.statusCode)){
+      if(this.data.studentSession)return this.expireStudent()
       this.session=null
       this.readAttempt=null
-      this.setData({...empty,liveName:'',tasks:[],detail:null,unreadCount:0,messageError:'登录或权限已变化，请返回首页重新登录'})
-    }else this.setData({messageError:err.message,messageBusy:false})
+      this.setData({...empty,liveTab:0,inboxOpen:false,binding:'',liveName:'',tasks:[],detail:null,unreadCount:0,liveError:'登录或权限已变化，请重新登录'})
+    }else this.setData({messageError:err.message,messageBusy:false,messageWriting:false})
   },
-  async loadInbox(append=false){
-    if(this.data.messageBusy||!this.session||!this.data.inboxOpen)return
-    const {unreadOnly,messagePage,messages}=this.data
-    const page=append?messagePage+1:1
+  async loadInbox(delta=0,filter){
+    const {messageBusy,messagePage,messageThrough}=this.data
+    const switching=filter!==undefined
+    if((messageBusy&&!switching)||!this.session||!this.data.inboxOpen)return
+    const unreadOnly=switching?filter:this.data.unreadOnly
+    const page=delta?Math.max(1,messagePage+delta):1
     const token=this.session
-    this.setData({messageBusy:true,messageError:''})
+    const seq=this.messageSeq=(this.messageSeq||0)+1
+    const visible=()=>seq===this.messageSeq&&token===this.session&&this.data.inboxOpen
+    const fade=switching?fadeOut(this):null
+    this.setData({messageBusy:true,unreadOnly,...(switching?{fading:true}:{messageError:''})})
     try{
       const result=await request('/notices?size=20&page='+page+(unreadOnly?'&unread=true':''),token)
-      if(token!==this.session||!this.data.inboxOpen)return
-      const rows=append?messages.slice():[]
-      const ids=new Set(rows.map(n=>n.id))
-      for(const n of result.items){
-        if(!ids.has(n.id))rows.push({...n,label:labels[n.targetType]||'站内消息',time:time(n.createdAt)})
-      }
-      this.setData({messages:rows,messagePage:page,unreadCount:result.unreadCount,
+      if(fade)await fade
+      if(!visible())return
+      const rows=result.items.map(n=>({...n,title:place(n.title),label:labels[n.targetType]||'站内消息',time:time(n.createdAt)}))
+      if(delta)wx.pageScrollTo?.({scrollTop:0,duration:0})
+      this.setData({messages:rows,messageThrough:page===1?rows[0]?.createdAt||null:messageThrough,shownUnreadOnly:unreadOnly,fading:false,messageError:'',messagePage:page,unreadCount:result.unreadCount,
         messageBusy:false,messageMore:result.items.length>0&&page*20<result.total})
-    }catch(err){if(token===this.session)this.inboxFailure(err)}
+    }catch(err){
+      if(fade)await fade
+      if(!visible())return
+      if(switching)this.setData({messages:[],fading:false,messageMore:false})
+      this.inboxFailure(err)
+    }
   },
   async markMessages(selection){
     const token=this.session
     const payload=JSON.stringify(selection)
     if(this.readAttempt?.payload!==payload)this.readAttempt={payload,requestId:'notice-'+Date.now()+'-'+Math.random()}
-    this.setData({messageBusy:true,messageError:''})
+    this.setData({messageBusy:true,messageWriting:true,messageError:''})
     try{
       await request('/notices/read',token,{requestId:this.readAttempt.requestId,selection})
       if(token!==this.session)return false
       this.readAttempt=null
-      this.setData({messageBusy:false})
+      this.setData({messageBusy:false,messageWriting:false})
       return true
     }catch(err){
       if(token===this.session)this.inboxFailure(err)
@@ -65,7 +82,7 @@ module.exports=request=>({
   async readInbox(){
     const {messages,messageBusy,unreadCount}=this.data
     if(messageBusy||!unreadCount||!messages.length||!this.session)return
-    if(await this.markMessages({through:messages[0].createdAt}))return this.loadInbox()
+    if(await this.markMessages({through:this.data.messageThrough||messages[0].createdAt}))return this.loadInbox()
   },
   async visitMessage(e){
     if(this.data.messageBusy||!this.session)return
@@ -79,13 +96,12 @@ module.exports=request=>({
     }
     const managed=item.scope==='managed'
     if(item.targetType==='task'){
-      this.setData({...empty,inboxOpen:false,managed,tasks:[]})
+      this.setData({...empty,liveTab:0,inboxOpen:false,managed,activeRole:'',tasks:[]})
       return this.loadLive(item.targetId)
     }
     const page=item.targetType==='report'?'intake':item.targetType==='order'?'dispatch':''
     if(!page)return this.setData({messageError:'该消息暂无可打开的详情'})
     const scope=managed?(page==='intake'?'inbox':'managed'):'mine'
-    wx.navigateTo({url:'/pages/'+page+'/index?scope='+scope+'&noticeId='+item.targetId,
-      fail:()=>this.setData({messageError:'无法打开详情，请稍后重试'})})
+    return this.openWorkDetail(page,scope,item.targetId)
   }
 })

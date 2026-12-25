@@ -1,26 +1,81 @@
-const base = 'http://127.0.0.1:8080/api/v1'
+const simulator = 'http://127.0.0.1:8080'
+let origin = simulator
+let preview=null
+const base = () => origin + '/api/v1'
+function headers(token) {
+  const result=token?{Authorization:'Bearer '+token}:{}
+  if(preview){
+    result['X-Campus-Preview']=preview.access
+    result['X-Pinggy-No-Screen']='1'
+  }
+  return result
+}
+function configurePreview(value,phoneOrigin) {
+  origin=simulator
+  preview=null
+  const phone=['ios','android','ohos'].includes(wx.getDeviceInfo?.()?.platform)
+  if(!value&&phone)value=phoneOrigin
+  if(!value&&!phone)return
+  const invalid=new Error('预览地址无效，请检查启动参数后重新编译')
+  if(wx.getAccountInfoSync?.().miniProgram?.envVersion!=='develop')throw invalid
+  // Accept only the locally generated endpoint. A launch URL cannot supply an HTTPS host.
+  if(value==='tunnel'){
+    let config
+    try{config=require('./phone-local')}catch{}
+    if(!config||!/^https:\/\/[a-z0-9-]+\.run\.pinggy-free\.link$/.test(config.origin)||
+        !/^[a-f0-9]{64}$/.test(config.access)||!(config.until>Date.now())){
+      throw new Error('手机联调已失效，请在电脑重新启动隧道并扫码')
+    }
+    origin=config.origin
+    preview=config
+    return
+  }
+  let address
+  try{address=decodeURIComponent(value||simulator)}catch{throw invalid}
+  if(phone&&address===simulator){
+    throw new Error('真机上的 127.0.0.1 指向手机自身，请在开发者工具选择手机联调配置并重新扫码')
+  }
+  if(address===simulator)return
+  const match=/^http:\/\/(\d{1,3}(?:\.\d{1,3}){3}):8080$/.exec(address)
+  if(!match)throw invalid
+  const parts=match[1].split('.').map(Number)
+  const [a,b]=parts
+  if(parts.some(n=>n>255)||parts.join('.')!==match[1]||
+    !(a===10||a===192&&b===168||a===172&&b>=16&&b<=31))throw invalid
+  origin=address
+}
 function request(route, token, data) {
+  if((route==='/sessions/student'||route==='/me/password')&&origin!==simulator&&!preview)
+    return Promise.reject(new Error('学号登录请使用 HTTPS 手机联调或本机模拟器'))
+  const target=origin
   return new Promise((resolve,reject)=>wx.request({
-    url:base+route, method:data?'POST':'GET', data, timeout:10000,
-    header:token?{Authorization:'Bearer '+token}:{},
+    url:base()+route, method:data?'POST':'GET', data, timeout:preview?25000:10000,
+    header:headers(token),
     success({statusCode,data}) {
-      if(statusCode===200) return resolve(data)
-      reject(Object.assign(new Error((data && data.message)||'服务暂不可用'),{statusCode}))
+      if(statusCode===200&&(!preview||typeof data==='object'&&data!==null))return resolve(data)
+      if(preview&&(statusCode===200||statusCode===502||statusCode===503||statusCode===504||data?.code==='PREVIEW_REQUIRED')){
+        return reject(new Error('手机联调通道不可用，请检查电脑上的隧道和服务，重新编译扫码'))
+      }
+      reject(Object.assign(new Error((data && data.message)||'服务暂不可用'),{statusCode,code:data?.code}))
     },
     fail:({errMsg=''}={})=>{
       const kind=/domain|合法域名/i.test(errMsg)?'域名校验失败':
         /ssl|tls|https certificate|证书/i.test(errMsg)?'证书校验失败':
         /refused/i.test(errMsg)?'连接被拒绝':/timeout|timed.out/i.test(errMsg)?'请求超时':''
       const resource=route.split('/')[1].split('?')[0]
-      console.warn('[CampusGuard]',data?'POST':'GET',/^[a-z-]+$/.test(resource)?resource:'api',kind||'网络错误')
+      console.warn('[CampusGuard]',data?'POST':'GET',target,/^[a-z-]+$/.test(resource)?resource:'api',kind||'网络错误')
+      if(route==='/sessions/wechat' && kind!=='域名校验失败' && kind!=='证书校验失败'){
+        const next=target===simulator?'请确认电脑上的服务已启动':'请在手机浏览器打开 '+target+'/ 检查能否访问电脑'
+        return reject(new Error((kind||'无法连接服务器')+'。'+next))
+      }
       reject(new Error(kind?kind+'，请检查网络设置后重试':'无法连接服务器，请检查网络后重试'))
     }
   }))
 }
 function upload(token,photo){
   return new Promise((resolve,reject)=>wx.uploadFile({
-    url:base+'/attachments',name:'file',filePath:photo.path,timeout:30000,
-    header:{Authorization:'Bearer '+token},formData:{requestId:photo.requestId},
+    url:base()+'/attachments',name:'file',filePath:photo.path,timeout:30000,
+    header:headers(token),formData:{requestId:photo.requestId},
     success({statusCode,data}){
       let body
       try{body=JSON.parse(data)}catch{}
@@ -30,26 +85,60 @@ function upload(token,photo){
     fail:()=>reject(new Error('网络异常，请重试'))
   }))
 }
-async function login() {
+// Store only the user's choice. It also applies when switching simulator/LAN addresses.
+const loginKey='campus:wechat:remembered'
+function signedOut(){
+  try{return wx.getStorageSync?.(loginKey)!==true}catch{return true}
+}
+function markSignedOut(){
+  try{wx.setStorageSync(loginKey,false);return true}catch{return false}
+}
+async function login(explicit=false) {
+  if(!explicit&&signedOut())throw new Error('请先在首页登录')
   const code=await new Promise((resolve,reject)=>wx.login({
     success:r=>r.code?resolve(r.code):reject(new Error('未取得登录凭证')),
     fail:()=>reject(new Error('微信登录失败'))
   }))
-  return (await request('/sessions/wechat',null,{code,requestId:'wx-'+Date.now()})).sessionToken
+  const auth=await request('/sessions/wechat',null,{code,requestId:'wx-'+Date.now()})
+  if(explicit){
+    try{wx.setStorageSync(loginKey,true)}catch{/* Storage unavailable. Require sign-in again on next launch. */}
+  }
+  return auth
+}
+
+// A child page can borrow its live parent's session. Never persist tokens in storage or URLs.
+async function childSession(forceLogin=false,embedded=false) {
+  const pages=typeof getCurrentPages==='function'?getCurrentPages():[]
+  const home=pages[pages.length-(embedded?1:2)]
+  if(home?.data?.signedOut)throw new Error('请先在首页登录')
+  if(!forceLogin && home?.data?.live && home.session && home.sessionBase===base() && home.expiresAt>Date.now()+30000)
+    return {sessionToken:home.session}
+  if(home?.data?.studentSession){
+    home.expireStudent?.()
+    throw new Error('学号登录已过期，请重新登录')
+  }
+  const prior=home?.session
+  const auth=await login()
+  if(home?.data?.signedOut||signedOut())throw new Error('请先在首页登录')
+  if(embedded && home?.data?.live && !home.unloaded && prior===home.session && home.sessionBase===base()){
+    home.session=auth.sessionToken
+    home.expiresAt=Date.parse(auth.expiresAt)
+  }
+  return auth
 }
 async function previewPhoto(id,token,visible){
   const {url}=await request('/attachments/'+id,token)
   if(!visible())return
   // Never forward a session to a different host supplied by a response.
-  const prefix=base+'/attachments/'+id+'/image/'
+  const prefix=base()+'/attachments/'+id+'/image/'
   if(!url.startsWith(prefix)||!/^[-a-f0-9]{36}$/.test(url.slice(prefix.length)))
     throw new Error('照片服务地址与接口不一致')
   const path=await new Promise((resolve,reject)=>wx.downloadFile({
-    url,header:{Authorization:'Bearer '+token},timeout:15000,
+    url,header:headers(token),timeout:preview?30000:15000,
     success:r=>r.statusCode===200?resolve(r.tempFilePath):
       reject(Object.assign(new Error('预览已失效，请重试'),{statusCode:r.statusCode,download:true})),
     fail:()=>reject(new Error('下载失败，请重试'))
   }))
   if(visible())wx.previewImage({current:path,urls:[path],fail:()=>wx.showToast({title:'无法打开照片',icon:'none'})})
 }
-module.exports={base,request,upload,login,previewPhoto}
+module.exports={get base(){return base()},configurePreview,request,upload,login,childSession,previewPhoto,signedOut,markSignedOut}

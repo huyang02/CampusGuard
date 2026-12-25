@@ -23,6 +23,33 @@ public class ReportQueries {
         )
         """;
 
+    // One aggregate over authorized rows, independent of pagination in the lists.
+    public Map<String,Map<String,Long>> overview(long actor) {
+        var counts=new LinkedHashMap<String,Map<String,Long>>();
+        sql.query(ACCESS+"""
+            SELECT g.job AS job, o.status AS stage, COUNT(*) AS amount
+            FROM allowed g JOIN ci_point p ON p.area_id=g.area
+            JOIN ci_work_order o ON o.point_id=p.id
+            WHERE (g.job='admin' OR (g.job='worker' AND o.assignee_id=g.uid))
+              AND o.status<>'void'
+            GROUP BY g.job,o.status
+            UNION ALL
+            SELECT 'student', CASE WHEN r.status='pending' THEN 'pending'
+                                   WHEN o.status='closed' THEN 'resolved' ELSE 'handling' END AS stage,
+                   COUNT(*)
+            FROM allowed g JOIN ci_point p ON p.area_id=g.area
+            JOIN ci_report r ON r.point_id=p.id AND r.reporter_id=g.uid
+            LEFT JOIN ci_work_order o ON o.id=r.order_id
+            WHERE g.job='student' AND r.source='student' AND r.status IN ('pending','linked')
+              AND (o.id IS NULL OR o.status<>'void')
+            GROUP BY stage
+            """,rs->{
+                counts.computeIfAbsent(rs.getString(1),k->new LinkedHashMap<>())
+                    .put(rs.getString(2),rs.getLong(3));
+            },actor);
+        return counts;
+    }
+
     void require(long actor,String job,long area) {
         if(sql.queryForObject(ACCESS+"SELECT COUNT(*) FROM allowed WHERE job=? AND area=?",
             Integer.class,actor,job,area)==0) throw denied();

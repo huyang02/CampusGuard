@@ -13,6 +13,7 @@ function simulate(){
   window.role='admin'
   wx.chooseMedia=o=>o.success({tempFiles:[{tempFilePath:'/assets/after.svg',size:100}]})
   wx.uploadFile=o=>o.success({statusCode:200,data:JSON.stringify({fileId:'11'})})
+  wx.setStorageSync('campus:wechat:remembered',true)
   wx.login=o=>o.success({code:'mock'})
   wx.request=o=>{
     const route=o.url.split('/api/v1')[1].split('?')[0]
@@ -85,7 +86,15 @@ async function run(){
         await p.screenshot({path:'.vendor/'+stage+'-'+width+'.png'})
       }
       await p.evaluate(simulate)
-      await tap('openDispatch')
+      const swipeBack=(from,to)=>p.locator('.dispatch').evaluate((el,[x1,x2])=>{
+        const event=(type,x)=>{const e=new Event(type,{bubbles:true});Object.defineProperty(e,'touches',{value:type==='touchstart'?[{clientX:x,clientY:280}]:[]});Object.defineProperty(e,'changedTouches',{value:[{clientX:x,clientY:280}]});el.dispatchEvent(e)}
+        event('touchstart',x1);event('touchend',x2)
+      },[from,to])
+      await click('[data-tap=liveNavigate][data-tab="1"]')
+      await wait('辖区工单')
+      assert.equal(await p.locator('.page-back:visible').count(),0)
+      assert.equal(await p.locator('.dock .active[data-tab="1"]:visible').count(),1)
+      await snapshot('orders')
       await click('[data-tap=filterBy][data-id=""]')
       await click('[data-tap=filterBy][data-id=unassigned]')
       await tap('open')
@@ -125,7 +134,7 @@ async function run(){
       assert.equal(sent[3].version,1)
       assert.equal(sent[3].dueAt,undefined)
       assert.notEqual(sent[2].requestId,sent[3].requestId)
-      await tap('back')
+      await click('.page-back')
       await p.evaluate(()=>{window.role='worker';show('/pages/home/index?mode=live')})
       await tap('openDispatch')
       await tap('open')
@@ -159,7 +168,7 @@ async function run(){
         await switchRole('worker')
       }
       await wait('第 2 轮整改 · 方桐')
-      await wait('已关闭')
+      await p.locator('.dispatch .reveal:visible .badge').filter({hasText:/^已关闭$/}).waitFor()
       for(const action of ['merge','void']){
         await p.evaluate(simulate)
         await tap('openDispatch')
@@ -187,6 +196,19 @@ async function run(){
         assert.equal(body.targetVersion,action==='merge'?3:undefined)
         if(action==='merge')await wait('CG-R-42 → CG-R-43')
       }
+      assert.deepEqual(errors,[])
+      assert.equal(await p.locator('.page-back:visible').count(),1)
+      await click('.page-back')
+      await wait('辖区工单')
+      assert.equal(await p.locator('.page-back:visible').count(),0)
+      await click('[data-tap=liveNavigate][data-tab="0"]')
+      await wait('辖区班次')
+      await tap('openDispatch')
+      await swipeBack(280,170)
+      await wait('辖区班次')
+      await tap('openDispatch')
+      await swipeBack(170,280)
+      await wait('辖区班次')
       assert.deepEqual(errors,[])
       console.log('PASS assign, retry, transfer, conflict, rounds, merge and void '+width+' CSS px')
     }

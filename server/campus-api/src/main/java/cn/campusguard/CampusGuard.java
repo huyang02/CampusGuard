@@ -25,7 +25,7 @@ public class CampusGuard {
     SecurityFilterChain api(HttpSecurity http) throws Exception {
         return http.csrf(c -> c.disable())
             .sessionManagement(c -> c.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-            .authorizeHttpRequests(c -> c.requestMatchers("/", "/error", "/api/v1/sessions/wechat",
+            .authorizeHttpRequests(c -> c.requestMatchers("/", "/error", "/api/v1/sessions/wechat", "/api/v1/sessions/student", "/api/v1/me/password", "/api/v1/sessions/logout",
                 "/api/v1/bindings", "/api/v1/bindings/organizations", "/api/v1/bindings/*/review",
                 "/api/v1/templates", "/api/v1/templates/*/versions", "/api/v1/assignees",
                 "/api/v1/plans", "/api/v1/plans/*", "/api/v1/plans/*/publish", "/api/v1/plans/*/pause", "/api/v1/tasks/*/cancel",

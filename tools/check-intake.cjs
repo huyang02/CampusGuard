@@ -9,6 +9,7 @@ function simulate(){
     createdAt:'2030-01-07T08:00:00Z',progress:'received',status:'pending'}
   window.sent=[]
   window.role='student'
+  wx.setStorageSync('campus:wechat:remembered',true)
   wx.login=o=>o.success({code:'test'})
   wx.chooseMedia=o=>o.success({tempFiles:[{tempFilePath:'/assets/before.svg',size:100}]})
   wx.uploadFile=o=>o.success({statusCode:200,data:JSON.stringify({fileId:'11',expiresAt:new Date(Date.now()+600000).toISOString()})})
@@ -96,8 +97,12 @@ async function run(){
       assert.equal(decisions[1].orderVersion,3)
       assert.equal(decisions[1].orderId,'7')
       assert.ok(decisions.every(d=>d.version===2))
+      assert.equal(await p.locator('.page-back:visible').count(),0)
+      assert.equal(await p.locator('.dock .active[data-tab="1"]:visible').count(),1)
+      await click('[data-tap=liveNavigate][data-tab="0"]')
+      await wait('辖区班次')
       assert.deepEqual(errors,[])
-      console.log('PASS report and intake '+width+' CSS px')
+      console.log('PASS report, intake and dock '+width+' CSS px')
     }
   }finally{await browser.close()}
 }
