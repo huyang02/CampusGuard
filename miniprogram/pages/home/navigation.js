@@ -37,6 +37,7 @@ module.exports={
     if(stats)return stats.metric?this.statsBack():this.closeStats()
     if(changeForm)return this.cancelChange()
     if(detail)return this.backToTasks()
+    if(this.data.personal)return this.closePersonal()
     if(inboxOpen)return this.closeInbox()
     if(liveTab)return this.switchLiveTab(0)
     top()

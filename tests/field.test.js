@@ -73,3 +73,108 @@ test('本机头像按账号隔离，重置后恢复姓名',t=>{
   page.resetAvatar()
   assert.equal(account.avatarFor(page.draftOwner),'')
 })
+
+const drafts=require('../miniprogram/api/drafts')
+function offline(t){
+  const state=fixture(t)
+  const {page,p,storage}=state
+  const files=new Set()
+  const fs={
+    copyFile(o){files.add(o.destPath);o.success()},
+    accessSync(path){if(!files.has(path))throw Error('missing file')},
+    unlink(o){files.delete(o.filePath)}
+  }
+  wx.env={USER_DATA_PATH:'wxfile://usr'}
+  wx.getFileSystemManager=()=>fs
+  wx.getStorageInfoSync=()=>({keys:[...storage.keys()]})
+  wx.chooseMedia=o=>o.success({tempFiles:[{tempFilePath:'private-camera.jpg',size:35}]})
+  wx.uploadFile=o=>o.fail()
+  page.data.inspector=true
+  p.editable=true
+  p.status='verified'
+  p.name='楼梯口'
+  Object.assign(p.items[0],{editable:true,verdict:'abnormal',note:'有杂物'})
+  page.checks['201:1']=p.items
+  const snap=()=>page.evidence({currentTarget:{dataset:{idx:0}}})
+  return {...state,files,fs,snap}
+}
+test('未传照片跨重启恢复，切换账号不可见，续传保持请求号并释放文件',async t=>{
+  const {page,p,storage,files,snap}=offline(t)
+  await snap()
+  assert.equal(files.size,1)
+  const requestId=p.items[0].photos[0].requestId
+  assert.doesNotMatch(JSON.stringify([...storage.values()]),/private-camera|wxfile:/)
+  assert.equal(drafts.list(page).rows[0].label,'1 张待上传')
+  page.checks={}
+  page.draftOwner='mock:2'
+  assert.equal(drafts.list(page).rows.length,0)
+  drafts.restore(page,p)
+  assert.deepEqual(page.checks,{})
+  page.draftOwner='mock:1'
+  drafts.restore(page,p)
+  p.items=page.checks['201:1']
+  const sent=[]
+  wx.uploadFile=o=>{
+    sent.push([o.formData.requestId,files.has(o.filePath)])
+    o.success({statusCode:200,data:JSON.stringify({fileId:'77',expiresAt:'2099-01-01T00:00:00Z'})})
+  }
+  await page.resumeConnection()
+  assert.deepEqual(sent,[[requestId,true]])
+  assert.equal(files.size,0)
+  assert.equal(storage.get('mock:1:201').items[0].photos[0].fileId,'77')
+})
+test('照片移除、草稿失效只清理对应副本',async t=>{
+  const {page,p,files,snap}=offline(t)
+  await snap()
+  await snap()
+  assert.equal(files.size,2)
+  await page.evidence({currentTarget:{dataset:{idx:0,photoid:p.items[0].photos[0].requestId,remove:'yes'}}})
+  assert.equal(files.size,1)
+  drafts.restore(page,{...p,version:2})
+  assert.equal(files.size,0)
+})
+test('空间不足或本地文件损坏不伪报照片可恢复',async t=>{
+  const {page,p,fs,files,snap}=offline(t)
+  await snap()
+  files.clear()
+  page.checks={}
+  drafts.restore(page,p)
+  assert.equal(page.checks['201:1'][0].photos.length,0)
+  assert.match(page.checks['201:1'][0].error,/重新拍摄/)
+  fs.copyFile=o=>o.fail()
+  await snap()
+  assert.match(p.draftHint,/退出前重试/)
+  assert.equal(drafts.list(page).rows[0].label,'检查照片')
+})
+test('拷贝期间切换账号，迟到回调不写新账号且不上传',async t=>{
+  const {page,fs,files,snap,storage}=offline(t)
+  let finish,uploads=0
+  wx.uploadFile=o=>{uploads++;o.fail()}
+  fs.copyFile=o=>{files.add(o.destPath);finish=o.success}
+  const pending=snap()
+  await Promise.resolve()
+  page.session='second'
+  page.draftOwner='mock:2'
+  finish()
+  await pending
+  assert.equal(files.size,0)
+  assert.equal(storage.size,0)
+  assert.equal(uploads,0)
+})
+
+test('确认提交正常结果时丢弃旧异常副本，保留其他点位草稿',async t=>{
+  const {page,p,files,storage,snap}=offline(t)
+  await snap()
+  p.items[0].verdict='normal'
+  storage.set('mock:1:202',{items:[]})
+  const sent=[]
+  wx.request=o=>{
+    sent.push(o.data.items)
+    o.success({statusCode:200,data:{inspectionId:'78',taskPointId:p.id,reports:[],remaining:1}})
+  }
+  page.loadLive=async()=>{}
+  await page.submitPoint()
+  assert.deepEqual(sent,[[{key:'exit',verdict:'normal'}]])
+  assert.deepEqual([...storage.keys()],['mock:1:202'])
+  assert.equal(files.size,0)
+})

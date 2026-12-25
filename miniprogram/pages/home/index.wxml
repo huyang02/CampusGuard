@@ -327,11 +327,11 @@
                     <view wx:if="{{item.verdict==='abnormal'}}" class="reveal">
                       <textarea disabled="{{submitting}}" data-idx="{{index}}" maxlength="500" bindinput="editCheck" value="{{item.note}}" placeholder="说明异常位置和现场情况"></textarea>
                       <view wx:for="{{item.photos}}" wx:key="requestId" class="check-photo">
-                        <image wx:if="{{item.path}}" src="{{item.path}}" mode="aspectFill" bindtap="previewPhoto" data-file="{{item.fileId}}"></image>
+                        <image wx:if="{{item.path}}" src="{{item.path}}" mode="aspectFill" bindtap="previewEvidence" data-photoid="{{item.requestId}}" data-idx="{{item.idx}}"></image>
                         <button wx:if="{{!item.path && item.fileId}}" data-file="{{item.fileId}}" bindtap="previewPhoto" loading="{{previewing===item.fileId}}">查看照片</button>
                         <view class="muted">{{item.fileId?'已暂存':item.error||'上传中…'}}</view>
-                        <button wx:if="{{item.error}}" bindtap="evidence" data-photoid="{{item.requestId}}" data-idx="{{item.idx}}">重试</button>
-                        <button bindtap="evidence" data-remove="yes" data-photoid="{{item.requestId}}" data-idx="{{item.idx}}">移除</button>
+                        <button wx:if="{{item.error}}" disabled="{{submitting || scanning}}" bindtap="evidence" data-photoid="{{item.requestId}}" data-idx="{{item.idx}}">重试</button>
+                        <button bindtap="evidence" disabled="{{submitting || scanning}}" data-remove="yes" data-photoid="{{item.requestId}}" data-idx="{{item.idx}}">移除</button>
                       </view>
                       <view wx:if="{{item.error}}" class="hint">{{item.error}}</view>
                       <button wx:if="{{item.photos.length!==6}}" bindtap="evidence" data-idx="{{index}}" disabled="{{item.uploading || submitting}}" loading="{{item.uploading}}">拍摄现场照片 · {{item.photos.length}}/6</button>
@@ -349,7 +349,7 @@
         </view>
         <view wx:if="{{detail.checked!==detail.total}}" class="hint">提交成功后，实查进度才会更新。</view>
       </view>
-      <button disabled="{{submitting}}" bindtap="backToTasks">返回班次</button>
+      <button disabled="{{submitting}}" bindtap="backToTasks">{{personal?(personal.tab==='drafts'?'返回草稿':'返回我的巡检'):'返回班次'}}</button>
     </view>
     <view wx:if="{{!detail}}">
       <view wx:if="{{!busy && !liveError && !tasks.length}}" class="panel enter step4">当天暂无排班</view>
@@ -367,7 +367,49 @@
     </view>
   </view>
   </view>
-  <view wx:if="{{liveTab===3}}" class="live-profile">
+  <view wx:if="{{liveTab===3 && personal}}" class="personal">
+    <button class="page-back" bindtap="closePersonal" disabled="{{busy}}">‹　返回我的</button>
+    <view class="title enter">{{personal.tab==='drafts'?'巡检草稿':'我的巡检'}}</view>
+    <view wx:if="{{personal.tab==='history'}}" class="panel enter step1">
+      <view class="flex">
+        <view class="name">本人班次 · {{personal.total}} 班</view>
+        <button class="today" bindtap="openPersonal" data-tab="history" disabled="{{busy}}">近七天</button>
+      </view>
+      <view class="search-row">
+        <button bindtap="movePersonal" data-days="-7" disabled="{{personal.loading || busy}}" aria-label="前七天">‹</button>
+        <picker class="period" mode="date" value="{{personal.to}}" bindchange="movePersonal" disabled="{{personal.loading || busy}}">
+          <view class="date-link"><view class="glyph k-calendar-days"></view>{{personal.from}} 至 {{personal.to}}</view>
+        </picker>
+        <button bindtap="movePersonal" data-days="7" disabled="{{personal.loading || busy}}" aria-label="后七天">›</button>
+      </view>
+    </view>
+    <view wx:else>
+      <view class="hint gutter">打开草稿后会核对权限，并重试待上传照片。检查结果需手动提交。</view>
+      <view wx:if="{{personal.rows.length}}" class="flex gutter">
+        <view class="muted">本机 · {{personal.rows.length}} 份</view>
+        <button class="today" bindtap="manageDrafts" disabled="{{busy}}">{{personal.editing?'完成':'管理草稿'}}</button>
+      </view>
+    </view>
+    <view wx:if="{{personal.error}}" class="panel check-error">{{personal.error}}<button bindtap="loadPersonal">刷新列表</button></view>
+    <view wx:if="{{busy || personal.loading}}" class="hint gutter">正在读取班次…</view>
+    <view wx:if="{{!personal.loading && !personal.error && !personal.rows.length}}" class="panel muted">{{personal.tab==='drafts'?'当前没有巡检草稿':'这七天没有本人班次'}}</view>
+    <view wx:if="{{personal.rows.length}}" class="panel list schedule-list enter step2">
+      <button wx:for="{{personal.rows}}" wx:key="rowKey" class="line personal-row" bindtap="continuePersonal" data-index="{{index}}" disabled="{{busy}}">
+        <view class="shift-body">
+          <view class="flex"><view class="place">{{item.stop?item.name:item.shift+' · '+item.place}}</view><text class="shift-tag">{{item.label}}</text></view>
+          <view class="muted">{{item.stop?item.date+' '+item.place:item.serviceDate+' · '+item.hours}}</view>
+          <view class="muted">{{item.stop?'已填 '+item.done:'已查 '+item.checked}} / {{item.total}} {{item.stop?'项':'处'}}</view>
+        </view>
+        <text wx:if="{{personal.editing}}" class="check-error">删除</text>
+        <view wx:else class="glyph k-chevron-right"></view>
+      </button>
+    </view>
+    <view wx:if="{{personal.tab==='history' && personal.total>10}}" class="search-row">
+      <button data-page="-1" bindtap="movePersonal" disabled="{{personal.page===1 || busy}}">上一页</button>
+      <button data-page="1" bindtap="movePersonal" disabled="{{personal.page*10>=personal.total || busy}}">下一页</button>
+    </view>
+  </view>
+  <view wx:if="{{liveTab===3 && !personal}}" class="live-profile">
     <view class="title enter">{{changingPassword?'修改密码':'我的身份'}}</view>
     <view wx:if="{{changingPassword}}" class="panel enter step1">
       <form bindsubmit="submitStudent">
@@ -397,6 +439,12 @@
       <view class="hint">{{avatarHint||'点击头像更换，仅保存在本机'}}</view>
       <button wx:if="{{avatar}}" class="change-link" bindtap="resetAvatar">恢复默认头像</button>
     </view>
+    <view wx:if="{{inspector || worker || student}}" class="panel list account-roles enter step2">
+      <button wx:if="{{inspector}}" class="line role-choice" data-tab="history" bindtap="openPersonal"><view class="well"><view class="glyph k-route"></view></view><view class="name">我的巡检</view><view class="glyph k-chevron-right"></view></button>
+      <button wx:if="{{inspector}}" class="line role-choice" data-tab="drafts" bindtap="openPersonal"><view class="well"><view class="glyph k-clipboard-list"></view></view><view class="name">巡检草稿</view><view class="glyph k-chevron-right"></view></button>
+      <button wx:if="{{worker}}" class="line role-choice" data-scope="mine" bindtap="openDispatch"><view class="well"><view class="glyph k-wrench"></view></view><view class="name">我的工单</view><view class="glyph k-chevron-right"></view></button>
+      <button wx:if="{{student || inspector}}" class="line role-choice" data-scope="mine" bindtap="openReports"><view class="well"><view class="glyph k-file-text"></view></view><view class="name">我的上报</view><view class="glyph k-chevron-right"></view></button>
+    </view>
     <view class="account-heading enter step2">{{roleOptions.length>1?'切换岗位':'岗位与辖区'}}</view>
     <view class="panel list account-roles">
       <button wx:if="{{roleOptions.length>1}}" class="line role-choice enter step2" data-role="" bindtap="switchRole" disabled="{{busy}}">
@@ -412,7 +460,7 @@
     <button class="logout enter step4" bindtap="confirmLogout" disabled="{{busy}}">退出登录</button>
     </view>
   </view>
-  <view wx:if="{{liveName && !detail && !workNested && !stats && (binding==='approved' || binding==='noTasks')}}" class="dock">
+  <view wx:if="{{liveName && !personal && !detail && !workNested && !stats && (binding==='approved' || binding==='noTasks')}}" class="dock">
     <view class="lens shift{{liveTab}}"></view>
     <button class="nav {{liveTab===0?'active':''}}" data-tab="0" bindtap="liveNavigate"><view class="nav-symbol"><view class="glyph k-home{{liveTab===0?'-fill':''}}"></view></view>首页</button>
     <button class="nav {{liveTab===1?'active':''}}" data-tab="1" bindtap="liveNavigate"><view class="nav-symbol"><view class="glyph k-clipboard-list{{liveTab===1?'-fill':''}}"></view></view>{{workKind==='intake'?'上报':managed||worker?'工单':student?'上报':'记录'}}</button>

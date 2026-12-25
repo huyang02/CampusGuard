@@ -112,7 +112,7 @@ async function childSession(forceLogin=false,embedded=false) {
   const home=pages[pages.length-(embedded?1:2)]
   if(home?.data?.signedOut)throw new Error('请先在首页登录')
   if(!forceLogin && home?.data?.live && home.session && home.sessionBase===base() && home.expiresAt>Date.now()+30000)
-    return {sessionToken:home.session}
+    return {sessionToken:home.session,draftOwner:home.draftOwner}
   if(home?.data?.studentSession){
     home.expireStudent?.()
     throw new Error('学号登录已过期，请重新登录')

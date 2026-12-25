@@ -1,8 +1,15 @@
-const {place,location}=require('../../api/campus')
+const evidence=require('../../api/evidence')
+const {storageOwner}=require('../../api/transport')
+const {place,location,searchPlace}=require('../../api/campus')
 const {fadeOut,finishListFade}=require('../../utils/list-fade')
 const {childSession,request,previewPhoto}=require('../../api/transport')
 const navigation=require('../../utils/page-navigation')
 const orderMap=require('../../api/order-map')
+const emptyQuery=()=>({keyword:'',from:'',to:'',late:false})
+function queryString(q){
+  return (q.keyword?'&keyword='+encodeURIComponent(searchPlace(q.keyword)):'')+
+    (q.from?'&from='+q.from:'')+(q.to?'&to='+q.to:'')+(q.late?'&overdue=true':'')
+}
 const states={unassigned:'待派单',assigned:'待整改',review:'待复查',closed:'已关闭',void:'已作废'}
 const categories={passage:'通道占用',light:'照明故障',other:'其他隐患'}
 const events={create:'创建工单',link:'关联上报',assign:'派单',transfer:'转派',submit:'提交整改',return:'退回整改',approve:'通过复查',void:'作废',merge:'合并工单'}
@@ -33,7 +40,7 @@ module.exports=()=>({
     return navigation.backPage.call(this)
   },
   finishListFade,
-  data:{embedded:false,direct:false,fading:false,filtered:false,opening:false,retiring:'',targets:[],targetId:'',photos:[],uploading:false,managed:false,filter:'',filters:[],loading:true,writing:false,rows:[],page:0,total:0,
+  data:{queryOpen:false,queryLabel:'',queryError:'',criteria:emptyQuery(),queryDraft:emptyQuery(),formHint:'',embedded:false,direct:false,fading:false,filtered:false,opening:false,retiring:'',targets:[],targetId:'',photos:[],uploading:false,managed:false,filter:'',filters:[],loading:true,writing:false,rows:[],page:0,total:0,
     mapView:false,mapPoint:null,orderMap:null,
     detail:null,operation:'',people:[],assigneeId:'',priority:'regular',date:'',clock:'',today:'',
     reason:'',error:'',notice:'',conflictReason:'',previewing:'',selecting:false,editing:false},
@@ -62,8 +69,9 @@ module.exports=()=>({
     const seq=++this.seq
     this.setData({loading:true,error:''})
     try{
-      const {sessionToken:token}=await childSession(this.forceLogin,this.data.embedded)
+      const {sessionToken:token,draftOwner,profile}=await childSession(this.forceLogin,this.data.embedded)
       if(seq!==this.seq)return
+      this.draftOwner=draftOwner||storageOwner(profile?.id)
       this.session=token
       if(this.data.mapView)return this.showOrderMap()
       if(this.noticeTarget){
@@ -102,7 +110,7 @@ module.exports=()=>({
     else this.setData({fading:false,filtered:false,opening:false,detail:null,targets:[],retiring:'',photos:[],reason:'',editing:false,conflictReason:'',loading:true,error:'',operation:'',people:[],selecting:false,
       ...(!append?{rows:[],page:0,total:0}:{})})
     try{
-      const criterion=this.data.mapPoint?'&openOnly=true&pointId='+this.data.mapPoint.pointId:(filter?'&status='+filter:'')
+      const criterion=this.data.mapPoint?'&openOnly=true&pointId='+this.data.mapPoint.pointId:(filter?'&status='+filter:'')+queryString(this.data.criteria)
       const result=await request('/orders?scope='+this.scope+'&page='+page+'&size=20'+criterion,this.session)
       if(fade)await fade
       if(seq!==this.seq)return
@@ -122,6 +130,25 @@ module.exports=()=>({
     this.setData({notice:''})
     if(!this.session)return this.start()
     return this.list()
+  },
+  toggleQuery(){
+    this.setData({queryOpen:!this.data.queryOpen,queryDraft:{...this.data.criteria},queryError:''})
+  },
+  editQuery(e){
+    const field=e.currentTarget.dataset.field
+    const value=field==='late'?!this.data.queryDraft.late:e.detail.value
+    this.setData({queryDraft:{...this.data.queryDraft,[field]:value},queryError:''})
+  },
+  applyQuery(e){
+    if(!this.session||this.data.loading)return
+    const criteria=e.currentTarget.dataset.reset?emptyQuery():{...this.data.queryDraft}
+    criteria.keyword=criteria.keyword.trim()
+    const {keyword,from,to,late}=criteria
+    if(keyword&&!searchPlace(keyword))return this.setData({queryError:'请输入工单号或地点'})
+    if(from&&to&&from>to)return this.setData({queryError:'开始日期不能晚于结束日期'})
+    const queryLabel=[keyword,from&&from+' 起',to&&to+' 止',late&&'已逾期'].filter(Boolean).join(' · ')
+    this.setData({criteria,queryLabel,queryOpen:false,queryError:'',error:''})
+    return this.list(false,{filter:queryLabel?'':this.data.filters[0].id})
   },
   filterBy(e){
     const filter=e.currentTarget.dataset.id
@@ -145,8 +172,14 @@ module.exports=()=>({
       const allowed=this.data.managed?['assign','transfer','review']:['submit']
       const operation=order.actions.find(a=>allowed.includes(a))||''
       const keep=['submit','review'].includes(operation)&&detail?.id===id&&detail.version===order.version&&operation===previous
+      const draft=this.draftOwner&&this.draftOwner+':repair:'+order.id
+      this.formKey=null
       this.setData({photos:keep?photos:[],reason:keep?reason:''})
       this.setData({opening:false,loading:false,detail:{...describe(order),canMerge:order.actions.includes('merge'),canVoid:order.actions.includes('void')},operation})
+      if(operation==='submit'){
+        if(keep)this.formKey=draft
+        else evidence.restore(this,draft)
+      }else if(!this.data.managed&&draft)evidence.clear(draft)
     }catch(err){if(seq===this.seq)this.fail(err)}
   },
   async prepareRetire(e){
@@ -217,7 +250,9 @@ module.exports=()=>({
     }else this.setData({[field]:id,error:''})
   },
   input(e){
-    if(!this.data.writing)this.setData({[e.currentTarget.dataset.field]:e.detail.value,error:''})
+    if(this.data.writing)return
+    this.setData({[e.currentTarget.dataset.field]:e.detail.value,error:''})
+    if(this.data.operation==='submit')evidence.save(this)
   },
   async preview(e){
     if(this.data.previewing||!e.currentTarget.dataset.id||this.data.writing)return
@@ -227,7 +262,9 @@ module.exports=()=>({
     catch(err){if(seq===this.seq)this.fail(err)}
     finally{if(!this.gone)this.setData({previewing:''})}
   },
-  photo:require('../../api/evidence').photo,
+  photo:evidence.photo,
+  previewLocal:evidence.previewLocal,
+  discardForm:evidence.discardForm,
   async finishRound(e){
     const {operation,detail,reason,photos,writing,uploading}=this.data
     if(!detail||writing||uploading||!this.session)return
@@ -235,7 +272,7 @@ module.exports=()=>({
     const invalid=error=>this.setData({error})
     if(operation==='submit'){
       if(!reason.trim())return invalid('请填写整改说明')
-      if(!photos.length||photos.some(p=>!p.fileId))return invalid('请上传至少一张照片，并处理上传失败的照片')
+      if(!photos.length||photos.some(p=>!p.fileId||Date.parse(p.expiresAt)<=Date.now()))return invalid('请上传至少一张照片，移除过期照片或重试失败项')
       data.note=reason.trim()
       data.fileIds=photos.map(p=>p.fileId)
       return this.send('/orders/'+detail.id+'/rounds',data,'整改已提交，等待复查')
@@ -271,7 +308,10 @@ module.exports=()=>({
     if(this.pending?.payload!==payload)this.pending={payload,requestId:'dispatch-'+Date.now()+'-'+Math.random()}
     this.setData({writing:true,error:''})
     try{
-      await request(route,this.session,{...data,requestId:this.pending.requestId})
+      const draft=this.data.operation==='submit'&&this.formKey,attempt=this.pending.requestId
+      if(draft)evidence.save(this)
+      await request(route,this.session,{...data,requestId:attempt})
+      if(draft)evidence.clear(draft,attempt)
       if(this.gone)return
       if(this.data.embedded)this.triggerEvent?.('changed')
       this.pending=null

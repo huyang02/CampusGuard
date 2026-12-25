@@ -114,6 +114,22 @@ button.other-login{background:#f1f3f6;color:#252730}
 .search-panel button.search-read,.inbox button.search-reset{margin-top:calc(16 * var(--u))}
 .inbox .search-panel .search-row button.chosen,.inbox .search-panel button.chosen{background:#212124;color:#fff}
 
+.personal .search-row button,.personal button.today{flex:none;width:auto;min-width:calc(68 * var(--u));line-height:calc(68 * var(--u));background:#f3f4f6;margin:0;padding:0;font-size:calc(34 * var(--u))}
+.personal button.today{padding:0 calc(23 * var(--u));font-size:calc(25 * var(--u));color:#116852}
+.personal .period{flex:1;min-width:0}
+.personal .period .date-link{font-size:calc(24 * var(--u));justify-content:center;white-space:normal;text-align:center}
+.personal .period .glyph{flex:none}
+.personal button.personal-row{background:transparent;text-align:left;line-height:1.5;border-radius:0;margin:0;padding:calc(22 * var(--u)) 0;width:100%;gap:calc(10 * var(--u))}
+.personal-row .shift-body{flex:1;min-width:0}
+.personal-row .place{overflow-wrap:anywhere}
+.personal-row .muted{margin-top:calc(7 * var(--u))}
+.personal-row .glyph,.account-roles .role-choice>.glyph{width:calc(30 * var(--u));height:calc(30 * var(--u));opacity:.5}
+
+.dispatch button.order-query{display:block;margin:calc(18 * var(--u)) 0 0;width:100%;text-align:left;padding:0 calc(28 * var(--u));border-radius:calc(28 * var(--u));background:#fff;color:#525660;font-size:calc(26 * var(--u));line-height:calc(80 * var(--u));overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.dispatch .search-panel .search-row button.chosen{background:#212124;color:#fff}
+.form-save{display:flex;align-items:center;justify-content:space-between;gap:calc(12 * var(--u));color:#626670;font-size:calc(24 * var(--u))}
+.intake .form-save button{width:auto;white-space:nowrap;margin:0;flex:none;font-size:calc(24 * var(--u));line-height:calc(76 * var(--u));padding:0 calc(12 * var(--u));color:#b13f32;background:transparent}
+
 .dispatch .work-heading{gap:calc(14 * var(--u));align-items:center;margin:0 0 calc(24 * var(--u))}
 .dispatch .work-heading .title{margin:calc(4 * var(--u)) 0 calc(4 * var(--u)) calc(8 * var(--u))}
 .dispatch button.map-switch,.hazards button.geo-refresh{width:auto;flex:none;margin:0;padding:0 calc(24 * var(--u));line-height:calc(76 * var(--u));font-size:calc(27 * var(--u));color:#116852;background:#fff}
@@ -709,11 +725,11 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
                     <div data-if="{{item.verdict==='abnormal'}}" class="reveal">
                       <textarea disabled="{{submitting}}" data-idx="{{index}}" maxlength="500" bindinput="editCheck" value="{{item.note}}" placeholder="说明异常位置和现场情况"></textarea>
                       <div data-for="{{item.photos}}" wx:key="requestId" class="check-photo">
-                        <img data-if="{{item.path}}" src="{{item.path}}" mode="aspectFill" data-tap="previewPhoto" data-file="{{item.fileId}}">
+                        <img data-if="{{item.path}}" src="{{item.path}}" mode="aspectFill" data-tap="previewEvidence" data-photoid="{{item.requestId}}" data-idx="{{item.idx}}">
                         <button data-if="{{!item.path && item.fileId}}" data-file="{{item.fileId}}" data-tap="previewPhoto" loading="{{previewing===item.fileId}}">查看照片</button>
                         <div class="muted">{{item.fileId?'已暂存':item.error||'上传中…'}}</div>
-                        <button data-if="{{item.error}}" data-tap="evidence" data-photoid="{{item.requestId}}" data-idx="{{item.idx}}">重试</button>
-                        <button data-tap="evidence" data-remove="yes" data-photoid="{{item.requestId}}" data-idx="{{item.idx}}">移除</button>
+                        <button data-if="{{item.error}}" disabled="{{submitting || scanning}}" data-tap="evidence" data-photoid="{{item.requestId}}" data-idx="{{item.idx}}">重试</button>
+                        <button data-tap="evidence" disabled="{{submitting || scanning}}" data-remove="yes" data-photoid="{{item.requestId}}" data-idx="{{item.idx}}">移除</button>
                       </div>
                       <div data-if="{{item.error}}" class="hint">{{item.error}}</div>
                       <button data-if="{{item.photos.length!==6}}" data-tap="evidence" data-idx="{{index}}" disabled="{{item.uploading || submitting}}" loading="{{item.uploading}}">拍摄现场照片 · {{item.photos.length}}/6</button>
@@ -731,7 +747,7 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
         </div>
         <div data-if="{{detail.checked!==detail.total}}" class="hint">提交成功后，实查进度才会更新。</div>
       </div>
-      <button disabled="{{submitting}}" data-tap="backToTasks">返回班次</button>
+      <button disabled="{{submitting}}" data-tap="backToTasks">{{personal?(personal.tab==='drafts'?'返回草稿':'返回我的巡检'):'返回班次'}}</button>
     </div>
     <div data-if="{{!detail}}">
       <div data-if="{{!busy && !liveError && !tasks.length}}" class="panel enter step4">当天暂无排班</div>
@@ -749,7 +765,49 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
     </div>
   </div>
   </div>
-  <div data-if="{{liveTab===3}}" class="live-profile">
+  <div data-if="{{liveTab===3 && personal}}" class="personal">
+    <button class="page-back" data-tap="closePersonal" disabled="{{busy}}">‹　返回我的</button>
+    <div class="title enter">{{personal.tab==='drafts'?'巡检草稿':'我的巡检'}}</div>
+    <div data-if="{{personal.tab==='history'}}" class="panel enter step1">
+      <div class="flex">
+        <div class="name">本人班次 · {{personal.total}} 班</div>
+        <button class="today" data-tap="openPersonal" data-tab="history" disabled="{{busy}}">近七天</button>
+      </div>
+      <div class="search-row">
+        <button data-tap="movePersonal" data-days="-7" disabled="{{personal.loading || busy}}" aria-label="前七天">‹</button>
+        <picker class="period" mode="date" value="{{personal.to}}" bindchange="movePersonal" disabled="{{personal.loading || busy}}">
+          <div class="date-link"><div class="glyph k-calendar-days"></div>{{personal.from}} 至 {{personal.to}}</div>
+        </picker>
+        <button data-tap="movePersonal" data-days="7" disabled="{{personal.loading || busy}}" aria-label="后七天">›</button>
+      </div>
+    </div>
+    <div data-else>
+      <div class="hint gutter">打开草稿后会核对权限，并重试待上传照片。检查结果需手动提交。</div>
+      <div data-if="{{personal.rows.length}}" class="flex gutter">
+        <div class="muted">本机 · {{personal.rows.length}} 份</div>
+        <button class="today" data-tap="manageDrafts" disabled="{{busy}}">{{personal.editing?'完成':'管理草稿'}}</button>
+      </div>
+    </div>
+    <div data-if="{{personal.error}}" class="panel check-error">{{personal.error}}<button data-tap="loadPersonal">刷新列表</button></div>
+    <div data-if="{{busy || personal.loading}}" class="hint gutter">正在读取班次…</div>
+    <div data-if="{{!personal.loading && !personal.error && !personal.rows.length}}" class="panel muted">{{personal.tab==='drafts'?'当前没有巡检草稿':'这七天没有本人班次'}}</div>
+    <div data-if="{{personal.rows.length}}" class="panel list schedule-list enter step2">
+      <button data-for="{{personal.rows}}" wx:key="rowKey" class="line personal-row" data-tap="continuePersonal" data-index="{{index}}" disabled="{{busy}}">
+        <div class="shift-body">
+          <div class="flex"><div class="place">{{item.stop?item.name:item.shift+' · '+item.place}}</div><span class="shift-tag">{{item.label}}</span></div>
+          <div class="muted">{{item.stop?item.date+' '+item.place:item.serviceDate+' · '+item.hours}}</div>
+          <div class="muted">{{item.stop?'已填 '+item.done:'已查 '+item.checked}} / {{item.total}} {{item.stop?'项':'处'}}</div>
+        </div>
+        <span data-if="{{personal.editing}}" class="check-error">删除</span>
+        <div data-else class="glyph k-chevron-right"></div>
+      </button>
+    </div>
+    <div data-if="{{personal.tab==='history' && personal.total>10}}" class="search-row">
+      <button data-page="-1" data-tap="movePersonal" disabled="{{personal.page===1 || busy}}">上一页</button>
+      <button data-page="1" data-tap="movePersonal" disabled="{{personal.page*10>=personal.total || busy}}">下一页</button>
+    </div>
+  </div>
+  <div data-if="{{liveTab===3 && !personal}}" class="live-profile">
     <div class="title enter">{{changingPassword?'修改密码':'我的身份'}}</div>
     <div data-if="{{changingPassword}}" class="panel enter step1">
       <form bindsubmit="submitStudent">
@@ -779,6 +837,12 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
       <div class="hint">{{avatarHint||'点击头像更换，仅保存在本机'}}</div>
       <button data-if="{{avatar}}" class="change-link" data-tap="resetAvatar">恢复默认头像</button>
     </div>
+    <div data-if="{{inspector || worker || student}}" class="panel list account-roles enter step2">
+      <button data-if="{{inspector}}" class="line role-choice" data-tab="history" data-tap="openPersonal"><div class="well"><div class="glyph k-route"></div></div><div class="name">我的巡检</div><div class="glyph k-chevron-right"></div></button>
+      <button data-if="{{inspector}}" class="line role-choice" data-tab="drafts" data-tap="openPersonal"><div class="well"><div class="glyph k-clipboard-list"></div></div><div class="name">巡检草稿</div><div class="glyph k-chevron-right"></div></button>
+      <button data-if="{{worker}}" class="line role-choice" data-scope="mine" data-tap="openDispatch"><div class="well"><div class="glyph k-wrench"></div></div><div class="name">我的工单</div><div class="glyph k-chevron-right"></div></button>
+      <button data-if="{{student || inspector}}" class="line role-choice" data-scope="mine" data-tap="openReports"><div class="well"><div class="glyph k-file-text"></div></div><div class="name">我的上报</div><div class="glyph k-chevron-right"></div></button>
+    </div>
     <div class="account-heading enter step2">{{roleOptions.length>1?'切换岗位':'岗位与辖区'}}</div>
     <div class="panel list account-roles">
       <button data-if="{{roleOptions.length>1}}" class="line role-choice enter step2" data-role="" data-tap="switchRole" disabled="{{busy}}">
@@ -794,7 +858,7 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
     <button class="logout enter step4" data-tap="confirmLogout" disabled="{{busy}}">退出登录</button>
     </div>
   </div>
-  <div data-if="{{liveName && !detail && !workNested && !stats && (binding==='approved' || binding==='noTasks')}}" class="dock">
+  <div data-if="{{liveName && !personal && !detail && !workNested && !stats && (binding==='approved' || binding==='noTasks')}}" class="dock">
     <div class="lens shift{{liveTab}}"></div>
     <button class="nav {{liveTab===0?'active':''}}" data-tab="0" data-tap="liveNavigate"><div class="nav-symbol"><div class="glyph k-home{{liveTab===0?'-fill':''}}"></div></div>首页</button>
     <button class="nav {{liveTab===1?'active':''}}" data-tab="1" data-tap="liveNavigate"><div class="nav-symbol"><div class="glyph k-clipboard-list{{liveTab===1?'-fill':''}}"></div></div>{{workKind==='intake'?'上报':managed||worker?'工单':student?'上报':'记录'}}</button>
@@ -1096,8 +1160,13 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
     <div class="panel">
       <div class="intake-heading">现场记录</div>
       <textarea maxlength="500" bindinput="input" value="{{note}}" disabled="{{writing}}" placeholder="描述隐患位置和现场情况"></textarea>
+      <div data-if="{{formHint}}" class="form-save">
+        <span>{{formHint}}</span>
+        <button data-tap="discardForm" disabled="{{writing || uploading}}">放弃草稿</button>
+      </div>
       <div data-for="{{photos}}" wx:key="requestId" class="check-photo">
-        <img src="{{item.path}}" mode="aspectFill" data-id="{{item.fileId}}" data-tap="preview">
+        <img data-if="{{item.path}}" src="{{item.path}}" mode="aspectFill" data-id="{{item.requestId}}" data-tap="previewLocal">
+        <button data-else data-id="{{item.fileId}}" data-tap="preview">查看照片</button>
         <div class="muted">{{item.fileId?'已上传':item.failed?'上传失败':'上传中…'}}</div>
         <button data-if="{{item.failed}}" data-tap="photo" data-id="{{item.requestId}}">重试</button>
         <button data-tap="photo" data-id="{{item.requestId}}" data-remove="yes">移除</button>
@@ -1196,6 +1265,20 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
       <div class="slider good {{!filter?'shift2':filter===(managed?'assigned':'review')?'shift1':''}}"></div>
       <button data-for="{{filters}}" wx:key="label" data-tap="filterBy" data-id="{{item.id}}" class="{{filter===item.id?'ok':''}}">{{item.label}}</button>
     </div>
+    <button data-if="{{!mapPoint}}" class="order-query" data-tap="toggleQuery">{{queryOpen?'收起筛选':queryLabel||'搜索工单号、地点或筛选日期'}}</button>
+    <div data-if="{{!mapPoint && queryOpen}}" class="panel search-panel reveal">
+      <input class="auth-field" value="{{queryDraft.keyword}}" maxlength="60" placeholder="工单号、楼栋或点位" data-field="keyword" bindinput="editQuery" confirm-type="search" bindconfirm="applyQuery"/>
+      <div class="search-row">
+        <picker mode="date" value="{{queryDraft.from}}" data-field="from" bindchange="editQuery">{{queryDraft.from||'建单起始日'}}</picker>
+        <picker mode="date" value="{{queryDraft.to}}" data-field="to" bindchange="editQuery">{{queryDraft.to||'建单截止日'}}</picker>
+      </div>
+      <div data-if="{{queryError}}" class="muted">{{queryError}}</div>
+      <div class="search-row">
+        <button data-field="late" class="{{queryDraft.late?'chosen':''}}" data-tap="editQuery">仅逾期</button>
+        <button data-reset="yes" data-tap="applyQuery" disabled="{{loading}}">重置</button>
+        <button class="chosen" data-tap="applyQuery" disabled="{{loading}}">查询</button>
+      </div>
+    </div>
     <div class="results-wrap">
       <div id="dispatch-results" class="list-results {{fading?'leaving':''}} {{filtered?'filtered':''}}" bindtransitionend="finishListFade">
         <div data-if="{{(!loading || fading) && !error}}" class="intake-head flex enter step1">
@@ -1286,8 +1369,13 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
       <textarea data-field="reason" bindinput="input" value="{{reason}}" maxlength="500" disabled="{{writing}}"
         placeholder="{{operation==='submit'?'说明处理措施和整改结果':'退回时请说明需补充的内容'}}"></textarea>
       <div data-if="{{operation==='submit'}}">
+      <div data-if="{{formHint}}" class="form-save">
+        <span>{{formHint}}</span>
+        <button data-tap="discardForm" disabled="{{writing || uploading}}">放弃草稿</button>
+      </div>
       <div data-for="{{photos}}" wx:key="requestId" class="check-photo">
-        <img src="{{item.path}}" mode="aspectFill" data-id="{{item.fileId}}" data-tap="preview">
+        <img data-if="{{item.path}}" src="{{item.path}}" mode="aspectFill" data-id="{{item.requestId}}" data-tap="previewLocal">
+        <button data-else data-id="{{item.fileId}}" data-tap="preview">查看照片</button>
         <div class="muted">{{item.fileId?'已上传':item.failed?'上传失败':'上传中…'}}</div>
         <button data-if="{{item.failed}}" data-tap="photo" data-id="{{item.requestId}}">重试</button>
         <button data-tap="photo" data-id="{{item.requestId}}" data-remove="yes">移除</button>
@@ -1461,7 +1549,7 @@ async function childSession(forceLogin=false,embedded=false) {
   const home=pages[pages.length-(embedded?1:2)]
   if(home?.data?.signedOut)throw new Error('请先在首页登录')
   if(!forceLogin && home?.data?.live && home.session && home.sessionBase===base() && home.expiresAt>Date.now()+30000)
-    return {sessionToken:home.session}
+    return {sessionToken:home.session,draftOwner:home.draftOwner}
   if(home?.data?.studentSession){
     home.expireStudent?.()
     throw new Error('学号登录已过期，请重新登录')
@@ -1517,7 +1605,14 @@ function location(name){
 function reference(area){
   return Object.values(site.buildings).includes(place(area))?site.reference:null
 }
-module.exports={site,place,reference,location}
+function searchPlace(value){
+  let text=value.replace(/[\s·]+/g,'')
+  for(const [id,name] of Object.entries(site.buildings)){
+    text=text.replace(new RegExp(name.replace(/\s/g,''),'ig'),'教学楼'+id+'栋')
+  }
+  return text
+}
+module.exports={searchPlace,site,place,reference,location}
 
 return module.exports})({});
 modules["./campus"]=(function(module){// One deployment, one site. Aliases affect presentation only. IDs and scan codes stay unchanged.
@@ -1540,7 +1635,14 @@ function location(name){
 function reference(area){
   return Object.values(site.buildings).includes(place(area))?site.reference:null
 }
-module.exports={site,place,reference,location}
+function searchPlace(value){
+  let text=value.replace(/[\s·]+/g,'')
+  for(const [id,name] of Object.entries(site.buildings)){
+    text=text.replace(new RegExp(name.replace(/\s/g,''),'ig'),'教学楼'+id+'栋')
+  }
+  return text
+}
+module.exports={searchPlace,site,place,reference,location}
 
 return module.exports})({});
 modules["./geo"]=(function(module){const {reference}=require('./campus')
@@ -2107,7 +2209,7 @@ const names={admin:'区域管理员',inspector:'巡检员',worker:'整改员',st
 // Reuse the launch defaults so sign-out clears every live view in one render.
 function initialData(){
   return {
-    avatar:'',initial:'',avatarHint:'',campusName:site.name,campusShort:site.campus,messageThrough:null,studentSession:false,studentForm:false,changingPassword:false,passwordHint:'',mapOpen:false,routeMapFailed:false,fixPoint:null,fixHint:'',
+    personal:null,avatar:'',initial:'',avatarHint:'',campusName:site.name,campusShort:site.campus,messageThrough:null,studentSession:false,studentForm:false,changingPassword:false,passwordHint:'',mapOpen:false,routeMapFailed:false,fixPoint:null,fixHint:'',
     signedOut:false,signingOut:false,logoutHint:'',activeRole:'',roleLabel:'',roleOptions:[],
     workKind:'',workScope:'',workTarget:'',workNested:false,fading:false,messageWriting:false,
     searchActive:false,searchOpen:false,inboxSearch:{},inboxCriteria:{},meter:null,stats:null,inboxOpen:false,liveTab:0,messageBusy:false,messageMore:false,messageError:'',messagePage:0,
@@ -2280,8 +2382,53 @@ const actions={
 module.exports={initialData,profileState,actions,avatarFor}
 
 return module.exports})({});
-modules["./drafts"]=(function(module){// Only persist answers and server references. Never store login credentials, local
-// camera paths or preview links. Access is gated by /me and a fresh task response.
+modules["./drafts"]=(function(module){// Draft storage never contains camera paths, session credentials or preview URLs.
+// Only generated names inside the app's private file area may be read or removed.
+function localPath(id){
+  if(!wx.env?.USER_DATA_PATH||typeof id!=='string'||!/^photo-[0-9]{10,16}-[0-9.]+(?:e-\d+)?$/.test(id)||id.length>80)return ''
+  return wx.env.USER_DATA_PATH+'/cg-pending-'+id+'.jpg'
+}
+function release(id){
+  const filePath=localPath(id)
+  if(!filePath)return
+  try{wx.getFileSystemManager().unlink({filePath,fail:()=>{}})}catch{}
+}
+async function copy(photo){
+  const destPath=localPath(photo.requestId)
+  if(!destPath||!wx.getFileSystemManager)return false
+  try{
+    const fs=wx.getFileSystemManager()
+    await new Promise((resolve,reject)=>fs.copyFile({srcPath:photo.path,destPath,success:resolve,fail:reject}))
+    return true
+  }catch{return false}
+}
+async function keep(page,point,photo){
+  const owner=page.draftOwner,token=page.session,taskId=page.data.detail?.id
+  if(!owner||!await copy(photo))return false
+  try{
+    if(!page.unloaded&&owner===page.draftOwner&&token===page.session&&taskId===page.data.detail?.id&&
+      point.items.some(i=>i.photos.includes(photo))){
+      photo.localId=photo.requestId
+      if(save(page,point))return true
+      delete photo.localId
+    }
+    release(photo.requestId)
+  }catch{/* Upload the temporary file if private storage is full. */}
+  return false
+}
+function pendingFiles(data){
+  const ids=new Set()
+  for(const item of data?.items||[])for(const photo of item.photos||[]){
+    if(photo.localId&&localPath(photo.localId))ids.add(photo.localId)
+  }
+  return ids
+}
+function restoreFile(p,idx){
+  const path=localPath(p.localId)
+  if(!path)return null
+  try{wx.getFileSystemManager().accessSync(path)}catch{return null}
+  return {path,idx,localId:p.localId,requestId:p.localId,retryOnConnect:true,error:'待上传'}
+}
 function storageKey(page,point){
   return page.draftOwner && page.draftOwner+':'+point.id
 }
@@ -2292,12 +2439,21 @@ function save(page,point){
   try{
     const items=point.items.map(i=>({
       key:i.key,note:i.note,verdict:i.verdict,
-      photos:i.photos.filter(p=>p.fileId).map(p=>({fileId:p.fileId,expiresAt:p.expiresAt})),
-      interrupted:i.photos.some(p=>!p.fileId)
+      photos:i.photos.filter(p=>p.fileId||p.localId).map(p=>p.fileId?
+        {fileId:p.fileId,expiresAt:p.expiresAt}:{localId:p.localId}),
+      interrupted:i.photos.some(p=>!p.fileId&&!p.localId)
     }))
     const attempt=page.attempts?.[point.id+':'+point.version]
-    wx.setStorageSync(key,{version:point.version,provisional:!!point.provisional,items,attempt:attempt||null})
-    point.draftHint='草稿已存到本机 · 照片暂存 24 小时'
+    const task=page.data.detail
+    const summary={taskId:task?.id,name:point.name||'巡检点位',place:task?.place||'',date:task?.serviceDate||'',saved:Date.now()}
+    const before=pendingFiles(wx.getStorageSync(key))
+    const after=pendingFiles({items})
+    wx.setStorageSync(key,{summary,version:point.version,provisional:!!point.provisional,items,attempt:attempt||null})
+    // Commit metadata first, so a storage error never invalidates the previous draft.
+    for(const id of before)if(!after.has(id))release(id)
+    point.draftHint=items.some(i=>i.interrupted)?'有照片仅在本次打开期间可用，请在退出前重试上传':
+      after.size?'草稿已存到本机 · '+after.size+' 张照片待上传':'草稿已存到本机 · 照片暂存 24 小时'
+    return true
   }catch{
     point.draftHint=unavailable
   }
@@ -2305,7 +2461,12 @@ function save(page,point){
 function clear(page,point){
   const key=storageKey(page,point)
   if(!key)return
-  try{wx.removeStorageSync(key)}catch{point.draftHint='本机草稿清理失败'}
+  try{
+    const files=pendingFiles(wx.getStorageSync(key))
+    wx.removeStorageSync(key)
+    for(const id of files)release(id)
+    return true
+  }catch{point.draftHint='本机草稿清理失败';return false}
 }
 function restore(page,point){
   const key=storageKey(page,point)
@@ -2330,32 +2491,61 @@ function restore(page,point){
     if(!point.editable)return
     const cacheKey=point.id+':'+point.version
     if(page.checks[cacheKey]){
-      point.draftHint='本机草稿 · 照片暂存 24 小时'
+      const count=pendingFiles(data).size
+      point.draftHint=count?'草稿已存到本机 · '+count+' 张照片待上传':'本机草稿 · 照片暂存 24 小时'
       return
     }
     if(data.items.length!==point.items.length||!data.items.every((i,n)=>i.key===point.items[n].key))return
-    let missing=false
+    let missing=false,pending=0
     const restored=point.items.map((definition,idx)=>{
       const i=data.items[idx]
       if(typeof i.note!=='string'||!['','normal','abnormal'].includes(i.verdict))throw Error('Invalid draft')
-      const photos=i.photos.filter(p=>/^[1-9][0-9]*$/.test(p.fileId)&&Date.parse(p.expiresAt)>Date.now())
-        .map(p=>({fileId:p.fileId,expiresAt:p.expiresAt,idx,requestId:'restored-'+p.fileId,error:''}))
+      const photos=[]
+      for(const p of i.photos){
+        if(p.localId){
+          const local=restoreFile(p,idx)
+          if(local){photos.push(local);pending++}
+        }else if(/^[1-9]\d*$/.test(p.fileId)&&Date.parse(p.expiresAt)>Date.now()){
+          photos.push({fileId:p.fileId,expiresAt:p.expiresAt,idx,requestId:'restored-'+p.fileId,error:''})
+        }
+      }
       const retry=i.interrupted||photos.length!==i.photos.length
       if(retry)missing=true
       return {...definition,editable:true,note:i.note,verdict:i.verdict,photos,
         error:retry?'部分照片已过期或未上传，请重新拍摄':''}
     })
     page.checks[cacheKey]=restored
-    if(data.attempt&&!missing){
+    if(data.attempt&&!missing&&!pending){
       page.attempts=page.attempts||{}
       page.attempts[cacheKey]=data.attempt
     }
-    point.draftHint=missing?'已恢复本机草稿，请检查照片':'已恢复本机草稿'
+    point.draftHint=missing?'已恢复本机草稿，请检查照片':pending?'已恢复本机草稿 · '+pending+' 张照片待上传':'已恢复本机草稿'
   }catch{
     point.draftHint='无法读取本机草稿，请检查填写内容'
   }
 }
-module.exports={save,clear,restore}
+function list(page){
+  if(!page.draftOwner||!page.data.inspector)return {rows:[],error:''}
+  const prefix=page.draftOwner+':'
+  const rows=[]
+  try{
+    for(const key of wx.getStorageInfoSync().keys){
+      if(!key.startsWith(prefix))continue
+      const stop=key.slice(prefix.length)
+      if(!/^[1-9]\d*$/.test(stop))continue
+      const saved=wx.getStorageSync(key)
+      const meta=saved?.summary
+      if(!meta||!/^\d+$/.test(meta.taskId)||!Array.isArray(saved.items))continue
+      const interrupted=saved.items.some(i=>i.interrupted||i.photos?.some(p=>Date.parse(p.expiresAt)<=Date.now()))
+      const pending=pendingFiles(saved).size
+      const label=saved.provisional?'待核验':interrupted?'检查照片':pending?pending+' 张待上传':saved.attempt?'待确认':'继续填写'
+      rows.push({stop,rowKey:stop,id:meta.taskId,name:meta.name,place:meta.place,date:meta.date,saved:meta.saved,label,
+        done:saved.items.filter(i=>i.verdict).length,total:saved.items.length})
+    }
+    return {rows:rows.sort((a,b)=>b.saved-a.saved),error:''}
+  }catch{return {rows:[],error:'无法读取本机草稿，请检查存储空间后重试'}}
+}
+module.exports={save,clear,restore,list,keep,copy,release,restoreFile}
 
 return module.exports})({});
 modules["./inbox"]=(function(module){const {place}=require('./campus')
@@ -2697,6 +2887,125 @@ function decorate(t){
 module.exports={issue,updateChecks,presentRecord,preparePoint,labels,decorate}
 
 return module.exports})({});
+modules["./personal"]=(function(module){const drafts=require('./drafts')
+const {decorate}=require('./task-model')
+const {request}=require('./transport')
+const dateOf=ms=>new Date(ms+28800000).toISOString().slice(0,10)
+const shift=(date,n)=>dateOf(Date.parse(date+'T00:00:00Z')+n*86400000)
+const top=()=>wx.pageScrollTo({scrollTop:0,duration:0})
+
+module.exports={
+  openPersonal(e){
+    if(!this.data.inspector||!this.session||this.data.busy)return
+    const tab=e.currentTarget.dataset.tab
+    if(!this.data.personal)this.profileScroll=this.scrollTop||0
+    const to=dateOf(Date.now())
+    this.setData({personal:{tab,to,from:shift(to,-6),page:1,rows:[],total:0,loading:false,error:'',previousManaged:this.data.managed}})
+    top()
+    return this.loadPersonal()
+  },
+  closePersonal(){
+    const panel=this.data.personal
+    if(!panel||this.data.busy)return
+    this.personalSeq=(this.personalSeq||0)+1
+    this.liveTaskId=null
+    this.setData({personal:null,liveTab:3,managed:panel.previousManaged,liveError:'',detail:null,expanded:null},
+      ()=>wx.pageScrollTo({scrollTop:this.profileScroll||0,duration:0}))
+  },
+  movePersonal(e){
+    const panel=this.data.personal
+    if(!panel||panel.loading)return
+    const {days,page}=e.currentTarget.dataset
+    const to=days?shift(panel.to,Number(days)):e.detail?.value||panel.to
+    const target=page?panel.page+Number(page):1
+    if(target<1)return
+    this.setData({personal:{...panel,to,from:shift(to,-6),page:target}})
+    return this.loadPersonal()
+  },
+  async loadPersonal(){
+    const panel=this.data.personal
+    if(!panel||!this.session||!this.data.inspector)return
+    const seq=this.personalSeq=(this.personalSeq||0)+1,token=this.session
+    const active=()=>this.personalSeq===seq&&this.session===token&&this.data.personal&&!this.unloaded
+    if(panel.tab==='drafts'){
+      const {rows,error}=drafts.list(this)
+      return this.setData({personal:{...panel,rows,total:rows.length,error,loading:false,editing:!!panel.editing&&rows.length>0}})
+    }
+    this.setData({personal:{...panel,rows:[],total:0,loading:true,error:''}})
+    try{
+      const result=await request('/tasks?scope=mine&from='+panel.from+'&to='+panel.to+'&size=10&page='+panel.page,token)
+      if(!active())return
+      const rows=result.items.map(t=>({...decorate(t),rowKey:t.id}))
+      this.setData({personal:{...panel,loading:false,rows,total:result.total,error:''}})
+    }catch(err){
+      if(!active())return
+      if([401,403].includes(err.statusCode)){
+        this.personalSeq++
+        this.session=null
+        this.setData({personal:null,liveTab:0,tasks:[],managed:panel.previousManaged})
+        return this.loadLive()
+      }
+      this.setData({personal:{...panel,loading:false,rows:[],total:0,error:err.message}})
+    }
+  },
+  manageDrafts(){
+    const panel=this.data.personal
+    if(!this.data.busy&&panel?.tab==='drafts')this.setData({personal:{...panel,editing:!panel.editing}})
+  },
+  discardDraft(row,panel){
+    const owner=this.draftOwner
+    if(!owner||!this.session||!row.stop)return
+    wx.showModal({title:'删除本机草稿？',content:row.name+' 的填写内容和未上传照片将从本机移除，已提交记录不受影响。',
+      confirmText:'删除',confirmColor:'#b42318',success:result=>{
+        if(!result.confirm||this.unloaded||this.draftOwner!==owner||this.data.personal?.tab!=='drafts'||!this.data.personal.editing)return
+        const latest=drafts.list(this).rows.find(r=>r.stop===row.stop)
+        if(!latest||latest.saved!==row.saved){
+          wx.showToast({title:'草稿已变化，请重新核对',icon:'none'})
+          return this.loadPersonal()
+        }
+        if(!drafts.clear(this,{id:row.stop}))return wx.showToast({title:'清理失败，请重试',icon:'none'})
+        for(const cache of [this.checks,this.attempts]){
+          for(const key of Object.keys(cache||{}))if(key.startsWith(row.stop+':'))delete cache[key]
+        }
+        if(this.pendingScan?.id===row.stop)this.pendingScan=null
+        return this.loadPersonal()
+      }})
+  },
+  async continuePersonal(e){
+    const panel=this.data.personal
+    if(!panel||this.data.busy||panel.loading)return
+    const row=panel.rows[Number(e.currentTarget.dataset.index)]
+    if(!row)return
+    if(panel.editing)return this.discardDraft(row,panel)
+    this.personalScroll=this.scrollTop||0
+    this.setData({managed:false,liveError:''})
+    await this.loadLive(row.id)
+    if(!this.data.personal||this.unloaded)return
+    const detail=this.data.detail
+    if(detail?.id!==row.id||!this.data.inspector){
+      this.setData({managed:panel.previousManaged,personal:{...panel,error:this.data.liveError||'当前岗位无法查看这条记录'}})
+      return
+    }
+    const stop=detail.points.find(p=>p.id===row.stop)
+    this.setData({liveTab:0,expanded:stop?.id||null,scanError:'',mapOpen:false},
+      ()=>stop?wx.pageScrollTo({selector:'#route-'+stop.id,duration:0}):top())
+    if(stop?.inspectionId)return this.readRecord()
+    if(stop?.editable&&!stop.provisional&&stop.items.some(i=>i.photos.some(p=>p.localId&&p.retryOnConnect)))
+      return this.resumeConnection()
+    if(row.stop&&!stop)wx.showToast({title:'点位已不在本人任务中',icon:'none'})
+  },
+  async returnPersonal(){
+    const panel=this.data.personal
+    this.liveTaskId=null
+    this.seq++
+    this.workDirty=true
+    this.setData({liveTab:3,managed:panel.previousManaged,detail:null,expanded:null,liveError:'',busy:false})
+    await this.loadPersonal()
+    if(this.data.personal)wx.pageScrollTo({scrollTop:this.personalScroll||0,duration:0})
+  }
+}
+
+return module.exports})({});
 modules["../../api/live"]=(function(module){const {place}=require('./campus')
 // Only the WeChat runtime uses this transport. No local demo fallback.
 const statistics=require('./statistics')
@@ -2709,10 +3018,12 @@ const {request,upload,login,previewPhoto}=transport
 const {issue,updateChecks,presentRecord,preparePoint,labels,decorate}=require('./task-model')
 
 const account=require('./account')
+const personal=require('./personal')
 const dashboard=require('./dashboard')
 module.exports={
   initialData:account.initialData,
   ...account.actions,
+  ...personal,
   ...changes(request,upload),
   ...inbox(request),
   ...statistics(request),
@@ -2772,6 +3083,11 @@ module.exports={
     const {busy,submitting,expanded,detail}=this.data
     const point=detail?.points.find(p=>p.id===expanded)
     if(!point?.editable||point.provisional||busy||submitting||this.data.scanning)return
+    if(point.items.some(i=>i.uploading)){
+      point.submitError='照片处理中，请稍候'
+      this.setData({detail})
+      return
+    }
     updateChecks(point)
     const index=point.items.findIndex(i=>issue(i))
     if(index>=0){
@@ -2872,9 +3188,14 @@ module.exports={
     point.pendingSync=false
     let photo=item.photos.find(p=>p.requestId===photoid)
     item.validation=''
+    if(photoid&&!photo)return
     if(remove){
+      const original=item.photos
       item.photos=item.photos.filter(p=>p!==photo)
-      drafts.save(this,point)
+      if(!drafts.save(this,point)&&photo?.localId){
+        item.photos=original
+        item.error='移除失败，请检查本机存储后重试'
+      }
       updateChecks(point)
       this.setData({detail})
       return
@@ -2886,7 +3207,7 @@ module.exports={
     this.setData({detail})
     try{
       if(!photo){
-        if(item.photos.length>=6)return
+        if(item.photos.length>=6||!token)return
         const file=await new Promise((resolve,reject)=>wx.chooseMedia({
           count:1,mediaType:['image'],sourceType:['camera'],sizeType:['compressed'],
           success:r=>resolve(r.tempFiles[0]),
@@ -2896,13 +3217,25 @@ module.exports={
         if(file.size>5242880)throw new Error('照片超过 5 MB，请重新拍摄')
         photo={path:file.tempFilePath,idx,requestId:'photo-'+Date.now()+'-'+Math.random(),error:''}
         item.photos.push(photo)
-        drafts.save(this,point)
+        const kept=await drafts.keep(this,point,photo)
+        if(this.unloaded||this.session!==token||this.seq!==seq)return
+        if(!kept)drafts.save(this,point)
       }
       photo.error=''
+      photo.retryOnConnect=false
       this.setData({detail})
-      Object.assign(photo,await upload(this.session,photo))
+      const result=await upload(token,photo)
+      if(this.unloaded||this.session!==token)return
+      Object.assign(photo,result)
+      if(photo.localId){
+        if(photo.path.startsWith(wx.env.USER_DATA_PATH+'/cg-pending-'))delete photo.path
+        delete photo.localId
+      }
     }catch(err){
-      if(photo)photo.error=err.message
+      if(photo){
+        photo.retryOnConnect=!err.statusCode||err.statusCode>=500
+        photo.error=photo.localId&&photo.retryOnConnect?'待上传':err.message
+      }
       else item.error=err.message
       if([401,403].includes(err.statusCode)&&seq===this.seq){
         this.session=null
@@ -2912,7 +3245,8 @@ module.exports={
       }
     }finally{
       item.uploading=false
-      if(this.session===token&&this.checks?.[point.id+':'+point.version]?.includes(item))drafts.save(this,point)
+      if(this.session===token&&this.data.detail?.id===detail.id&&
+        this.checks?.[point.id+':'+point.version]?.includes(item))drafts.save(this,point)
       if(this.data.detail&&token===this.session){
         const current=this.data.detail
         const active=current.points.find(p=>p.items.includes(item))
@@ -2928,9 +3262,22 @@ module.exports={
     if(this.unloaded||!this.session||busy||scanning||submitting||changeForm||!detail)return
     const point=detail.points.find(p=>p.id===expanded)
     if(!point||this.data.managed||point.items.some(i=>i.uploading))return
+    const token=this.session,seq=this.seq
     if(point.provisional&&this.pendingScan?.id===point.id&&this.pendingScan.body.version===point.version)
-      return this.scanLive({currentTarget:{dataset:{id:point.id}}},true)
-    if(point.pendingSync&&point.editable)return this.submitPoint()
+      await this.scanLive({currentTarget:{dataset:{id:point.id}}},true)
+    const active=()=>!this.unloaded&&this.session===token&&this.seq===seq&&this.data.detail===detail&&
+      this.data.expanded===expanded&&!this.data.submitting&&!this.data.changeForm&&!this.data.scanning
+    const current=detail.points.find(p=>p.id===expanded)
+    if(!active()||!current?.editable||current.provisional)return
+    if(current.pendingSync)return this.submitPoint()
+    // Retry only interrupted uploads for the same open point and account. Never submit a draft here.
+    for(const [idx,item] of current.items.entries()){
+      for(const photo of item.photos){
+        if(!active())return
+        if(photo.retryOnConnect&&photo.path&&!photo.fileId&&item.verdict==='abnormal')
+          await this.evidence({currentTarget:{dataset:{idx,photoid:photo.requestId}}})
+      }
+    }
   },
   locateOnce(e){geo.capture(this,e)},
   async scanLive(e,reconnect=false){
@@ -3002,6 +3349,15 @@ module.exports={
     this.setData({scanError:'',expanded,changeForm:null})
     if(expanded)return this.readRecord()
   },
+  previewEvidence(e){
+    const {idx,photoid}=e.currentTarget.dataset
+    const {detail,expanded}=this.data
+    const item=detail?.points.find(p=>p.id===expanded)?.items[Number(idx)]
+    const photo=item?.photos.find(p=>p.requestId===photoid)
+    if(!photo?.path||!this.session)return
+    wx.previewImage({current:photo.path,urls:item.photos.filter(p=>p.path).map(p=>p.path),
+      fail:()=>wx.showToast({title:'照片不可用，请重新拍摄',icon:'none'})})
+  },
   async previewPhoto(e){
     const id=String(e.currentTarget.dataset.file)
     if(!/^[1-9][0-9]*$/.test(id)||this.data.previewing||this.data.submitting)return
@@ -3064,6 +3420,7 @@ module.exports={
   openTask(e){return this.loadLive(e.currentTarget.dataset.id)},
   backToTasks(){
     if(this.data.submitting||this.data.scanning||this.data.changeForm?.uploading)return
+    if(this.data.personal)return this.returnPersonal()
     const stats=this.statsReturn
     this.statsReturn=null
     this.setData({detail:null})
@@ -3157,13 +3514,82 @@ return module.exports})({});
 modules["../../api/evidence"]=(function(module){const {upload}=require('./transport')
 const key=()=>Date.now()+'-'+Math.random()
 
+const files=require('./drafts')
+const unavailable='无法保存本机草稿，请在离开前提交'
+function release(old,next=[]){
+  for(const p of old?.photos||[])if(p.localId&&!next.some(n=>n.localId===p.localId))files.release(p.localId)
+}
+function clear(id,requestId){
+  if(!id)return
+  try{
+    const old=wx.getStorageSync(id)
+    if(requestId&&old?.pending?.requestId!==requestId)return false
+    wx.removeStorageSync(id)
+    release(old)
+    return true
+  }catch{return false}
+}
+function save(page){
+  const id=page.formKey
+  if(!id||page.gone||!page.session)return
+  const {photos,compose,note,category,pointId,reason,detail}=page.data
+  const fields=compose?{note,category,pointId}:{reason,version:detail.version}
+  const stored=photos.filter(p=>p.fileId||p.localId).map(p=>p.fileId?
+    {fileId:p.fileId,expiresAt:p.expiresAt}:{localId:p.localId})
+  try{
+    const old=wx.getStorageSync(id)
+    wx.setStorageSync(id,{...fields,photos:stored,pending:page.pending||null})
+    release(old,stored)
+    page.setData({formHint:stored.length<photos.length?'有照片仅在本页可用，请重试上传':'草稿已存到本机'})
+    return true
+  }catch{page.setData({formHint:unavailable});return false}
+}
+function restore(page,id,locations){
+  page.formKey=id
+  page.pending=null
+  page.setData({formHint:''})
+  if(!id)return
+  try{
+    const old=wx.getStorageSync(id)
+    if(!old)return
+    if(!locations&&old.version!==page.data.detail.version){clear(id);return}
+    const photos=[]
+    for(const p of old.photos){
+      if(p.fileId){
+        if(Date.parse(p.expiresAt)<=Date.now())continue
+        photos.push({...p,requestId:'uploaded-'+p.fileId})
+      }else{
+        const local=files.restoreFile(p,photos.length)
+        if(local)photos.push({...local,failed:true})
+      }
+    }
+    const fields=locations?{note:old.note,category:old.category,pointId:locations.some(p=>p.id===old.pointId)?old.pointId:''}:{reason:old.reason}
+    page.pending=old.pending
+    page.setData({...fields,photos,formHint:photos.length<old.photos.length?'部分照片已过期或丢失，请补拍':'已恢复本机草稿'})
+  }catch{page.setData({formHint:unavailable})}
+}
+function previewLocal(e){
+  const photo=this.data.photos.find(p=>p.requestId===e.currentTarget.dataset.id)
+  if(photo?.path)wx.previewImage({current:photo.path,urls:[photo.path]})
+}
+function discardForm(){
+  const id=this.formKey
+  if(!id||this.data.writing||this.data.uploading)return
+  wx.showModal({title:'放弃草稿？',content:'将清空本次填写的内容和照片。',confirmText:'放弃',success:r=>{
+    if(!r.confirm||this.gone||this.formKey!==id||this.data.writing||this.data.uploading)return
+    if(!clear(id))return this.setData({formHint:'草稿清理失败，请重试'})
+    this.pending=null
+    this.setData({photos:[],formHint:'',error:'',...(this.data.compose?{note:'',category:'',pointId:''}:{reason:''})})
+  }})
+}
 module.exports={
+  save,restore,clear,discardForm,previewLocal,
   async photo(e){
     if(this.data.uploading||this.data.writing)return
     const {id,remove}=e.currentTarget.dataset
     const photos=this.data.photos
     let photo=photos.find(p=>p.requestId===id)
-    if(remove){this.setData({photos:photos.filter(p=>p!==photo),error:''});return}
+    if(remove){this.setData({photos:photos.filter(p=>p!==photo),error:''});save(this);return}
     this.setData({uploading:true,error:''})
     try{
       if(!photo){
@@ -3175,12 +3601,25 @@ module.exports={
         }))
         if(!file||this.gone)return
         if(file.size>5242880)throw new Error('照片超过 5 MB，请重新选择')
-        photo={requestId:'report-photo-'+key(),path:file.tempFilePath}
+        photo={requestId:'photo-'+key(),path:file.tempFilePath}
+        if(this.formKey&&await files.copy(photo)){
+          if(this.gone||!this.session){files.release(photo.requestId);return}
+          photo.localId=photo.requestId
+        }
+        if(this.gone||!this.session)return
         photos.push(photo)
       }
       photo.failed=false
       this.setData({photos})
+      if(!save(this)&&photo.localId&&!id){
+        files.release(photo.localId)
+        delete photo.localId
+      }
       Object.assign(photo,await upload(this.session,photo))
+      if(!this.gone){
+        this.setData({photos})
+        save(this)
+      }
     }catch(err){
       if(photo)photo.failed=true
       this.fail(err)
@@ -3252,6 +3691,7 @@ module.exports={
     if(stats)return stats.metric?this.statsBack():this.closeStats()
     if(changeForm)return this.cancelChange()
     if(detail)return this.backToTasks()
+    if(this.data.personal)return this.closePersonal()
     if(inboxOpen)return this.closeInbox()
     if(liveTab)return this.switchLiveTab(0)
     top()
@@ -3479,7 +3919,9 @@ Page({
   }
 })
 
-},intake:function(Page){const module={};const {place,location}=require('../../api/campus')
+},intake:function(Page){const module={};const evidence=require('../../api/evidence')
+const {storageOwner}=require('../../api/transport')
+const {place,location}=require('../../api/campus')
 const {fadeOut,finishListFade}=require('../../utils/list-fade')
 const {request,childSession,previewPhoto}=require('../../api/transport')
 const navigation=require('../../utils/page-navigation')
@@ -3501,7 +3943,7 @@ function decorate(row,inbox){
 module.exports=()=>({
   ...navigation,
   finishListFade,
-  data:{embedded:false,direct:false,fading:false,filtered:false,opening:false,
+  data:{formHint:'',embedded:false,direct:false,fading:false,filtered:false,opening:false,
     inbox:false,compose:false,student:false,waiting:true,shownWaiting:true,loading:true,writing:false,
     error:'',notice:'',rows:[],detail:null,total:0,page:0,locations:[],pointId:'',
     kinds:Object.entries(kinds).map(([id,name])=>({id,name})),category:'',note:'',photos:[],
@@ -3545,6 +3987,7 @@ module.exports=()=>({
   fail(err){
     if(this.gone)return
     if([401,403].includes(err.statusCode)){
+      this.formKey=null
       this.forceLogin=true
       this.session=null
       this.pending=null
@@ -3605,7 +4048,10 @@ module.exports=()=>({
     this.setData({compose:true,loading:true,notice:'',error:'',locations:[]})
     try{
       const locations=(await this.all('/points?scope=report')).map(p=>({...p,name:place(p.name)}))
-      if(seq===this.seq)this.setData({loading:false,locations,pointId:locations.some(p=>p.id===this.data.pointId)?this.data.pointId:''})
+      if(seq!==this.seq)return
+      this.setData({loading:false,locations,pointId:locations.some(p=>p.id===this.data.pointId)?this.data.pointId:''})
+      const owner=storageOwner(this.owner)
+      if(owner&&this.formKey!==owner+':report')evidence.restore(this,owner+':report',locations)
     }catch(err){if(seq===this.seq)this.fail(err)}
   },
   async open(e){
@@ -3629,9 +4075,12 @@ module.exports=()=>({
     if(this.data.writing)return
     const {field,id}=e.currentTarget.dataset
     this.setData({[field]:id,error:''})
+    if(this.data.compose)evidence.save(this)
   },
   input(e){
-    if(!this.data.writing)this.setData({[this.data.compose?'note':'reason']:e.detail.value,error:''})
+    if(this.data.writing)return
+    this.setData({[this.data.compose?'note':'reason']:e.detail.value,error:''})
+    if(this.data.compose)evidence.save(this)
   },
   action(e){
     if(this.data.writing)return
@@ -3646,7 +4095,9 @@ module.exports=()=>({
     catch(err){if(seq===this.seq)this.fail(err)}
     finally{if(!this.gone)this.setData({previewing:''})}
   },
-  photo:require('../../api/evidence').photo,
+  photo:evidence.photo,
+  previewLocal:evidence.previewLocal,
+  discardForm:evidence.discardForm,
   async submit(){
     const {writing,uploading,loading,detail,action,orders,orderId,reason,compose,pointId,category,note,photos}=this.data
     if(writing||uploading||loading||!this.session)return
@@ -3673,16 +4124,22 @@ module.exports=()=>({
     }
     const payload=route+JSON.stringify(body)
     if(this.pending?.payload!==payload)this.pending={payload,requestId:'report-'+key()}
+    const draft=compose&&this.formKey,attempt=this.pending.requestId
+    if(draft)evidence.save(this)
     this.setData({writing:true,error:''})
     try{
       const result=await request(route,this.session,{...body,requestId:this.pending.requestId})
+      if(draft){
+        evidence.clear(draft,attempt)
+        this.formKey=null
+      }
       if(this.gone)return
       if(this.data.embedded)this.triggerEvent?.('changed')
       this.pending=null
       this.newReport=false
       const notice=compose?'已收到上报 #'+result.id:action==='accept'?'已创建工单 '+result.code:
         action==='link'?'已关联工单':action==='withdraw'?'已撤回上报':'已标记为未受理'
-      this.setData({writing:false,notice,...(compose?{note:'',category:'',pointId:'',photos:[]}:{} )})
+      this.setData({writing:false,notice,...(compose?{formHint:'',note:'',category:'',pointId:'',photos:[]}:{} )})
       await this.list()
     }catch(err){
       if(this.gone)return
@@ -3696,11 +4153,18 @@ module.exports=()=>({
 })
 
 Page(module.exports())
-},dispatch:function(Page){const module={};const {place,location}=require('../../api/campus')
+},dispatch:function(Page){const module={};const evidence=require('../../api/evidence')
+const {storageOwner}=require('../../api/transport')
+const {place,location,searchPlace}=require('../../api/campus')
 const {fadeOut,finishListFade}=require('../../utils/list-fade')
 const {childSession,request,previewPhoto}=require('../../api/transport')
 const navigation=require('../../utils/page-navigation')
 const orderMap=require('../../api/order-map')
+const emptyQuery=()=>({keyword:'',from:'',to:'',late:false})
+function queryString(q){
+  return (q.keyword?'&keyword='+encodeURIComponent(searchPlace(q.keyword)):'')+
+    (q.from?'&from='+q.from:'')+(q.to?'&to='+q.to:'')+(q.late?'&overdue=true':'')
+}
 const states={unassigned:'待派单',assigned:'待整改',review:'待复查',closed:'已关闭',void:'已作废'}
 const categories={passage:'通道占用',light:'照明故障',other:'其他隐患'}
 const events={create:'创建工单',link:'关联上报',assign:'派单',transfer:'转派',submit:'提交整改',return:'退回整改',approve:'通过复查',void:'作废',merge:'合并工单'}
@@ -3731,7 +4195,7 @@ module.exports=()=>({
     return navigation.backPage.call(this)
   },
   finishListFade,
-  data:{embedded:false,direct:false,fading:false,filtered:false,opening:false,retiring:'',targets:[],targetId:'',photos:[],uploading:false,managed:false,filter:'',filters:[],loading:true,writing:false,rows:[],page:0,total:0,
+  data:{queryOpen:false,queryLabel:'',queryError:'',criteria:emptyQuery(),queryDraft:emptyQuery(),formHint:'',embedded:false,direct:false,fading:false,filtered:false,opening:false,retiring:'',targets:[],targetId:'',photos:[],uploading:false,managed:false,filter:'',filters:[],loading:true,writing:false,rows:[],page:0,total:0,
     mapView:false,mapPoint:null,orderMap:null,
     detail:null,operation:'',people:[],assigneeId:'',priority:'regular',date:'',clock:'',today:'',
     reason:'',error:'',notice:'',conflictReason:'',previewing:'',selecting:false,editing:false},
@@ -3760,8 +4224,9 @@ module.exports=()=>({
     const seq=++this.seq
     this.setData({loading:true,error:''})
     try{
-      const {sessionToken:token}=await childSession(this.forceLogin,this.data.embedded)
+      const {sessionToken:token,draftOwner,profile}=await childSession(this.forceLogin,this.data.embedded)
       if(seq!==this.seq)return
+      this.draftOwner=draftOwner||storageOwner(profile?.id)
       this.session=token
       if(this.data.mapView)return this.showOrderMap()
       if(this.noticeTarget){
@@ -3800,7 +4265,7 @@ module.exports=()=>({
     else this.setData({fading:false,filtered:false,opening:false,detail:null,targets:[],retiring:'',photos:[],reason:'',editing:false,conflictReason:'',loading:true,error:'',operation:'',people:[],selecting:false,
       ...(!append?{rows:[],page:0,total:0}:{})})
     try{
-      const criterion=this.data.mapPoint?'&openOnly=true&pointId='+this.data.mapPoint.pointId:(filter?'&status='+filter:'')
+      const criterion=this.data.mapPoint?'&openOnly=true&pointId='+this.data.mapPoint.pointId:(filter?'&status='+filter:'')+queryString(this.data.criteria)
       const result=await request('/orders?scope='+this.scope+'&page='+page+'&size=20'+criterion,this.session)
       if(fade)await fade
       if(seq!==this.seq)return
@@ -3820,6 +4285,25 @@ module.exports=()=>({
     this.setData({notice:''})
     if(!this.session)return this.start()
     return this.list()
+  },
+  toggleQuery(){
+    this.setData({queryOpen:!this.data.queryOpen,queryDraft:{...this.data.criteria},queryError:''})
+  },
+  editQuery(e){
+    const field=e.currentTarget.dataset.field
+    const value=field==='late'?!this.data.queryDraft.late:e.detail.value
+    this.setData({queryDraft:{...this.data.queryDraft,[field]:value},queryError:''})
+  },
+  applyQuery(e){
+    if(!this.session||this.data.loading)return
+    const criteria=e.currentTarget.dataset.reset?emptyQuery():{...this.data.queryDraft}
+    criteria.keyword=criteria.keyword.trim()
+    const {keyword,from,to,late}=criteria
+    if(keyword&&!searchPlace(keyword))return this.setData({queryError:'请输入工单号或地点'})
+    if(from&&to&&from>to)return this.setData({queryError:'开始日期不能晚于结束日期'})
+    const queryLabel=[keyword,from&&from+' 起',to&&to+' 止',late&&'已逾期'].filter(Boolean).join(' · ')
+    this.setData({criteria,queryLabel,queryOpen:false,queryError:'',error:''})
+    return this.list(false,{filter:queryLabel?'':this.data.filters[0].id})
   },
   filterBy(e){
     const filter=e.currentTarget.dataset.id
@@ -3843,8 +4327,14 @@ module.exports=()=>({
       const allowed=this.data.managed?['assign','transfer','review']:['submit']
       const operation=order.actions.find(a=>allowed.includes(a))||''
       const keep=['submit','review'].includes(operation)&&detail?.id===id&&detail.version===order.version&&operation===previous
+      const draft=this.draftOwner&&this.draftOwner+':repair:'+order.id
+      this.formKey=null
       this.setData({photos:keep?photos:[],reason:keep?reason:''})
       this.setData({opening:false,loading:false,detail:{...describe(order),canMerge:order.actions.includes('merge'),canVoid:order.actions.includes('void')},operation})
+      if(operation==='submit'){
+        if(keep)this.formKey=draft
+        else evidence.restore(this,draft)
+      }else if(!this.data.managed&&draft)evidence.clear(draft)
     }catch(err){if(seq===this.seq)this.fail(err)}
   },
   async prepareRetire(e){
@@ -3915,7 +4405,9 @@ module.exports=()=>({
     }else this.setData({[field]:id,error:''})
   },
   input(e){
-    if(!this.data.writing)this.setData({[e.currentTarget.dataset.field]:e.detail.value,error:''})
+    if(this.data.writing)return
+    this.setData({[e.currentTarget.dataset.field]:e.detail.value,error:''})
+    if(this.data.operation==='submit')evidence.save(this)
   },
   async preview(e){
     if(this.data.previewing||!e.currentTarget.dataset.id||this.data.writing)return
@@ -3925,7 +4417,9 @@ module.exports=()=>({
     catch(err){if(seq===this.seq)this.fail(err)}
     finally{if(!this.gone)this.setData({previewing:''})}
   },
-  photo:require('../../api/evidence').photo,
+  photo:evidence.photo,
+  previewLocal:evidence.previewLocal,
+  discardForm:evidence.discardForm,
   async finishRound(e){
     const {operation,detail,reason,photos,writing,uploading}=this.data
     if(!detail||writing||uploading||!this.session)return
@@ -3933,7 +4427,7 @@ module.exports=()=>({
     const invalid=error=>this.setData({error})
     if(operation==='submit'){
       if(!reason.trim())return invalid('请填写整改说明')
-      if(!photos.length||photos.some(p=>!p.fileId))return invalid('请上传至少一张照片，并处理上传失败的照片')
+      if(!photos.length||photos.some(p=>!p.fileId||Date.parse(p.expiresAt)<=Date.now()))return invalid('请上传至少一张照片，移除过期照片或重试失败项')
       data.note=reason.trim()
       data.fileIds=photos.map(p=>p.fileId)
       return this.send('/orders/'+detail.id+'/rounds',data,'整改已提交，等待复查')
@@ -3969,7 +4463,10 @@ module.exports=()=>({
     if(this.pending?.payload!==payload)this.pending={payload,requestId:'dispatch-'+Date.now()+'-'+Math.random()}
     this.setData({writing:true,error:''})
     try{
-      await request(route,this.session,{...data,requestId:this.pending.requestId})
+      const draft=this.data.operation==='submit'&&this.formKey,attempt=this.pending.requestId
+      if(draft)evidence.save(this)
+      await request(route,this.session,{...data,requestId:attempt})
+      if(draft)evidence.clear(draft,attempt)
       if(this.gone)return
       if(this.data.embedded)this.triggerEvent?.('changed')
       this.pending=null
@@ -4001,6 +4498,7 @@ function toast(title){
   timer=setTimeout(()=>el.hidden=true,2200)
 }
 const wx={
+  getStorageInfoSync:()=>({keys:Object.keys(localStorage)}),
   getStorageSync:key=>JSON.parse(localStorage.getItem(key)||'null'),
   setStorageSync:(key,v)=>localStorage.setItem(key,JSON.stringify(v)),
   removeStorageSync:key=>localStorage.removeItem(key),

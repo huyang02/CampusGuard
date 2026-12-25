@@ -524,9 +524,11 @@ public class MobileApi {
                          @RequestParam(required=false) Long pointId,@RequestParam(required=false) String category,
                          @RequestParam(required=false) String status,@RequestParam(defaultValue="false") boolean openOnly,
                          @RequestParam(required=false) Boolean overdue,
+                         @RequestParam(required=false) String keyword,
+                         @RequestParam(required=false) LocalDate from,@RequestParam(required=false) LocalDate to,
                          @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="20") int size) {
         long actor="managed".equals(scope)?administrator(header):"mine".equals(scope)?participant(header,"worker"):participant(header,"admin","worker");
-        return reportQueries.orders(actor,scope,pointId,category,status,openOnly,overdue,page,size);
+        return reportQueries.orders(actor,scope,pointId,category,status,openOnly,overdue,keyword,from,to,page,size);
     }
 
     @PostMapping("/reports/{id}/accept")

@@ -124,9 +124,21 @@ async function run() {
         wx.getLocation=o=>o.fail({errMsg:'cancelled'})
         wx.onNetworkStatusChange=fn=>{window.networkChanged=fn}
         wx.chooseMedia=opts=>opts.success({tempFiles:[{tempFilePath:'/assets/before.svg',size:100}]})
-        let retry
+        wx.env={USER_DATA_PATH:'wxfile://usr'}
+        wx.getFileSystemManager=()=>({
+          copyFile:o=>{localStorage.setItem(o.destPath,o.srcPath);o.success()},
+          accessSync:path=>{
+            const source=localStorage.getItem(path)
+            if(!source)throw Error('missing')
+            assets[path]=assets[source]
+          },
+          unlink:o=>localStorage.removeItem(o.filePath)
+        })
+        let retry=sessionStorage.getItem('retry')
         wx.uploadFile=opts=>{
-          if(!retry){retry=opts.formData.requestId;return opts.fail()}
+          if(!retry){retry=opts.formData.requestId;sessionStorage.setItem('retry',retry);return opts.fail()}
+          if(!localStorage.getItem(opts.filePath))throw Error('Missing durable copy')
+          sessionStorage.removeItem('retry')
           if(retry!==opts.formData.requestId||opts.header.Authorization!=='Bearer test')throw Error('Bad retry')
           opts.success({statusCode:200,data:JSON.stringify({fileId:'22',expiresAt:'2030-01-08T00:00:00Z'})})
         }
@@ -205,11 +217,26 @@ async function run() {
       await p.locator('[data-verdict=abnormal]:visible').click()
       await p.locator('textarea:visible').fill('楼梯口堆放纸箱')
       await p.getByText('拍摄现场照片').filter({visible:true}).click()
-      await p.locator('[data-tap=evidence]:visible').filter({hasText:'重试'}).click()
+      await p.locator('[data-tap=evidence]:visible').filter({hasText:'重试'}).waitFor()
+      await p.getByText('待上传',{exact:true}).filter({visible:true}).waitFor()
+      await p.reload()
+      await p.evaluate(simulate,true)
+      await p.locator('[data-tap=openTask]:visible').click()
+      await row.click()
+      await p.getByText('已恢复本机草稿 · 1 张照片待上传').filter({visible:true}).waitFor()
+      await p.locator('[data-tap=previewEvidence]:visible').scrollIntoViewIfNeeded()
+      await p.waitForTimeout(400)
+      await p.locator('[data-tap=previewEvidence]:visible').evaluate(img=>img.decode())
+      await p.screenshot({path:'.vendor/offline-photo-'+width+'.png'})
+      await p.locator('[data-tap=previewEvidence]:visible').click()
+      await p.locator('dialog[open] img').evaluate(img=>img.decode())
+      await p.locator('dialog button').click()
+      await p.evaluate(()=>window.networkChanged({isConnected:true}))
       await p.getByText('已暂存',{exact:true}).filter({visible:true}).waitFor()
       await p.waitForTimeout(420)
       await p.screenshot({path:'.vendor/checks-'+width+'.png'})
       await checkWidth(p,width,'checklist')
+      assert.equal(await p.evaluate(()=>Object.keys(localStorage).some(k=>k.startsWith('wxfile://usr/cg-pending-'))),false)
       await p.reload()
       await p.evaluate(simulate,true)
       await p.locator('[data-tap=openTask]:visible').click()

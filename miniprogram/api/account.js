@@ -6,7 +6,7 @@ const names={admin:'区域管理员',inspector:'巡检员',worker:'整改员',st
 // Reuse the launch defaults so sign-out clears every live view in one render.
 function initialData(){
   return {
-    avatar:'',initial:'',avatarHint:'',campusName:site.name,campusShort:site.campus,messageThrough:null,studentSession:false,studentForm:false,changingPassword:false,passwordHint:'',mapOpen:false,routeMapFailed:false,fixPoint:null,fixHint:'',
+    personal:null,avatar:'',initial:'',avatarHint:'',campusName:site.name,campusShort:site.campus,messageThrough:null,studentSession:false,studentForm:false,changingPassword:false,passwordHint:'',mapOpen:false,routeMapFailed:false,fixPoint:null,fixHint:'',
     signedOut:false,signingOut:false,logoutHint:'',activeRole:'',roleLabel:'',roleOptions:[],
     workKind:'',workScope:'',workTarget:'',workNested:false,fading:false,messageWriting:false,
     searchActive:false,searchOpen:false,inboxSearch:{},inboxCriteria:{},meter:null,stats:null,inboxOpen:false,liveTab:0,messageBusy:false,messageMore:false,messageError:'',messagePage:0,

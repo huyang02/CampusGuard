@@ -10,6 +10,7 @@ function toast(title){
   timer=setTimeout(()=>el.hidden=true,2200)
 }
 const wx={
+  getStorageInfoSync:()=>({keys:Object.keys(localStorage)}),
   getStorageSync:key=>JSON.parse(localStorage.getItem(key)||'null'),
   setStorageSync:(key,v)=>localStorage.setItem(key,JSON.stringify(v)),
   removeStorageSync:key=>localStorage.removeItem(key),

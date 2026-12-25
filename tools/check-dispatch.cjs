@@ -19,7 +19,7 @@ function simulate(){
     const route=o.url.split('/api/v1')[1].split('?')[0]
     const ok=data=>o.success({statusCode:200,data:JSON.parse(JSON.stringify(data))})
     const page=items=>ok({total:items.length,items,page:1})
-    if(route==='/sessions/wechat')return ok({sessionToken:'test'})
+    if(route==='/sessions/wechat')return ok({sessionToken:'test',profile:{id:role==='admin'?'5':'4',name:'测试用户',binding:'approved',grants:[{role}]}})
     if(route==='/me')return ok({id:role==='admin'?'5':'4',name:'测试用户',binding:'approved',grants:[{role}]})
     if(route==='/tasks')return page([])
     if(route==='/orders/map'){
@@ -33,7 +33,7 @@ function simulate(){
     }
     if(route==='/orders'&&o.url.includes('openOnly=true'))return page([order,{...order,id:'43',code:'CG-R-43',
       originalTime:'2026-12-24T03:10:00Z',originalNote:'楼梯间同一处纸箱',version:3}])
-    if(route==='/orders')return page([order])
+    if(route==='/orders'){window.lastQuery=o.url;return page([order])}
     if(route==='/orders/42')return ok({...order,actions:role==='admin'?order.actions:order.status==='assigned'?['submit']:[]})
     if(route==='/assignees')return page(people)
     if(o.method==='POST'){
@@ -104,6 +104,16 @@ async function run(){
       assert.equal(await p.locator('.page-back:visible').count(),0)
       assert.equal(await p.locator('.dock .active[data-tab="1"]:visible').count(),1)
       await snapshot('orders')
+      await tap('toggleQuery')
+      await p.locator('.dispatch input:visible').fill('综合楼 B')
+      await click('[data-field=late]')
+      await snapshot('search-orders')
+      await click('button.chosen[data-tap=applyQuery]')
+      await p.waitForFunction(()=>lastQuery.includes('overdue=true'))
+      assert.equal(await p.evaluate(()=>new URL(lastQuery).searchParams.get('keyword')),'教学楼A栋')
+      await tap('toggleQuery')
+      await click('[data-reset=yes]')
+      await p.waitForFunction(()=>lastQuery.includes('status=unassigned')&&!lastQuery.includes('keyword'))
       await tap('switchOrderView')
       await wait('隐患地图')
       await p.locator('.campus-map:visible').waitFor()
@@ -190,8 +200,12 @@ async function run(){
         await tap('photo')
         await wait('已上传')
         await snapshot('repair')
+        await switchRole('worker')
+        await wait('已恢复本机草稿')
+        assert.equal(await p.locator('textarea:visible').inputValue(),'已清理楼道')
         await tap('finishRound')
         await wait('整改已提交，等待复查')
+        assert.equal(await p.evaluate(()=>Object.keys(localStorage).some(key=>key.endsWith(':repair:42'))),false)
         await switchRole('admin')
         if(decision==='return'){
           await click('[data-id=return]')

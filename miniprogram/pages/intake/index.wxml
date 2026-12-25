@@ -52,8 +52,13 @@
     <view class="panel">
       <view class="intake-heading">现场记录</view>
       <textarea maxlength="500" bindinput="input" value="{{note}}" disabled="{{writing}}" placeholder="描述隐患位置和现场情况"></textarea>
+      <view wx:if="{{formHint}}" class="form-save">
+        <text>{{formHint}}</text>
+        <button bindtap="discardForm" disabled="{{writing || uploading}}">放弃草稿</button>
+      </view>
       <view wx:for="{{photos}}" wx:key="requestId" class="check-photo">
-        <image src="{{item.path}}" mode="aspectFill" data-id="{{item.fileId}}" bindtap="preview"></image>
+        <image wx:if="{{item.path}}" src="{{item.path}}" mode="aspectFill" data-id="{{item.requestId}}" bindtap="previewLocal"></image>
+        <button wx:else data-id="{{item.fileId}}" bindtap="preview">查看照片</button>
         <view class="muted">{{item.fileId?'已上传':item.failed?'上传失败':'上传中…'}}</view>
         <button wx:if="{{item.failed}}" bindtap="photo" data-id="{{item.requestId}}">重试</button>
         <button bindtap="photo" data-id="{{item.requestId}}" data-remove="yes">移除</button>

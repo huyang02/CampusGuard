@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "CampusGuard 校园安全巡检业务接口",
-    "version": "2.11.0",
+    "version": "2.12.0",
     "description": "设计评审用，未部署。以服务端当前账号判定权限。ID 为字符串，日期范围两端含当日，时间戳携带时区偏移。写操作重试复用 requestId。"
   },
   "servers": [
@@ -3237,6 +3237,36 @@
               ]
             },
             "description": "辖区管理或本人整改。省略时合并两种授权。"
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "required": false,
+            "description": "按工单编号或楼栋、楼层、点位名称匹配",
+            "schema": {
+              "type": "string",
+              "maxLength": 80
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "按北京时间建单日筛选，含当日",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "按北京时间建单日筛选，含当日",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
           }
         ],
         "responses": {

@@ -21,7 +21,7 @@ const templates=pages.map(p=>'<template id="'+p+'">'+convert(p)+'</template>').j
 const modules={
   '../../utils/work-panel':'utils/work-panel.js',
   './navigation':'pages/home/navigation.js','../../utils/page-navigation':'utils/page-navigation.js',
-  '../../api/evidence':'api/evidence.js','../../api/live':'api/live.js','./task-model':'api/task-model.js',
+  '../../api/evidence':'api/evidence.js','../../api/live':'api/live.js','./personal':'api/personal.js','./task-model':'api/task-model.js',
   './statistics':'api/statistics.js','./inbox':'api/inbox.js','./drafts':'api/drafts.js',
   './account':'api/account.js','./dashboard':'api/dashboard.js','./point-changes':'api/point-changes.js',
   '../../api/inspection':'api/inspection.js','../../utils/ui':'utils/ui.js','../utils/util':'utils/util.js',

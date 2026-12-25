@@ -18,4 +18,11 @@ function location(name){
 function reference(area){
   return Object.values(site.buildings).includes(place(area))?site.reference:null
 }
-module.exports={site,place,reference,location}
+function searchPlace(value){
+  let text=value.replace(/[\s·]+/g,'')
+  for(const [id,name] of Object.entries(site.buildings)){
+    text=text.replace(new RegExp(name.replace(/\s/g,''),'ig'),'教学楼'+id+'栋')
+  }
+  return text
+}
+module.exports={searchPlace,site,place,reference,location}

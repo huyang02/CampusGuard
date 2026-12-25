@@ -24,7 +24,19 @@ function simulate(){
         profile:{id:'90',name:'测试同学',binding:'approved',grants:[{role:'student',areaName:'演示校区'}]}})
     }
     if(route==='/me')return ok(profile)
-    if(route==='/tasks')return ok({items:[],total:0})
+    const task={id:'42',shiftKey:'AM',areaName:'教学楼 B 栋',serviceDate:'2026-12-25',startAt:'2026-12-25T00:00:00Z',dueAt:'2026-12-25T04:00:00Z',status:'in_progress',checked:0,total:1}
+    if(route==='/tasks'){
+      const query=new URL(o.url).searchParams
+      if(query.get('scope')==='mine'&&window.myHistory){
+        window.testDay=query.get('to')
+        return ok({items:[{...task,serviceDate:window.testDay}],total:1})
+      }
+      return ok({items:[],total:0})
+    }
+    if(route==='/tasks/42'){
+      if(o.url.includes('managed'))throw Error('Wrong personal scope')
+      return ok({...task,serviceDate:window.testDay,points:[{id:'202',name:'一楼大厅',status:'verified',version:2,actions:['fill'],items:[{key:'light',name:'照明',standard:'正常亮灯',minAbnormalPhotos:1}]}]})
+    }
     if(route==='/sessions/logout'){
       counts.logout++
       return ok({signedOut:true})
@@ -62,6 +74,34 @@ async function run(){
       await profile()
       await visible('综合楼 C')
       await capture('account')
+      await tap('[data-tap=openPersonal][data-tab=history]')
+      await visible('这七天没有本人班次')
+      await p.evaluate(()=>{window.myHistory=true})
+      await tap('[data-days="-7"]')
+      await visible('早班 · 综合楼 C')
+      await capture('my-week')
+      await tap('[data-tap=continuePersonal]')
+      await visible('班次详情')
+      await tap('[data-tap=toggleStop]')
+      await tap('[data-verdict=normal]')
+      await tap('[data-tap=backPage]')
+      await visible('早班 · 综合楼 C')
+      await tap('[data-tap=closePersonal]')
+      await tap('[data-tap=openPersonal][data-tab=drafts]')
+      await visible('一楼大厅')
+      await capture('my-drafts')
+      await tap('[data-tap=continuePersonal]')
+      await visible('点位已核验，尚未提交检查结果')
+      assert.equal(await p.locator('[data-verdict=normal].ok:visible').count(),1)
+      await tap('[data-tap=backPage]')
+      await tap('[data-tap=manageDrafts]')
+      p.once('dialog',d=>d.dismiss())
+      await tap('[data-tap=continuePersonal]')
+      await visible('一楼大厅')
+      p.once('dialog',d=>d.accept())
+      await tap('[data-tap=continuePersonal]')
+      await visible('当前没有巡检草稿')
+      await tap('[data-tap=closePersonal]')
       for(const [role,title,tab] of [['admin','辖区班次','工单'],['inspector','我的班次','记录'],
         ['worker','整改任务','工单'],['student','发现隐患','上报'],['','本人巡检','工单']]){
         await tap('[data-tap=switchRole][data-role="'+role+'"]')

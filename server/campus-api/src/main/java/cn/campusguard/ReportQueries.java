@@ -2,6 +2,7 @@ package cn.campusguard;
 
 import cn.campusguard.MobileApi.Problem;
 import java.util.*;
+import java.time.LocalDate;
 import java.util.function.Consumer;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -195,7 +196,7 @@ public class ReportQueries {
         (SELECT COUNT(*) FROM ci_repair_round rr WHERE rr.order_id=o.id AND rr.worker_id=mgr.uid) AS involved
         """;
 
-    public Object orders(long actor,String scope,Long point,String category,String status,boolean open,Boolean overdue,int page,int size) {
+    public Object orders(long actor,String scope,Long point,String category,String status,boolean open,Boolean overdue,String keyword,LocalDate start,LocalDate end,int page,int size) {
         if(scope!=null&&!Set.of("mine","managed").contains(scope))throw invalid();
         var args=new ArrayList<Object>(List.of(actor,actor));
         String from=ORDER_SCOPE+"""
@@ -205,6 +206,16 @@ public class ReportQueries {
         boolean mine="mine".equals(scope);
         from+=mine?" WHERE own.area IS NOT NULL":"managed".equals(scope)?" WHERE mgr.area IS NOT NULL":
             " WHERE (mgr.area IS NOT NULL OR own.area IS NOT NULL)";
+        if(keyword!=null && keyword.length()>80 || start!=null && end!=null && start.isAfter(end))throw invalid();
+        if(keyword!=null&&!keyword.isBlank()){
+            String term=keyword.replaceAll("[\\s·　]+","").toLowerCase(Locale.ROOT);
+            if(term.isEmpty())throw invalid();
+            from+=" AND (LOCATE(?,LOWER(o.code))>0 OR LOCATE(?,LOWER(REPLACE(REPLACE("+PLACE+",' ',''),'·','')))>0)";
+            args.add(term);
+            args.add(term);
+        }
+        if(start!=null){from+=" AND o.created_at>=?";args.add(start.atStartOfDay().minusHours(8));}
+        if(end!=null){from+=" AND o.created_at<?";args.add(end.plusDays(1).atStartOfDay().minusHours(8));}
         if(point!=null){if(point<1)throw invalid();from+=" AND o.point_id=?";args.add(point);}
         if(category!=null){if(category.isBlank()||category.length()>128)throw invalid();from+=" AND o.category=?";args.add(category);}
         if(status!=null){

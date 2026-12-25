@@ -10,10 +10,12 @@ const {request,upload,login,previewPhoto}=transport
 const {issue,updateChecks,presentRecord,preparePoint,labels,decorate}=require('./task-model')
 
 const account=require('./account')
+const personal=require('./personal')
 const dashboard=require('./dashboard')
 module.exports={
   initialData:account.initialData,
   ...account.actions,
+  ...personal,
   ...changes(request,upload),
   ...inbox(request),
   ...statistics(request),
@@ -73,6 +75,11 @@ module.exports={
     const {busy,submitting,expanded,detail}=this.data
     const point=detail?.points.find(p=>p.id===expanded)
     if(!point?.editable||point.provisional||busy||submitting||this.data.scanning)return
+    if(point.items.some(i=>i.uploading)){
+      point.submitError='照片处理中，请稍候'
+      this.setData({detail})
+      return
+    }
     updateChecks(point)
     const index=point.items.findIndex(i=>issue(i))
     if(index>=0){
@@ -173,9 +180,14 @@ module.exports={
     point.pendingSync=false
     let photo=item.photos.find(p=>p.requestId===photoid)
     item.validation=''
+    if(photoid&&!photo)return
     if(remove){
+      const original=item.photos
       item.photos=item.photos.filter(p=>p!==photo)
-      drafts.save(this,point)
+      if(!drafts.save(this,point)&&photo?.localId){
+        item.photos=original
+        item.error='移除失败，请检查本机存储后重试'
+      }
       updateChecks(point)
       this.setData({detail})
       return
@@ -187,7 +199,7 @@ module.exports={
     this.setData({detail})
     try{
       if(!photo){
-        if(item.photos.length>=6)return
+        if(item.photos.length>=6||!token)return
         const file=await new Promise((resolve,reject)=>wx.chooseMedia({
           count:1,mediaType:['image'],sourceType:['camera'],sizeType:['compressed'],
           success:r=>resolve(r.tempFiles[0]),
@@ -197,13 +209,25 @@ module.exports={
         if(file.size>5242880)throw new Error('照片超过 5 MB，请重新拍摄')
         photo={path:file.tempFilePath,idx,requestId:'photo-'+Date.now()+'-'+Math.random(),error:''}
         item.photos.push(photo)
-        drafts.save(this,point)
+        const kept=await drafts.keep(this,point,photo)
+        if(this.unloaded||this.session!==token||this.seq!==seq)return
+        if(!kept)drafts.save(this,point)
       }
       photo.error=''
+      photo.retryOnConnect=false
       this.setData({detail})
-      Object.assign(photo,await upload(this.session,photo))
+      const result=await upload(token,photo)
+      if(this.unloaded||this.session!==token)return
+      Object.assign(photo,result)
+      if(photo.localId){
+        if(photo.path.startsWith(wx.env.USER_DATA_PATH+'/cg-pending-'))delete photo.path
+        delete photo.localId
+      }
     }catch(err){
-      if(photo)photo.error=err.message
+      if(photo){
+        photo.retryOnConnect=!err.statusCode||err.statusCode>=500
+        photo.error=photo.localId&&photo.retryOnConnect?'待上传':err.message
+      }
       else item.error=err.message
       if([401,403].includes(err.statusCode)&&seq===this.seq){
         this.session=null
@@ -213,7 +237,8 @@ module.exports={
       }
     }finally{
       item.uploading=false
-      if(this.session===token&&this.checks?.[point.id+':'+point.version]?.includes(item))drafts.save(this,point)
+      if(this.session===token&&this.data.detail?.id===detail.id&&
+        this.checks?.[point.id+':'+point.version]?.includes(item))drafts.save(this,point)
       if(this.data.detail&&token===this.session){
         const current=this.data.detail
         const active=current.points.find(p=>p.items.includes(item))
@@ -229,9 +254,22 @@ module.exports={
     if(this.unloaded||!this.session||busy||scanning||submitting||changeForm||!detail)return
     const point=detail.points.find(p=>p.id===expanded)
     if(!point||this.data.managed||point.items.some(i=>i.uploading))return
+    const token=this.session,seq=this.seq
     if(point.provisional&&this.pendingScan?.id===point.id&&this.pendingScan.body.version===point.version)
-      return this.scanLive({currentTarget:{dataset:{id:point.id}}},true)
-    if(point.pendingSync&&point.editable)return this.submitPoint()
+      await this.scanLive({currentTarget:{dataset:{id:point.id}}},true)
+    const active=()=>!this.unloaded&&this.session===token&&this.seq===seq&&this.data.detail===detail&&
+      this.data.expanded===expanded&&!this.data.submitting&&!this.data.changeForm&&!this.data.scanning
+    const current=detail.points.find(p=>p.id===expanded)
+    if(!active()||!current?.editable||current.provisional)return
+    if(current.pendingSync)return this.submitPoint()
+    // Retry only interrupted uploads for the same open point and account. Never submit a draft here.
+    for(const [idx,item] of current.items.entries()){
+      for(const photo of item.photos){
+        if(!active())return
+        if(photo.retryOnConnect&&photo.path&&!photo.fileId&&item.verdict==='abnormal')
+          await this.evidence({currentTarget:{dataset:{idx,photoid:photo.requestId}}})
+      }
+    }
   },
   locateOnce(e){geo.capture(this,e)},
   async scanLive(e,reconnect=false){
@@ -303,6 +341,15 @@ module.exports={
     this.setData({scanError:'',expanded,changeForm:null})
     if(expanded)return this.readRecord()
   },
+  previewEvidence(e){
+    const {idx,photoid}=e.currentTarget.dataset
+    const {detail,expanded}=this.data
+    const item=detail?.points.find(p=>p.id===expanded)?.items[Number(idx)]
+    const photo=item?.photos.find(p=>p.requestId===photoid)
+    if(!photo?.path||!this.session)return
+    wx.previewImage({current:photo.path,urls:item.photos.filter(p=>p.path).map(p=>p.path),
+      fail:()=>wx.showToast({title:'照片不可用，请重新拍摄',icon:'none'})})
+  },
   async previewPhoto(e){
     const id=String(e.currentTarget.dataset.file)
     if(!/^[1-9][0-9]*$/.test(id)||this.data.previewing||this.data.submitting)return
@@ -365,6 +412,7 @@ module.exports={
   openTask(e){return this.loadLive(e.currentTarget.dataset.id)},
   backToTasks(){
     if(this.data.submitting||this.data.scanning||this.data.changeForm?.uploading)return
+    if(this.data.personal)return this.returnPersonal()
     const stats=this.statsReturn
     this.statsReturn=null
     this.setData({detail:null})

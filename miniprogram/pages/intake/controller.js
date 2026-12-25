@@ -1,3 +1,5 @@
+const evidence=require('../../api/evidence')
+const {storageOwner}=require('../../api/transport')
 const {place,location}=require('../../api/campus')
 const {fadeOut,finishListFade}=require('../../utils/list-fade')
 const {request,childSession,previewPhoto}=require('../../api/transport')
@@ -20,7 +22,7 @@ function decorate(row,inbox){
 module.exports=()=>({
   ...navigation,
   finishListFade,
-  data:{embedded:false,direct:false,fading:false,filtered:false,opening:false,
+  data:{formHint:'',embedded:false,direct:false,fading:false,filtered:false,opening:false,
     inbox:false,compose:false,student:false,waiting:true,shownWaiting:true,loading:true,writing:false,
     error:'',notice:'',rows:[],detail:null,total:0,page:0,locations:[],pointId:'',
     kinds:Object.entries(kinds).map(([id,name])=>({id,name})),category:'',note:'',photos:[],
@@ -64,6 +66,7 @@ module.exports=()=>({
   fail(err){
     if(this.gone)return
     if([401,403].includes(err.statusCode)){
+      this.formKey=null
       this.forceLogin=true
       this.session=null
       this.pending=null
@@ -124,7 +127,10 @@ module.exports=()=>({
     this.setData({compose:true,loading:true,notice:'',error:'',locations:[]})
     try{
       const locations=(await this.all('/points?scope=report')).map(p=>({...p,name:place(p.name)}))
-      if(seq===this.seq)this.setData({loading:false,locations,pointId:locations.some(p=>p.id===this.data.pointId)?this.data.pointId:''})
+      if(seq!==this.seq)return
+      this.setData({loading:false,locations,pointId:locations.some(p=>p.id===this.data.pointId)?this.data.pointId:''})
+      const owner=storageOwner(this.owner)
+      if(owner&&this.formKey!==owner+':report')evidence.restore(this,owner+':report',locations)
     }catch(err){if(seq===this.seq)this.fail(err)}
   },
   async open(e){
@@ -148,9 +154,12 @@ module.exports=()=>({
     if(this.data.writing)return
     const {field,id}=e.currentTarget.dataset
     this.setData({[field]:id,error:''})
+    if(this.data.compose)evidence.save(this)
   },
   input(e){
-    if(!this.data.writing)this.setData({[this.data.compose?'note':'reason']:e.detail.value,error:''})
+    if(this.data.writing)return
+    this.setData({[this.data.compose?'note':'reason']:e.detail.value,error:''})
+    if(this.data.compose)evidence.save(this)
   },
   action(e){
     if(this.data.writing)return
@@ -165,7 +174,9 @@ module.exports=()=>({
     catch(err){if(seq===this.seq)this.fail(err)}
     finally{if(!this.gone)this.setData({previewing:''})}
   },
-  photo:require('../../api/evidence').photo,
+  photo:evidence.photo,
+  previewLocal:evidence.previewLocal,
+  discardForm:evidence.discardForm,
   async submit(){
     const {writing,uploading,loading,detail,action,orders,orderId,reason,compose,pointId,category,note,photos}=this.data
     if(writing||uploading||loading||!this.session)return
@@ -192,16 +203,22 @@ module.exports=()=>({
     }
     const payload=route+JSON.stringify(body)
     if(this.pending?.payload!==payload)this.pending={payload,requestId:'report-'+key()}
+    const draft=compose&&this.formKey,attempt=this.pending.requestId
+    if(draft)evidence.save(this)
     this.setData({writing:true,error:''})
     try{
       const result=await request(route,this.session,{...body,requestId:this.pending.requestId})
+      if(draft){
+        evidence.clear(draft,attempt)
+        this.formKey=null
+      }
       if(this.gone)return
       if(this.data.embedded)this.triggerEvent?.('changed')
       this.pending=null
       this.newReport=false
       const notice=compose?'已收到上报 #'+result.id:action==='accept'?'已创建工单 '+result.code:
         action==='link'?'已关联工单':action==='withdraw'?'已撤回上报':'已标记为未受理'
-      this.setData({writing:false,notice,...(compose?{note:'',category:'',pointId:'',photos:[]}:{} )})
+      this.setData({writing:false,notice,...(compose?{formHint:'',note:'',category:'',pointId:'',photos:[]}:{} )})
       await this.list()
     }catch(err){
       if(this.gone)return

@@ -1154,6 +1154,13 @@ async function testDispatch(request,run,login,image,admin,outside,upload){
   assert.equal((await request('/orders?scope=mine',dual)).total,0)
   const list=await request('/orders?scope=managed&status=unassigned&size=100',admin)
   const target=list.items.find(o=>o.originalNote==='东侧堆物')
+  const search='/orders?scope=managed&keyword='+encodeURIComponent(target.code.toLowerCase())
+  assert.ok((await request(search,admin)).items.some(o=>o.id===target.id))
+  assert.equal((await request(search,outside)).total,0)
+  assert.equal((await request(search+'&to=2000-01-01',admin)).total,0)
+  assert.ok((await request('/orders?scope=managed&keyword='+encodeURIComponent(target.pointName),admin)).items.some(o=>o.id===target.id))
+  await request(search+'&from=2030-01-02&to=2030-01-01',admin,422)
+  await request('/orders?scope=managed&keyword='+'x'.repeat(81),admin,422)
   assert.ok(target)
   const path='/orders/'+target.id
   const detail=await request(path,admin)
