@@ -41,8 +41,8 @@ async function main(){
   query('CREATE DATABASE campuscheck CHARACTER SET utf8mb4')
   const run=sql=>query("SET time_zone = '+00:00';\n"+sql,db)
   run(read('sql/01_schema.sql'))
-  assert.equal(run("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()"),'27')
-  console.log('PASS 27 tables')
+  assert.equal(run("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()"),'28')
+  console.log('PASS 28 tables')
   if(process.argv.includes('--boot')) await boot({root,work,password,port,start,run,read,delay,query})
   run(read('sql/02_demo.sql'))
   const scopes = run("SELECT GROUP_CONCAT(CONCAT(r.role_code, ':', a.area_id) ORDER BY a.area_id) FROM ci_account_role r JOIN ci_account_area a ON a.account_role_id=r.id WHERE r.user_id=5")
@@ -146,8 +146,13 @@ async function checkCampus({work,password,port,start,run,delay}) {
   run(read('sql/13_round_grants.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
   run(read('sql/14_merge_grants.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
   run(read('sql/15_notice_grants.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
+  // Exercise the upgrade path as well as an idempotent reinstall.
+  run("ALTER TABLE ci_campus_password DROP COLUMN login_role")
+  run(read('sql/18_login_role.sql'))
+  run(read('sql/18_login_role.sql'))
   run(read('sql/16_campus_login.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
   run(read('sql/17_field_routes.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
+  for(let n=0;n<2;n++)run(read('sql/19_login_event.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
   const stub=http.createServer((req,res)=>{
     const code=new URL(req.url,'http://localhost').searchParams.get('js_code')
     res.end(JSON.stringify({openid:'fixture-'+code}))
@@ -159,7 +164,7 @@ async function checkCampus({work,password,port,start,run,delay}) {
     assert.equal(redis.exitCode,null)
     const url='http://127.0.0.1:38197'
     const app=start('java',['-Dfile.encoding=UTF-8','-jar',path.join(root,'server/campus-api/target/campus-api.jar'),
-      '--server.port=38197','--spring.data.redis.port=36379','--spring.datasource.username=campus_guard',
+      '--server.port=38197','--campus.support-file=./support.json','--spring.data.redis.port=36379','--spring.datasource.username=campus_guard',
       '--spring.datasource.url=jdbc:mysql://127.0.0.1:'+port+'/campuscheck?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true',
       '--campus.public-origin='+url,'--campus.preview-seconds=4','--campus.photos=./photos','--campus.photos-cleanup-ms=500','--campus.missed.delay-ms=700','--campus.missed.initial-ms=500','--campus.dispatch.delay-ms=700','--campus.dispatch.initial-ms=500','--campus.integration-port='+stub.address().port,'--campus.wechat.appid=','--campus.wechat.secret='],
       {CAMPUS_QR_KEY:randomUUID(),CAMPUS_DB_PASSWORD:apiPassword,SPRING_DATASOURCE_PASSWORD:apiPassword})
@@ -178,14 +183,35 @@ async function checkCampus({work,password,port,start,run,delay}) {
       if(validate)validated=validate(route,body?'post':'get',response.status,data)
       return data
     }
-    const login=async(code,status)=> (await request('/sessions/wechat',null,status,{code,requestId:randomUUID()})).sessionToken
+    const wxLogin=(code,status=200)=>request('/sessions/wechat',null,status,{code,requestId:randomUUID(),platform:'devtools'})
+    const login=async code=>{
+      if(!fixtures.has(code))fixtures.set(code,await wxLogin(code))
+      return fixtures.get(code).sessionToken
+    }
+    const confirm=(challenge,status=200)=>request('/sessions/confirm',null,status,{challenge})
     await request('/me',null,401)
     const applicant=await login('unknown')
     assert.equal((await request('/me',applicant)).binding,'unbound')
     await request('/tasks',applicant,403)
     await request('/notices',applicant,403)
     assert.ok((await request('/bindings/organizations',applicant)).find(a=>a.id==='2'))
-    const admin=await login('M1'), outside=await login('M3')
+    let admin=await login('M1'), outside=await login('M3')
+    {
+      const guide=path.join(work,'support.json')
+      const support=token=>request('/me?includeSupport=true',token)
+      assert.deepEqual((await support(admin)).support,{})
+      fs.writeFileSync(guide,JSON.stringify({qq:'12345678',hours:'工作日',privateField:'ignored',faq:[{question:'进度',answer:'查看回执'},{}]}))
+      assert.equal((await support(applicant)).support,undefined)
+      assert.equal((await request('/me',admin)).support,undefined)
+      assert.deepEqual((await support(admin)).support,{qq:'12345678',hours:'工作日',faq:[{question:'进度',answer:'查看回执'}]})
+      fs.writeFileSync(guide,'{"qq":"invalid","hours":"工作日"}')
+      assert.deepEqual((await support(admin)).support,{})
+      fs.writeFileSync(guide,'{')
+      assert.deepEqual((await support(admin)).support,{})
+      fs.writeFileSync(guide,read('server/support.example.json'))
+      assert.equal((await support(admin)).support.faq.length,4)
+      console.log('PASS support guide: opt-in, permission, file reload, allowlist, missing and invalid config')
+    }
     {
       const map='/orders/map?scope=managed',mine='/orders/map?scope=mine'
       await request(map,null,401)
@@ -222,8 +248,35 @@ async function checkCampus({work,password,port,start,run,delay}) {
           INSERT INTO ci_campus_password(user_id,password_hash) VALUES(90,'${hash}');`)
       const studentLogin=(pass,status=200)=>request('/sessions/student',null,status,{personNo:'900090',password:pass})
       await studentLogin('wrong',401)
-      const first=await studentLogin(initial),second=await studentLogin(initial)
+      const original=await studentLogin(initial),attempt=await studentLogin(initial,409)
+      assert.equal(attempt.code,'SESSION_ACTIVE')
+      assert.equal((await request('/sessions/status',original.sessionToken)).pending,true)
+      await request('/sessions/revoke-others',original.sessionToken,200,{})
+      await confirm(attempt.challenge,409)
+      assert.equal((await request('/sessions/status',original.sessionToken)).pending,false)
+      const abandoned=await studentLogin(initial,409)
+      const cancel=challenge=>request('/sessions/cancel',null,200,{challenge})
+      await cancel(abandoned.challenge)
+      await confirm(abandoned.challenge,409)
+      assert.equal((await request('/sessions/status',original.sessionToken)).pending,false)
+      const ticket=await studentLogin(initial,409),newer=await studentLogin(initial,409)
+      await cancel(ticket.challenge)
+      await confirm(ticket.challenge,409)
+      const race=await Promise.all([confirm(newer.challenge,[200,409]),confirm(newer.challenge,[200,409])])
+      assert.equal(race.filter(r=>r.sessionToken).length,1)
+      const first=race.find(r=>r.sessionToken),second=original
+      assert.equal((await request('/me',original.sessionToken,401)).code,'SESSION_REPLACED')
+      assert.equal((await request('/sessions/status',original.sessionToken,401)).code,'SESSION_REPLACED')
+      await request('/me/password',original.sessionToken,401,{currentPassword:initial,newPassword})
+      await request('/sessions/logout',original.sessionToken,200,{})
+      const history=await request('/me/security',first.sessionToken)
+      assert.deepEqual(history.items.map(r=>[r.current,r.state]),[[true,'active'],[false,'replaced']])
+      assert.ok(history.items.every(r=>r.method==='student'&&Math.abs(Date.parse(r.startedAt)-Date.now())<120000))
+      await confirm(newer.challenge,409)
+      console.log('PASS concurrent confirmation, pending cancellation, old writes denied and history')
       assert.equal(first.passwordChangeRecommended,true)
+      assert.equal(first.profile.maskedPersonNo,'****90')
+      assert.equal(first.profile.personNo,undefined)
       assert.deepEqual(first.profile.grants.map(x=>x.role),['student'])
       await request('/tasks',first.sessionToken,403)
       const form={currentPassword:initial,newPassword}
@@ -233,26 +286,61 @@ async function checkCampus({work,password,port,start,run,delay}) {
       assert.equal(changed.passwordChangeRecommended,false)
       for(const old of [first,second])await request('/me',old.sessionToken,401)
       await studentLogin(initial,401)
-      assert.equal((await studentLogin(newPassword)).passwordChangeRecommended,false)
+      assert.equal((await studentLogin(newPassword,409)).code,'SESSION_ACTIVE')
       await request('/me',changed.sessionToken)
       run("INSERT INTO ci_account_role(user_id,role_code) VALUES(90,'admin')")
       await request('/me',changed.sessionToken,401)
       await studentLogin(newPassword,401)
+      await request('/sessions/logout',changed.sessionToken,200,{})
       run("DELETE FROM ci_account_role WHERE user_id=90 AND role_code='admin'")
-      for(let i=0;i<4;i++)await studentLogin('wrong',401)
+      // A role assignment alone must never elevate an old password or an existing session.
+      run("UPDATE ci_account_area SET area_id=2 WHERE account_role_id=90; UPDATE ci_account_role SET role_code='inspector' WHERE id=90")
+      await studentLogin(newPassword,401)
+      for(const role of ['inspector','worker','admin']){
+        run("UPDATE ci_account_role SET role_code='"+role+"' WHERE id=90; UPDATE ci_campus_password SET login_role='"+role+"' WHERE user_id=90")
+        const auth=await studentLogin(newPassword)
+        assert.equal(auth.profile.grants[0].role,role)
+        assert.equal(auth.profile.campusAdmin,undefined)
+        await request('/me',changed.sessionToken,401)
+        await request('/tasks?scope=managed',auth.sessionToken,role==='admin'?200:403)
+        await request('/orders?scope=mine',auth.sessionToken,role==='worker'?200:403)
+        await request('/tasks',auth.sessionToken,role==='inspector'?200:403)
+        run("UPDATE ci_account SET binding_key='test-linked' WHERE id=90")
+        await request('/me',auth.sessionToken,401)
+        await studentLogin(newPassword,401)
+        await request('/sessions/logout',auth.sessionToken,200,{})
+        run("UPDATE ci_account SET binding_key=NULL WHERE id=90")
+      }
+      run("UPDATE ci_account_area SET area_id=1 WHERE account_role_id=90")
+      await studentLogin(newPassword,401)
+      run("UPDATE ci_account_role SET role_code='student' WHERE id=90; UPDATE ci_campus_password SET login_role='student',version=version+1 WHERE user_id=90")
+      const reset=await studentLogin(newPassword)
+      await request('/sessions/logout',reset.sessionToken,200,{})
+      run("INSERT INTO ci_account_area(account_role_id,area_id) SELECT id,1 FROM ci_account_role WHERE user_id=5 AND role_code='admin'")
+      assert.equal((await request('/me',admin)).campusAdmin,true)
+      run("DELETE FROM ci_account_area WHERE area_id=1 AND account_role_id=(SELECT id FROM ci_account_role WHERE user_id=5 AND role_code='admin')")
+      console.log('PASS campus administrator and single-role password accounts, grant mismatch, revocation and mixed login')
+      // The successful login above reset the failure counter.
+      for(let i=0;i<5;i++)await studentLogin('wrong',401)
       await studentLogin('wrong',429)
       console.log('PASS student isolation, password rotation and revocation')
     }
-    const device=await login('M1')
+    const device=await wxLogin('M1',409)
     await request('/sessions/logout',null,401,{})
-    assert.deepEqual(await request('/sessions/logout',device,200,{}),{signedOut:true})
-    await request('/me',device,401)
-    await request('/sessions/logout',device,200,{})
     assert.equal((await request('/me',admin)).binding,'approved')
-    const again=await login('M1')
-    assert.equal((await request('/me',again)).id,(await request('/me',admin)).id)
-    await request('/sessions/logout',again,200,{})
-    console.log('PASS logout, repeat, independent session and re-login with original binding')
+    const takeover=await confirm(device.challenge)
+    assert.equal((await request('/me',admin,401)).code,'SESSION_REPLACED')
+    assert.equal((await request('/notices/read',admin,401,{requestId:randomUUID(),selection:{ids:['1']}})).code,'SESSION_REPLACED')
+    await request('/sessions/logout',admin,200,{})
+    await request('/sessions/logout',admin,200,{})
+    assert.equal((await request('/me/security',takeover.sessionToken)).items[0].platform,'devtools')
+    assert.equal((await request('/me/security',outside)).items.length,1)
+    const stale=await wxLogin('M1',409)
+    await request('/sessions/logout',takeover.sessionToken,200,{})
+    await confirm(stale.challenge,409)
+    fixtures.delete('M1')
+    admin=await login('M1')
+    console.log('PASS WeChat takeover, logout isolation, stale confirmation and re-login')
     const apply={requestId:randomUUID(),organizationId:'2',personNo:'NEW'}
     const pending=await request('/bindings',applicant,200,apply)
     assert.equal(pending.status,'pending')
@@ -279,6 +367,7 @@ async function checkCampus({work,password,port,start,run,delay}) {
     const done=await request(second,admin,200,approve)
     assert.deepEqual(await request(second,admin,200,approve),done)
     await request('/me',applicant,401)
+    fixtures.delete('unknown')
     const approved=await login('unknown')
     assert.equal((await request('/me',approved)).id,'99')
     assert.equal((await request('/tasks',approved)).total,0)
@@ -455,12 +544,16 @@ async function checkCampus({work,password,port,start,run,delay}) {
   } finally {stub.close()}
 }
 
+// Reuse each fixture's single session when switching between the API and page harnesses.
+const fixtures=new Map()
 async function testMobile(url) {
   let offline=false
   global.wx={
     getStorageSync:key=>key==='campus:wechat:remembered',
     login:({success})=>success({code:'I1'}),
     async request(opts){
+      if(opts.url.endsWith('/sessions/wechat')&&fixtures.has(opts.data.code))
+        return opts.success({statusCode:200,data:fixtures.get(opts.data.code)})
       if(offline)return opts.fail()
       const response=await fetch(opts.url.replace('http://127.0.0.1:8080',url),{
         method:opts.method,headers:{...opts.header,'Content-Type':'application/json'},
@@ -618,6 +711,8 @@ async function testPlans(request,run,admin,inspector,outside,url) {
     getStorageSync:key=>key==='campus:wechat:remembered',
     login:({success})=>success({code:'I1'}),
     async request(opts){
+      if(opts.url.endsWith('/sessions/wechat')&&fixtures.has(opts.data.code))
+        return opts.success({statusCode:200,data:fixtures.get(opts.data.code)})
       const reply=await fetch(opts.url.replace('http://127.0.0.1:8080',url),{
         method:opts.method,headers:{...opts.header,'Content-Type':'application/json'},body:JSON.stringify(opts.data)
       })
@@ -797,6 +892,8 @@ async function testChangePage(url,run,i,admin,other){
     getStorageSync:key=>key==='campus:wechat:remembered',
     showToast(){},
     async request(opts){
+      if(opts.url.endsWith('/sessions/wechat')&&fixtures.has(opts.data.code))
+        return opts.success({statusCode:200,data:fixtures.get(opts.data.code)})
       const res=await fetch(opts.url.replace('http://127.0.0.1:8080',url),{
         method:opts.method,headers:{...opts.header,'Content-Type':'application/json'},body:JSON.stringify(opts.data)
       })
@@ -1006,6 +1103,8 @@ async function testIntakePage(url,photo){
     login:o=>o.success({code}),pageScrollTo(){},
     chooseMedia:o=>o.success({tempFiles:[{size:photo.length,tempFilePath:'test.png'}]}),
     async request(opts){
+      if(opts.url.endsWith('/sessions/wechat')&&fixtures.has(opts.data.code))
+        return opts.success({statusCode:200,data:fixtures.get(opts.data.code)})
       const res=await fetch(opts.url.replace('http://127.0.0.1:8080',url),{
         method:opts.method,headers:{...opts.header,'Content-Type':'application/json'},body:JSON.stringify(opts.data)
       })

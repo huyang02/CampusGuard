@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "CampusGuard 校园安全巡检业务接口",
-    "version": "2.14.0",
+    "version": "2.17.0",
     "description": "设计评审用，未部署。以服务端当前账号判定权限。ID 为字符串，日期范围两端含当日，时间戳携带时区偏移。写操作重试复用 requestId。"
   },
   "servers": [
@@ -85,7 +85,8 @@
             }
           }
         },
-        "security": []
+        "security": [],
+        "description": "有效会话冲突返回 409 SESSION_ACTIVE 和 120 秒确认凭据，尚未结束原会话。"
       }
     },
     "/sessions/student": {
@@ -94,7 +95,7 @@
           "身份与区域"
         ],
         "operationId": "studentLogin",
-        "summary": "独立师生学号登录",
+        "summary": "独立学号登录（单岗位）",
         "security": [],
         "requestBody": {
           "required": true,
@@ -117,6 +118,10 @@
                     "writeOnly": true,
                     "minLength": 1,
                     "maxLength": 128
+                  },
+                  "platform": {
+                    "type": "string",
+                    "maxLength": 16
                   }
                 }
               }
@@ -181,7 +186,8 @@
           "503": {
             "$ref": "#/components/responses/Error503"
           }
-        }
+        },
+        "description": "沿用原路径。学号账号须有唯一获准岗位及辖区。禁止微信混绑、多岗位及校区级管理员使用学号密码。有效会话冲突返回 409 SESSION_ACTIVE 和 120 秒确认凭据，尚未结束原会话。"
       }
     },
     "/me/password": {
@@ -289,7 +295,7 @@
         ],
         "operationId": "logout",
         "summary": "退出当前会话",
-        "description": "只撤销 Authorization 所指的当前会话。重复退出返回相同结果，保留校园绑定和其他设备的独立会话。",
+        "description": "仅撤销当前令牌对应的会话。旧会话退出不会影响新会话或校园绑定。",
         "responses": {
           "200": {
             "description": "当前会话已失效",
@@ -329,7 +335,17 @@
         ],
         "operationId": "getProfile",
         "summary": "当前用户及授权范围",
-        "parameters": [],
+        "parameters": [
+          {
+            "in": "query",
+            "name": "includeSupport",
+            "description": "仅在打开帮助与反馈时请求部署方配置。仅已批准的账号可见。",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "操作成功",
@@ -4796,6 +4812,339 @@
           }
         }
       }
+    },
+    "/sessions/confirm": {
+      "post": {
+        "tags": [
+          "身份与区域"
+        ],
+        "operationId": "confirmLogin",
+        "summary": "确认替换原登录，仅最新且未过期的确认凭据有效",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "sessionToken": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4096,
+                      "pattern": "\\S"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "profile": {
+                      "$ref": "#/components/schemas/Profile"
+                    },
+                    "passwordChangeRecommended": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "sessionToken",
+                    "expiresAt",
+                    "profile"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "challenge"
+                ],
+                "properties": {
+                  "challenge": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9-]{36}$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/sessions/status": {
+      "get": {
+        "tags": [
+          "身份与区域"
+        ],
+        "operationId": "sessionStatus",
+        "summary": "查询本人当前会话有效性和待确认登录",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "pending"
+                  ],
+                  "properties": {
+                    "pending": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/sessions/revoke-others": {
+      "post": {
+        "tags": [
+          "身份与区域"
+        ],
+        "operationId": "revokeOtherSessions",
+        "summary": "保留当前会话并撤销其他待确认登录",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "revoked"
+                  ],
+                  "properties": {
+                    "revoked": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/me/security": {
+      "get": {
+        "tags": [
+          "身份与区域"
+        ],
+        "operationId": "loginHistory",
+        "summary": "查看本人最近十次成功登录",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "pending",
+                    "items"
+                  ],
+                  "properties": {
+                    "pending": {
+                      "type": "boolean"
+                    },
+                    "items": {
+                      "type": "array",
+                      "maxItems": 10,
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "current",
+                          "startedAt",
+                          "expiresAt",
+                          "platform",
+                          "method",
+                          "state"
+                        ],
+                        "properties": {
+                          "current": {
+                            "type": "boolean"
+                          },
+                          "startedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "expiresAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "platform": {
+                            "type": "string",
+                            "maxLength": 16
+                          },
+                          "method": {
+                            "type": "string",
+                            "enum": [
+                              "student",
+                              "wechat"
+                            ]
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "active",
+                              "replaced",
+                              "expired",
+                              "logout",
+                              "password"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/sessions/cancel": {
+      "post": {
+        "tags": [
+          "身份与区域"
+        ],
+        "operationId": "cancelLogin",
+        "summary": "取消本次登录，不影响原会话或更新的确认请求",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "cancelled"
+                  ],
+                  "properties": {
+                    "cancelled": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "challenge"
+                ],
+                "properties": {
+                  "challenge": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9-]{36}$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
     }
   },
   "components": {
@@ -4870,6 +5219,10 @@
             "minLength": 1,
             "maxLength": 20,
             "pattern": "^[1-9][0-9]{0,19}$"
+          },
+          "challenge": {
+            "type": "string",
+            "pattern": "^[a-f0-9-]{36}$"
           }
         },
         "required": [
@@ -4994,6 +5347,51 @@
           "unreadCount": {
             "type": "integer",
             "minimum": 0
+          },
+          "maskedPersonNo": {
+            "type": "string",
+            "description": "仅已批准且有可展示校内编号时提供，保留末两位",
+            "maxLength": 6
+          },
+          "support": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "qq": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{4,11}$"
+              },
+              "hours": {
+                "type": "string",
+                "maxLength": 60
+              },
+              "faq": {
+                "type": "array",
+                "maxItems": 12,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "question",
+                    "answer"
+                  ],
+                  "properties": {
+                    "question": {
+                      "type": "string",
+                      "maxLength": 60
+                    },
+                    "answer": {
+                      "type": "string",
+                      "maxLength": 400
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "campusAdmin": {
+            "type": "boolean",
+            "description": "拥有校区级 admin 授权时返回 true。仅用于显示，鉴权仍按岗位与辖区执行。"
           }
         },
         "required": [
@@ -6208,6 +6606,10 @@
             "minLength": 1,
             "maxLength": 512,
             "pattern": "\\S"
+          },
+          "platform": {
+            "type": "string",
+            "maxLength": 16
           }
         },
         "required": [

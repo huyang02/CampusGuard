@@ -1,0 +1,103 @@
+const transport=require('./transport')
+const platforms={devtools:'微信开发者工具',ios:'iOS',android:'Android',ohos:'鸿蒙',mac:'Mac',windows:'Windows'}
+const states={active:'当前登录',replaced:'已被替换',expired:'已到期',password:'已改密',logout:'已退出'}
+const local=value=>new Date(Date.parse(value)+28800000).toISOString().slice(5,16).replace('T',' ')
+function describe(item){
+  return {...item,title:platforms[item.platform]||'微信小程序',label:states[item.state],
+    methodName:item.method==='wechat'?'微信登录':'学号登录',time:local(item.startedAt),until:local(item.expiresAt)}
+}
+module.exports=(clearAccount,initialData)=>({
+  watchSession(){
+    this.stopSessionWatch()
+    this.checkSession()
+    this.sessionWatch=setInterval(()=>this.checkSession(),15000)
+  },
+  stopSessionWatch(){
+    clearInterval(this.sessionWatch)
+    this.sessionWatch=null
+  },
+  async checkSession(){
+    const token=this.session
+    if(!token||this.unloaded||this.data.signedOut||this.checkingToken===token)return
+    this.checkingToken=token
+    try{
+      const state=await transport.request('/sessions/status',token)
+      if(this.session!==token||this.unloaded)return
+      if(this.data.security?.current)this.setData({'security.pending':state.pending})
+      if(!state.pending){this.warnedToken=null;return}
+      if(this.warnedToken===token)return
+      this.warnedToken=token
+      wx.showModal({
+        title:'有新的登录请求',content:'另一会话已通过身份验证，正在等待确认。如非本人操作，请阻止本次登录并检查账号安全。',
+        confirmText:'阻止登录',cancelText:'知道了',
+        success:r=>{if(r.confirm&&this.session===token&&!this.unloaded)this.revokeOthers()}
+      })
+    }catch(err){
+      if(this.session!==token||this.unloaded||err.statusCode!==401)return
+      if(err.code==='SESSION_REPLACED')return this.sessionReplaced(token,err.message)
+      if(this.data.studentSession)return this.expireStudent()
+      clearAccount(this)
+      this.setData({...initialData(),signedOut:true,liveError:'登录已过期，请重新登录'})
+    }finally{if(this.checkingToken===token)this.checkingToken=null}
+  },
+  sessionReplaced(token,message){
+    if(!token||token!==this.session||this.unloaded)return
+    const student=this.data.studentSession,owner=this.draftOwner
+    const advice=student?'如非本人操作，请重新登录后立即修改密码。':'如非本人操作，请检查微信账号安全。'
+    if(this.draftOwner){
+      try{wx.setStorageSync(this.draftOwner+':interruptedAt',Date.now())}catch{}
+    }
+    transport.markSignedOut()
+    clearAccount(this)
+    this.setData({...initialData(),signedOut:true,studentForm:student,logoutHint:message+advice})
+    const pages=typeof getCurrentPages==='function'?getCurrentPages():[]
+    const pos=pages.indexOf(this)
+    if(pos>=0&&pos<pages.length-1)wx.navigateBack?.({delta:pages.length-1-pos})
+    wx.showModal({title:'账号已在别处登录',content:message+advice,showCancel:student,
+      confirmText:student?'修改密码':'重新登录',cancelText:'重新登录',
+      success:r=>{
+        if(!student||!r.confirm||this.unloaded||this.session||!this.data.signedOut)return
+        this.passwordAfterLogin=owner
+        this.setData({logoutHint:'请重新验证原学号，登录后将打开修改密码页面。'})
+      }})
+  },
+  async openSecurity(){
+    if(!this.session||this.data.liveTab!==3||this.data.security?.loading)return
+    const token=this.session,attempt=this.securityRequest={}
+    if(!this.data.security)this.securityScroll=this.scrollTop||0
+    this.setData({security:{loading:true}})
+    wx.pageScrollTo?.({scrollTop:0,duration:0})
+    const active=()=>!this.unloaded&&this.session===token&&this.securityRequest===attempt
+    try{
+      const result=await transport.request('/me/security',token)
+      if(!active())return
+      const records=result.items.map(describe)
+      this.setData({security:{current:records.find(r=>r.current),rows:records.filter(r=>!r.current),pending:result.pending}})
+    }catch(error){
+      if(active())this.setData({security:{error:error.message}})
+    }
+  },
+  closeSecurity(){
+    this.securityRequest=null
+    this.setData({security:null},()=>wx.pageScrollTo?.({scrollTop:this.securityScroll||0,duration:0}))
+  },
+  securityPassword(){
+    this.closeSecurity()
+    this.togglePassword()
+    wx.pageScrollTo?.({scrollTop:0,duration:0})
+  },
+  async revokeOthers(){
+    const token=this.session
+    if(!token||this.revoking===token)return
+    this.revoking=token
+    try{
+      await transport.request('/sessions/revoke-others',token,{})
+      if(this.session!==token||this.unloaded)return
+      this.warnedToken=null
+      if(this.data.security)this.setData({'security.pending':false})
+      wx.showToast({title:'已保留当前登录',icon:'success'})
+    }catch(error){
+      if(this.session===token&&!this.unloaded)wx.showToast({title:error.message,icon:'none'})
+    }finally{if(this.revoking===token)this.revoking=null}
+  }
+})

@@ -1,0 +1,127 @@
+/* Dashboard, shortcuts and shared navigation */
+.app .live-brand{justify-content:flex-start;gap:10rpx}
+.app .brand-mark{width:34rpx;height:34rpx;opacity:.8}
+.live-brand text{min-width:0;overflow-wrap:anywhere;padding-right:92rpx}
+.app .live-brand button.circle{top:16rpx}
+.app .dock,.app button.circle{box-shadow:inset 0 0 0 2rpx rgba(255,255,255,.9),0 2rpx 6rpx rgba(19,32,44,.04),0 14rpx 42rpx rgba(26,39,55,.09)}
+.app .dock{background:rgba(255,255,255,.83);bottom:calc(28rpx + env(safe-area-inset-bottom))}
+.dock .lens{background:rgba(43,65,75,.085);box-shadow:inset 0 1rpx 2rpx rgba(18,32,44,.04)}
+.app .panel{box-shadow:0 2rpx 4rpx rgba(24,38,54,.025),0 12rpx 32rpx rgba(24,38,54,.045)}
+.app .dashboard,.app .hero{padding:36rpx 34rpx 30rpx;background:#fff}
+.dashboard .metric .muted{font-size:27rpx;font-weight:550;color:#39404a}
+.dashboard .number{margin:6rpx 0 12rpx}
+.dashboard .status{flex-wrap:wrap}
+.dashboard .dot.positive{background:#08796d;box-shadow:0 0 0 5rpx #e3f4ef;margin-left:4rpx}
+.app .dial{flex:none}
+.dial .tick{background:#e6eaed;height:19rpx}
+.dial .tick.ink{background:#08796d;animation-name:meter-fill}
+@keyframes meter-fill{from{background:#e6eaed}to{background:#08796d}}
+.dial .percent{letter-spacing:-1rpx}
+.app .stats{gap:0;margin-top:32rpx;border-top:1rpx solid #ebedf0;padding-top:24rpx}
+.app .stats view{padding:0 6rpx;border-radius:0;background:transparent;text-align:center}
+.app .stats view+view{border-left:1rpx solid #e9ecf0}
+.app .stats .value{font-size:36rpx;margin-top:6rpx;line-height:1.25}
+.app .shortcuts{margin:34rpx 0 26rpx}
+.shortcuts button .well,.schedule-list .well,.quiet-day .well,.roles .role-inspect,.inbox .notice-task{background:#e0f1ed;border-radius:30rpx;color:#155b51}
+.shortcuts button .well{width:102rpx;height:102rpx;box-shadow:inset 0 0 0 1rpx #10766513}
+.shortcuts button:nth-child(2) .well,.roles .role-admin,.inbox .notice-order{background:#e3ecfb}
+.shortcuts button:nth-child(3) .well,.roles .role-repair,.inbox .notice-report{background:#ebe7f8}
+.shortcuts button .glyph,.schedule-list .well .glyph,.quiet-day .glyph,.role-inspect .glyph,.notice-task .glyph{filter:brightness(0) saturate(100%) invert(30%) sepia(65%) saturate(603%) hue-rotate(122deg)}
+.shortcuts button:nth-child(2) .glyph,.role-admin .glyph,.notice-order .glyph{filter:brightness(0) saturate(100%) invert(29%) sepia(68%) saturate(1010%) hue-rotate(184deg)}
+.shortcuts button:nth-child(3) .glyph,.role-repair .glyph,.notice-report .glyph{filter:brightness(0) saturate(100%) invert(32%) sepia(30%) saturate(1286%) hue-rotate(222deg)}
+.roles .well{width:84rpx;height:84rpx;margin-right:18rpx}
+.roles .role-student{background:#fff0df}
+.role-student .glyph{filter:brightness(0) saturate(100%) invert(34%) sepia(78%) saturate(956%) hue-rotate(355deg)}
+.roles .role-pressed{opacity:.65}
+.roles .k-chevron-right,.notice-row .notice-arrow{height:30rpx;width:30rpx;opacity:.56}
+.inbox .notice-arrow{transition:transform .24s cubic-bezier(.22,1.14,.35,1)}
+.inbox .notice-arrow.turned{transform:rotate(90deg)}
+.inbox .notice-row .message{padding:24rpx 0;gap:16rpx}
+.inbox .notice-row .muted{margin-top:6rpx}
+.inbox .notice-row .well.seen{background:#f2f3f6;opacity:.72}
+.inbox .seen .glyph{filter:none}
+.inbox .inbox-tools button{font-size:26rpx;font-weight:550}
+.inbox .inbox-tools button[disabled]{color:#858b93}
+.schedule .date-link{background:#fff;padding:0 20rpx;min-height:72rpx;border-radius:40rpx}
+.app .quiet-day{display:flex;align-items:center;gap:24rpx;padding:34rpx 32rpx;margin-top:18rpx}
+.quiet-day .well{width:86rpx;height:86rpx}
+.quiet-day .muted{margin-top:6rpx}
+.app .schedule-list{margin-top:16rpx}
+.schedule-list .shift-card .track .fill{background:#08796d}
+.reel,.reel-cell{display:inline-block;vertical-align:top;line-height:1.12;height:1.12em;letter-spacing:0}
+.reel{overflow:hidden}
+.reel-cell{position:relative}
+.reel-old{position:absolute;left:0;top:-100%}
+.fall .reel-old{top:100%}
+.reel .climb,.reel .fall{animation:digit-up .62s cubic-bezier(.2,.76,.22,1) backwards}
+.reel .fall{animation-name:digit-down}
+@keyframes digit-up{from{transform:translateY(100%)}to{transform:none}}
+@keyframes digit-down{from{transform:translateY(-100%)}to{transform:none}}
+
+/* Acknowledgements sit below the native navigation bar. */
+.cue-host{position:fixed;left:28rpx;right:28rpx;top:24rpx;z-index:40;display:flex;justify-content:center;pointer-events:none;animation:cue-in .32s cubic-bezier(.2,1.12,.35,1)}
+.cue-host.leaving{animation:cue-out .18s ease-in forwards}
+.cue{display:flex;align-items:center;gap:16rpx;pointer-events:auto;touch-action:none;background:#fff;box-shadow:0 3rpx 8rpx #192a3910,0 14rpx 44rpx #192a3921;border-radius:44rpx;padding:20rpx 32rpx 20rpx 22rpx;transition:transform .22s ease-out;font-size:28rpx;font-weight:600;overflow-wrap:anywhere}
+.cue-check{flex:none;background:#08796d;border-radius:50%;width:44rpx;height:44rpx;display:flex;align-items:center;justify-content:center}
+.cue .draw{width:20rpx;height:10rpx;border-color:#fff;border-width:0 0 4rpx 4rpx;margin-top:-4rpx;animation-name:cue-draw}
+@keyframes cue-draw{from{transform:rotate(-45deg) scale(.3);opacity:0}to{transform:rotate(-45deg) scale(1);opacity:1}}
+@keyframes cue-in{from{opacity:0;transform:translateY(-40rpx) scale(.96)}to{opacity:1;transform:none}}
+@keyframes cue-out{to{opacity:0;transform:translateY(-44rpx) scale(.97)}}
+
+/* Keep the scroll gesture on the grip separate from date selection. */
+.sheet-layer{position:fixed;top:0;bottom:0;left:0;right:0;z-index:30}
+.query-mask{position:absolute;top:0;left:0;right:0;bottom:0;touch-action:none;background:rgba(17,26,38,.32);animation:dim-in .22s ease-out}
+.query-sheet{position:absolute;left:0;right:0;bottom:0;animation:sheet-in .34s cubic-bezier(.18,.86,.24,1)}
+.sheet-surface{background:#fff;padding:0 36rpx calc(36rpx + env(safe-area-inset-bottom));border-radius:56rpx 56rpx 0 0;box-shadow:0 -14rpx 60rpx #11243412;transition:transform .28s cubic-bezier(.22,1.14,.35,1)}
+.sheet-layer.leaving .query-sheet{animation:sheet-out .2s ease-in forwards}
+.sheet-layer.leaving .query-mask{animation:dim-out .2s ease-in forwards}
+.sheet-surface.dragging,.cue.dragging{transition:none}
+.sheet-header{position:relative}
+.sheet-grip{padding:16rpx 0 30rpx;touch-action:none}
+.sheet-grip .sheet-title{line-height:80rpx;padding-right:100rpx}
+.grip-bar{width:74rpx;height:9rpx;background:#d1d5db;border-radius:12rpx;margin:0 auto 16rpx}
+.sheet-title{font-size:42rpx;font-weight:650}
+.sheet-header button.sheet-close{position:absolute;right:-8rpx;top:36rpx;width:88rpx;height:88rpx;line-height:86rpx;margin:0;background:#f1f3f5;color:#525965;font-size:44rpx}
+.sheet-dates,.date-choice,.sheet-actions,.late-switch{display:flex;align-items:center;gap:16rpx}
+.sheet-dates{margin:14rpx 0 8rpx;font-size:26rpx}
+.sheet-dates picker{flex:1}
+.date-choice{background:#f3f4f6;border-radius:24rpx;justify-content:center;gap:10rpx;height:88rpx;font-variant-numeric:tabular-nums}
+.date-choice .glyph{width:32rpx;height:32rpx;opacity:.65}
+.sheet-surface button.late-switch{display:flex;margin:8rpx 0 16rpx;justify-content:space-between;line-height:116rpx;border-radius:0}
+.switch-track{width:92rpx;height:54rpx;background:#d6d9df;border-radius:54rpx;padding:5rpx;box-sizing:border-box;transition:background .2s}
+.switch-thumb{width:44rpx;height:44rpx;border-radius:50%;background:white;box-shadow:0 2rpx 7rpx #26344833;transition:transform .24s cubic-bezier(.22,1.14,.35,1)}
+.switch-track.on{background:#08796d}
+.on .switch-thumb{transform:translateX(38rpx)}
+.sheet-actions button{flex:1;margin:14rpx 0 0;background:#eff1f4;line-height:96rpx}
+.sheet-actions button.primary{flex:2;background:#19191c;font-size:30rpx;line-height:96rpx;margin-top:14rpx}
+@keyframes dim-in{from{opacity:0}to{opacity:1}}
+@keyframes dim-out{to{opacity:0}}
+@keyframes sheet-in{from{transform:translateY(100%)}to{transform:none}}
+@keyframes sheet-out{to{transform:translateY(100%)}}
+@media(prefers-reduced-motion:reduce){
+  .reel .climb,.reel .fall,.dial .tick.ink,.cue-host,.cue-host.leaving,.cue .draw,.query-sheet,.query-mask,.sheet-layer.leaving .query-sheet,.sheet-layer.leaving .query-mask{animation:none}
+  .sheet-surface,.switch-track,.switch-thumb,.cue,.inbox .notice-arrow{transition:none}
+  .sheet-layer.leaving,.cue-host.leaving{opacity:0}
+}
+
+.account-facts{border-top:1rpx solid #e8ebef;margin-top:24rpx;padding-top:12rpx}
+.account-facts .flex{gap:24rpx;min-height:60rpx;font-size:27rpx;color:#63636a}
+.account-facts .flex text+text{font-weight:550;color:#202329;text-align:right}
+.faq-item+.faq-item{border-top:1rpx solid #e8ebef}
+.help-page button.faq-toggle{display:flex;align-items:center;text-align:left;gap:18rpx;border-radius:0;justify-content:space-between;margin:0;line-height:1.55;padding:28rpx 0;white-space:normal;overflow-wrap:anywhere;background:transparent}
+.help-page .notice-arrow{opacity:.55;width:32rpx;height:32rpx}
+.help-page .notice-arrow.turned{transform:rotate(90deg)}
+.faq-answer{color:#48515f;padding:0 0 28rpx;line-height:1.7;font-size:28rpx;overflow-wrap:anywhere}
+.support-contact{gap:18rpx;overflow-wrap:anywhere}
+.support-contact button{margin:0;flex:none;width:auto;padding:0 24rpx;line-height:76rpx;background:#e0f1ed;color:#155b51;font-size:26rpx}
+.help-page .template-copy{background:#f3f4f6;line-height:84rpx;font-size:28rpx}
+
+.security-page .flex{gap:18rpx;align-items:center}
+.security-page .name{flex:1;overflow-wrap:anywhere}
+.security-page .well{background:#e5f5ee}
+.security-page .hint{margin-top:12rpx;font-variant-numeric:tabular-nums}
+.security-page .session-tag{flex:none;color:#076447;background:#e5f5ee;border-radius:40rpx;font-size:24rpx;padding:8rpx 16rpx}
+.security-page .session-row{padding:24rpx 0}
+.security-page .session-row+.session-row{border-top:1rpx solid #e8e8ed}
+.security-page .session-state{flex:none;margin-left:auto;color:#63636a;font-size:25rpx}
+.security-page .primary,.security-page .template-copy,.security-page .check-error{margin-top:24rpx}

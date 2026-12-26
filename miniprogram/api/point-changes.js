@@ -1,3 +1,4 @@
+const feedback=require('../utils/feedback')
 const drafts=require('./drafts')
 function persist(page,form){
   if(form.action!=='block'||!current(page,form)||!page.session)return
@@ -177,7 +178,7 @@ module.exports=(request,upload)=>({
       this.setData({changeForm:null,detail:null})
       await this.loadLive(detail.id)
       if(this.data.detail?.id===detail.id)this.revealStop(point.id)
-      wx.showToast({title:block?'已登记，等待调度':form.action==='makeup'?'已安排补巡':'已交接',icon:'success'})
+      feedback.success(this,block?'已登记，等待调度':form.action==='makeup'?'已安排补巡':'已交接')
     }catch(err){
       if(!current(this,form))return
       if([401,403,404,409].includes(err.statusCode)){

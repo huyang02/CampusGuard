@@ -15,13 +15,14 @@ CREATE TABLE ci_account (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs COMMENT='人员档案';
 
 CREATE TABLE IF NOT EXISTS ci_campus_password (
-  user_id BIGINT NOT NULL PRIMARY KEY COMMENT '独立师生账号',
+  user_id BIGINT NOT NULL PRIMARY KEY COMMENT '独立学号账号',
+  login_role ENUM('student','inspector','worker','admin') CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_as_cs NOT NULL DEFAULT 'student' COMMENT '学号凭据获准使用的唯一岗位',
   version INT UNSIGNED NOT NULL DEFAULT 0 COMMENT '密码版本，改密后旧会话失效',
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
   password_hash VARCHAR(160) NOT NULL COMMENT 'PBKDF2 算法、迭代数、随机盐和摘要',
   initial_password BOOLEAN NOT NULL DEFAULT TRUE COMMENT '登录后建议改密',
   FOREIGN KEY(user_id) REFERENCES ci_account(id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='师生登录凭据';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='学号登录凭据';
 
 CREATE TABLE ci_area (
   id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY COMMENT '内部编号',
@@ -414,3 +415,18 @@ CREATE TABLE ci_point_anchor (
   UNIQUE(point_id,model_version),
   FOREIGN KEY(point_id) REFERENCES ci_point(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs COMMENT='三维地图可选点位坐标';
+
+CREATE TABLE IF NOT EXISTS ci_login_event (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY COMMENT '登录流水号，不作为登录凭据',
+  user_id BIGINT NOT NULL COMMENT '账号',
+  method ENUM('wechat','student') NOT NULL COMMENT '微信或学号',
+  platform VARCHAR(16) NOT NULL COMMENT '客户端声明的平台类别，不作为身份凭据',
+  started_at DATETIME(3) NOT NULL COMMENT '登录时间 UTC',
+  expires_at DATETIME(3) NOT NULL COMMENT '固定到期时间 UTC',
+  ended_at DATETIME(3) NULL COMMENT '提前结束时间 UTC',
+  end_reason ENUM('logout','replaced','password','expired') NULL COMMENT '会话结束原因',
+  active_user BIGINT GENERATED ALWAYS AS (IF(end_reason IS NULL,user_id,NULL)) STORED COMMENT '每人至多一条未结束记录',
+  UNIQUE KEY uq_login_active(active_user),
+  KEY ix_login_history(user_id,id),
+  FOREIGN KEY(user_id) REFERENCES ci_account(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='账号登录记录，不存储令牌或设备标识';

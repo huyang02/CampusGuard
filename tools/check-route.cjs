@@ -297,6 +297,16 @@ async function run() {
       await p.locator('[data-tap=scanLive]:visible').click()
       await p.getByText('点位已核验，尚未提交检查结果').filter({visible:true}).waitFor()
       assert.equal(await p.locator('[data-tap=scanLive]:visible').count(),0)
+      const cue=p.locator('.cue:visible')
+      assert.equal(await cue.innerText(),'点位核验通过')
+      await cue.evaluate(el=>{
+        for(const [type,y] of [['touchstart',110],['touchmove',78],['touchend',50]]){
+          const e=new Event(type,{bubbles:true})
+          Object.defineProperty(e,type==='touchend'?'changedTouches':'touches',{value:[{clientX:160,clientY:y}]})
+          el.dispatchEvent(e)
+        }
+      })
+      await cue.waitFor({state:'hidden',timeout:1100})
       const submit=p.locator('[data-tap=submitPoint]:visible')
       await submit.click()
       await p.getByText('请选择正常或异常').filter({visible:true}).waitFor()
@@ -346,6 +356,7 @@ async function run() {
       assert.equal(await p.getByText('定位精度约',{exact:false}).filter({visible:true}).count(),0)
       await submit.click()
       await p.getByText('重试提交').filter({visible:true}).waitFor()
+      assert.equal(await cue.count(),0)
       await p.evaluate(()=>window.networkChanged({isConnected:true}))
       await p.getByText('实查记录 #731').filter({visible:true}).waitFor()
       await p.getByText('上报已收到，待核实',{exact:false}).filter({visible:true}).waitFor()
@@ -354,6 +365,8 @@ async function run() {
       assert.ok(await p.evaluate(()=>!Object.keys(localStorage).some(k=>k.startsWith('campus:live:'))))
       await p.waitForTimeout(410)
       await checkWidth(p,width,'receipt')
+      assert.equal(await cue.innerText(),'检查结果已提交')
+      await p.waitForTimeout(470)
       await p.screenshot({path:'.vendor/receipt-'+width+'.png'})
       await p.locator('#route-2 [data-tap=goNext]:visible').click()
       assert.equal(await p.evaluate(()=>current.p.data.expanded),'3')

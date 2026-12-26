@@ -89,8 +89,9 @@ async function run(){
       assert.equal(await p.locator('[data-tap=readInbox]:visible').count(),0)
       await tap('searchInbox','.search-reset')
       await wait('全部已读')
-      await p.waitForTimeout(340)
+      await p.waitForFunction(()=>!current.p.data.messageBusy)
       const results=p.locator('#message-results')
+      await results.evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)))
       await results.evaluate(el=>{
         window.motion=[]
         el.addEventListener('transitionend',e=>{

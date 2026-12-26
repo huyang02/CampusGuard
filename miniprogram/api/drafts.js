@@ -62,7 +62,7 @@ function save(page,point){
   if(!key||!point.editable)return
   try{
     const items=point.items.map(i=>({
-      key:i.key,note:i.note,verdict:i.verdict,
+      key:i.key,name:i.name||i.key,note:i.note,verdict:i.verdict,
       photos:i.photos.filter(p=>p.fileId||p.localId).map(p=>p.fileId?
         {fileId:p.fileId,expiresAt:p.expiresAt}:{localId:p.localId}),
       interrupted:i.photos.some(p=>!p.fileId&&!p.localId)
@@ -91,6 +91,31 @@ function clear(page,point){
     return true
   }catch{point.draftHint='本机草稿清理失败';return false}
 }
+// Keep interrupted work read-only if the new session has already changed the point.
+function retire(page,point,data){
+  if(!data.summary||data.summary.saved>Number(wx.getStorageSync(page.draftOwner+':interruptedAt')||0))
+    return clear(page,point)
+  const key=page.draftOwner+':archive:'+point.id+':'+data.summary.saved
+  wx.setStorageSync(key,data)
+  wx.removeStorageSync(storageKey(page,point))
+  point.draftHint='任务已变化，原填写内容保留在「巡检草稿」'
+}
+function archive(page,row){
+  if(!page.draftOwner||!page.data.inspector||!/^archive:[1-9]\d*:\d+$/.test(row.rowKey))return
+  try{
+    const data=wx.getStorageSync(page.draftOwner+':'+row.rowKey)
+    if(data?.summary?.saved!==row.saved)return
+    const urls=[]
+    const notes=data.items.map(i=>{
+      for(const p of i.photos||[]){
+        const file=restoreFile(p,0)
+        if(file)urls.push(file.path)
+      }
+      return (i.name||i.key)+' · '+({normal:'正常',abnormal:'异常'}[i.verdict]||'未填')+(i.note?'　'+i.note:'')
+    })
+    return {name:row.name,notes:notes.join('\n'),urls}
+  }catch{return}
+}
 function restore(page,point){
   const key=storageKey(page,point)
   if(!key)return
@@ -98,13 +123,13 @@ function restore(page,point){
     const data=wx.getStorageSync(key)
     if(!data)return
     if(point.status==='inspected'){
-      clear(page,point)
+      retire(page,point,data)
       return
     }
     const justVerified=data.provisional&&point.status==='verified'&&point.editable&&point.version===data.version+1
     if(data.version!==point.version&&!justVerified){
       if(point.editable||point.actions?.includes('verify'))point.draftHint='任务已变化，请重新核对并填写'
-      clear(page,point)
+      retire(page,point,data)
       return
     }
     if(data.provisional&&point.actions?.includes('verify')){
@@ -155,7 +180,8 @@ function list(page){
     for(const key of wx.getStorageInfoSync().keys){
       if(!key.startsWith(prefix))continue
       const rowKey=key.slice(prefix.length)
-      const match=/^(block:)?([1-9]\d*)$/.exec(rowKey)
+      const archived=/^archive:([1-9]\d*):\d+$/.exec(rowKey)
+      const match=archived?[rowKey,null,archived[1]]:/^(block:)?([1-9]\d*)$/.exec(rowKey)
       if(!match)continue
       const block=!!match[1],stop=match[2]
       const saved=wx.getStorageSync(key)
@@ -165,9 +191,9 @@ function list(page){
       if(!Array.isArray(items))continue
       const interrupted=items.some(i=>i.interrupted||i.photos?.some(p=>Date.parse(p.expiresAt)<=Date.now()))
       const pending=pendingFiles({items}).size
-      const awaiting=!!(block?saved.pending:saved.attempt)
-      const label=saved.provisional?'待核验':interrupted?'检查照片':pending?pending+' 张待上传':awaiting?'待确认':'继续填写'
-      rows.push({stop,rowKey,block,awaiting,version:saved.version,id:meta.taskId,name:meta.name,place:meta.place,date:meta.date,saved:meta.saved,label,
+      const awaiting=!archived&&!!(block?saved.pending:saved.attempt)
+      const label=archived?'只读副本':saved.provisional?'待核验':interrupted?'检查照片':pending?pending+' 张待上传':awaiting?'待确认':'继续填写'
+      rows.push({stop,rowKey,archived:!!archived,block,awaiting,version:saved.version,id:meta.taskId,name:meta.name,place:meta.place,date:meta.date,saved:meta.saved,label,
         done:items.filter(i=>i.verdict).length,total:items.length,photoCount:block?saved.photos.length:0})
     }
     return {rows:rows.sort((a,b)=>b.saved-a.saved),error:''}
@@ -218,4 +244,4 @@ function readForm(id,version){
 function blockKey(page,id){
   return page.draftOwner&&page.draftOwner+':block:'+id
 }
-module.exports={summary,submissionItems,save,clear,restore,list,keep,copy,release,restoreFile,blockKey,clearForm,readForm,saveForm,formUnavailable}
+module.exports={archive,summary,submissionItems,save,clear,restore,list,keep,copy,release,restoreFile,blockKey,clearForm,readForm,saveForm,formUnavailable}

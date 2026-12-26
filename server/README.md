@@ -38,13 +38,14 @@ node tools/verify-mysql.cjs --campus
 
 微信真机调试连接正常时，业务请求仍可能失败。在 Network 中检查登录请求的 Request URL。手机上的 127.0.0.1 指向手机自身。若地址正确且手机浏览器也无法打开服务首页，先确认电脑对应网卡已监听，再核对当前网络配置文件的入站规则和设备间是否隔离。电脑访问自己的 Wi-Fi 地址成功只能证明本机可用。
 
-### 独立师生登录
+### 独立学号登录
 
-1. 在本机 `campus_guard` 开发库完成 04–15 授权后，以维护账号执行 [16_campus_login.sql](../sql/16_campus_login.sql)。旧库创建凭据表，新库补列级改密权限。不会创建初始用户或改动既有微信绑定。再在该库执行一次 [17_field_routes.sql](../sql/17_field_routes.sql) 增加坐标、核验参考与路线版本。升级至 29 张业务表后启动新服务。详见[管理端接入](../docs/20-巡检计划联调与验收.md)。
+1. 在本机 `campus_guard` 开发库完成 04–15 授权后，以维护账号执行 [16_campus_login.sql](../sql/16_campus_login.sql)。旧库创建凭据表，新库补列级改密权限。不会创建初始用户或改动既有微信绑定。再在该库执行一次 [17_field_routes.sql](../sql/17_field_routes.sql) 增加坐标、核验参考与路线版本。再执行 [18_login_role.sql](../sql/18_login_role.sql)，旧凭据按 student 迁移，已存在字段时跳过。然后在所选开发库执行 [19_login_event.sql](../sql/19_login_event.sql) 创建登录记录并仅授权查询、必要列的插入和状态更新。新库同样要执行授权。升级前会话需重新登录。详见[管理端接入](../docs/20-巡检计划联调与验收.md)。
 2. 如需额外的本地演示账号，在仓库根目录运行 `powershell.exe -NoProfile -File tools/add-student.ps1`，按提示录入专用测试学号和单人初始密码。脚本依赖 Node 和 MySQL 的 campus-admin 登录配置，事务只创建 MAIN 校区 student 身份。重复学号会失败，不能重置已有账号。不要使用学校统一认证密码。
-3. 自定义编译 `pages/home/index`，参数 `mode=live`。选择「师生学号登录」。微信会话已登录时先到「我的」退出。初始密码登录允许推迟改密。新密码 15–128 位，保存后换发本机会话，旧版本会话下次请求失效。五分钟内同一学号连续验证失败五次后暂时限制，正确验证会清除计数。服务端按随机盐和 60 万轮 PBKDF2-HMAC-SHA256 验证，客户端不持久化任何密码或令牌。
-4. 学号入口限本机模拟器和 HTTPS 手机联调。Pinggy 为临时开发通道，第三方终止 TLS，只能使用演示凭据与演示资料。上线使用校方受控 HTTPS 域名和统一身份认证或独立的一次性激活方式。当前没有对接学校统一认证。
-5. [学校配置](../miniprogram/api/campus.js) 统一显示名称、楼栋别名和地图参考点。换校演示需替换配置与区域点位、重新编译，独立配置小程序 AppID、服务、数据库、Redis 和附件目录。没有运行时跨校切换或租户隔离。地图不采集当前位置，室内仍以班次顺序和点位码为准。
+3. 自定义编译 `pages/home/index`，参数 `mode=live`。选择「学号登录」。微信会话已登录时先到「我的」退出。初始密码登录允许推迟改密。新密码 15–128 位，保存后换发本机会话，旧版本会话下次请求失效。五分钟内同一学号连续验证失败五次后暂时限制，正确验证会清除计数。服务端按随机盐和 60 万轮 PBKDF2-HMAC-SHA256 验证，客户端不持久化任何密码或令牌。
+4. 学号可用于 student、inspector、worker 或区域 admin，实际岗位须唯一且等于凭据 login_role。校区级管理员使用微信。原有 add-student 脚本仍只开通 student。其他岗位由维护人员单独核对范围并配发个人凭据。详见[人员与权限验收](../docs/25-人员与权限验收.md)。
+5. 学号入口限本机模拟器和 HTTPS 手机联调。Pinggy 为临时开发通道，第三方终止 TLS，只能使用演示凭据与演示资料。上线使用校方受控 HTTPS 域名和统一身份认证或独立的一次性激活方式。当前没有对接学校统一认证。
+6. [学校配置](../miniprogram/api/campus.js) 统一显示名称、楼栋别名和地图参考点。换校演示需替换配置与区域点位、重新编译，独立配置小程序 AppID、服务、数据库、Redis 和附件目录。没有运行时跨校切换或租户隔离。地图不采集当前位置，室内仍以班次顺序和点位码为准。
 6. 消息留在服务端，读后记录时间。小程序每页 20 条，翻页替换，离开消息视图清空。未启用服务端定时删除。归档前要确认学校的保留期和事件去重要求，不能靠删除已读消息清理审计历史。
 
 ### Windows 本机微信登录
@@ -63,7 +64,7 @@ Read-Host 'WeChat AppSecret' -AsSecureString | Export-Clixml -LiteralPath (Join-
 
 ## 接口范围
 
-[契约](../docs/openapi.json) 中已接入 POST /sessions/wechat、POST /sessions/logout、GET /me、GET /tasks、GET /tasks/{id} 和下节 4 个绑定操作，共同前缀 /api/v1。会话令牌有效期一小时，客户端只在页面内存中保存。退出时使用当前 Authorization 调用 POST /sessions/logout，按当前会话删除 Redis 记录，重复请求返回同一结果。保留校园绑定及其他独立会话。未绑定及待审核用户也可退出。登录失败重新获取微信 code。任务按班次开始日筛选，mine 按实际点位负责人过滤，managed 需管理员授权。详情 actions 包含 verify 时可核验，含 fill 时可填写并提交。另已实现区域、点位、模板、计划、调度及取消。
+[契约](../docs/openapi.json) 中已接入 POST /sessions/wechat、POST /sessions/logout、GET /me、GET /tasks、GET /tasks/{id} 和下节 4 个绑定操作，共同前缀 /api/v1。会话令牌有效期一小时，客户端只在页面内存中保存。退出时使用当前 Authorization 调用 POST /sessions/logout，按当前会话删除 Redis 记录，重复请求返回同一结果。保留校园绑定。单账号只允许一个有效会话，过期会话的退出请求不会影响新登录。见[接管流程](../docs/09-关键业务时序与接口.md)。未绑定及待审核用户也可退出。登录失败重新获取微信 code。任务按班次开始日筛选，mine 按实际点位负责人过滤，managed 需管理员授权。详情 actions 包含 verify 时可核验，含 fill 时可填写并提交。另已实现区域、点位、模板、计划、调度及取消。
 
 ## 微信绑定申请与审核
 
@@ -191,3 +192,14 @@ GET /api/v1/attachments/{id} 返回 url 和 expiresAt。预览使用已去除原
 M5 的统计接口和首页卡片已接通。管理员只能统计当前授权区域及其下级区域，选择 1、7 或 30 日范围。GET /api/v1/statistics/overview 返回固定 asOf 快照及九项计数；GET /api/v1/statistics/details 使用相同的 areaId、日期范围和 asOf，按 metric 分页返回原始任务点位或工单。班次按开始日，工单按北京时间创建日归属。详情链接还会重新检查当前权限。
 
 在隔离数据库运行 `node tools/verify-mysql.cjs --campus --contract`，T20/T23 覆盖历史截止、区域隔离、分页、空日期及从统计 HTTP 结果下钻；浏览器复测运行 `node tools/build-preview.cjs` 和 `node tools/check-statistics.cjs`，检查失败重试、空状态、点位/工单详情及 320、375、430 CSS px。真实微信、生产库和部署环境尚待验收。
+
+## 帮助与反馈
+
+OpenAPI 2.15.0 为已批准账号提供可选的 maskedPersonNo，只返回校内编号末两位，过短编号和微信临时标识不显示。打开帮助页时请求 `GET /api/v1/me?includeSupport=true`。普通身份查询不读帮助文件，无需新增数据库权限或迁移。
+
+将 [support.example.json](support.example.json) 复制到运行 Java 的用户目录下的 `.campusguard/support.json`。可用 `--campus.support-file=文件路径` 覆盖。文件使用 UTF-8 JSON，每次进入帮助页重新读取，修改后返回再进入即可。真实联系方式放在部署文件中，示例保留空值。
+
+- `qq` 使用 5 至 12 位数字字符串，首位非零。留空或无效时隐藏 QQ 与服务时间。所有已批准用户都可看到，建议使用项目专用号码。
+- `hours` 为可选的服务时间说明，最多 60 字符。
+- `faq` 最多展示 12 组有效问答，question 最多 60 字符，answer 最多 400 字符。单条不符合要求时跳过。
+- 文件缺失、无法解析或超过 32 KiB 时返回空配置，仍可使用微信意见反馈和复制模板。所有字段均为展示用途，勿填写密钥和用户资料。

@@ -1,4 +1,5 @@
 <view class="{{embedded?'work-pane':'app'}} intake dispatch" bindtouchstart="backSwipeStart" bindtouchend="backSwipeEnd" bindtouchcancel="backSwipeCancel">
+  <include src="../../utils/feedback.wxml"/>
   <view wx:if="{{!embedded}}" class="brand">CampusGuard · {{managed?'辖区管理':'现场整改'}}</view>
   <button wx:if="{{!embedded || direct || opening || detail || mapPoint}}" class="page-back" bindtap="backPage" disabled="{{writing || uploading}}">‹　返回上一页</button>
   <view class="flex work-heading">
@@ -7,7 +8,7 @@
       <view class="glyph {{mapView?'k-clipboard-list':'k-site-map'}}"></view>{{mapView?'工单列表':'隐患地图'}}
     </button>
   </view>
-  <view wx:if="{{notice}}" class="{{conflictReason?'panel':'intake-notice'}} reveal">
+  <view wx:if="{{notice && !noticeConfirmed}}" class="{{conflictReason?'panel':'intake-notice'}} reveal">
     <view>{{notice}}</view>
     <view class="hint" wx:if="{{conflictReason}}">上次填写的内容未提交，可长按复制</view>
     <text wx:if="{{conflictReason}}" user-select="true">{{conflictReason}}</text>
@@ -52,15 +53,32 @@
       <button class="filter-toggle {{criteria.from || criteria.to || criteria.late?'chosen':''}}" bindtap="toggleQuery">{{queryOpen?'收起':criteria.late?'仅逾期':criteria.from || criteria.to?'日期内':'筛选'}}</button>
     </view>
     <view wx:if="{{!mapPoint && queryError}}" class="hint check-error">{{queryError}}</view>
-    <view wx:if="{{!mapPoint && queryOpen}}" class="query-mask" bindtap="toggleQuery"></view>
-    <view wx:if="{{!mapPoint && queryOpen}}" class="panel search-panel query-options reveal">
-      <view class="search-row">
-        <picker mode="date" value="{{queryDraft.from}}" data-field="from" bindchange="editQuery">{{queryDraft.from||'建单起始日'}}</picker>
-        <picker mode="date" value="{{queryDraft.to}}" data-field="to" bindchange="editQuery">{{queryDraft.to||'建单截止日'}}</picker>
-      </view>
-      <view class="search-row">
-        <button data-field="late" class="{{queryDraft.late?'chosen':''}}" bindtap="editQuery">仅逾期</button>
-        <button data-reset="yes" bindtap="applyQuery">重置</button>
+    <view wx:if="{{!mapPoint && queryOpen}}" class="sheet-layer {{sheetClosing?'leaving':''}}" catchtouchmove="sheetBlock">
+      <view class="query-mask" catchtouchstart="dismissStart" catchtouchend="dismissEnd" catchtouchcancel="dismissCancel" bindtap="closeSheet"></view>
+      <view class="query-sheet" aria-role="dialog" aria-label="筛选工单">
+        <view class="sheet-surface {{sheetDrag?'dragging':''}}" style="transform:translateY({{sheetOffset}}px)">
+          <view class="sheet-header">
+            <view class="sheet-grip" catchtouchstart="sheetStart" catchtouchmove="sheetMove" catchtouchend="sheetEnd" catchtouchcancel="sheetCancel">
+              <view class="grip-bar"></view>
+              <view class="sheet-title">筛选工单</view>
+            </view>
+            <button class="sheet-close" aria-label="收起筛选" catchtouchstart="dismissStart" catchtouchend="dismissEnd" catchtouchcancel="dismissCancel" bindtap="closeSheet">×</button>
+          </view>
+          <view class="muted">建单日期</view>
+          <view class="sheet-dates">
+            <picker mode="date" value="{{queryDraft.from}}" data-field="from" bindchange="editQuery"><view class="date-choice"><view class="glyph k-calendar-days"></view>{{queryDraft.from||'开始日期'}}</view></picker>
+            <text>至</text>
+            <picker mode="date" value="{{queryDraft.to}}" data-field="to" bindchange="editQuery"><view class="date-choice"><view class="glyph k-calendar-days"></view>{{queryDraft.to||'结束日期'}}</view></picker>
+          </view>
+          <button class="late-switch" data-field="late" bindtap="editQuery" aria-role="switch" aria-checked="{{queryDraft.late}}">
+            仅看逾期工单<view class="switch-track {{queryDraft.late?'on':''}}"><view class="switch-thumb"></view></view>
+          </button>
+          <view wx:if="{{queryError || error}}" class="check-error">{{queryError || error}}</view>
+          <view class="sheet-actions">
+            <button data-reset="yes" bindtap="applyQuery">重置</button>
+            <button class="primary" catchtouchstart="dismissStart" catchtouchend="dismissEnd" catchtouchcancel="dismissCancel" bindtap="closeSheet">{{loading?'筛选中…':queryError || error?'收起':'查看 '+total+' 张工单'}}</button>
+          </view>
+        </view>
       </view>
     </view>
     <view class="results-wrap">

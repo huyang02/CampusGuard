@@ -32,6 +32,8 @@ module.exports={
       return
     }
     if(submitting||scanning||changeForm?.uploading)return
+    if(this.data.security)return this.closeSecurity()
+    if(this.data.help)return this.closeHelp()
     if(this.data.changingPassword)return this.togglePassword()
     if(this.data.workNested)return this.selectComponent('.work-panel')?.backPage()
     if(stats)return stats.metric?this.statsBack():this.closeStats()

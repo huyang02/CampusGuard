@@ -44,6 +44,13 @@ function configurePreview(value,phoneOrigin) {
     !(a===10||a===192&&b===168||a===172&&b>=16&&b<=31))throw invalid
   origin=address
 }
+// Notify only the page that still owns this exact token, never a later signed-in user.
+function sessionProblem(token,data){
+  if(!token||data?.code!=='SESSION_REPLACED')return
+  const pages=typeof getCurrentPages==='function'?getCurrentPages():[]
+  const home=pages.find(page=>page.session===token&&page.data?.live&&page.sessionReplaced)
+  if(home)home.sessionReplaced(token,data.message)
+}
 function request(route, token, data) {
   if((route==='/sessions/student'||route==='/me/password')&&origin!==simulator&&!preview)
     return Promise.reject(new Error('学号登录请使用 HTTPS 手机联调或本机模拟器'))
@@ -56,7 +63,8 @@ function request(route, token, data) {
       if(preview&&(statusCode===200||statusCode===502||statusCode===503||statusCode===504||data?.code==='PREVIEW_REQUIRED')){
         return reject(new Error('手机联调通道不可用，请检查电脑上的隧道和服务，重新编译扫码'))
       }
-      reject(Object.assign(new Error((data && data.message)||'服务暂不可用'),{statusCode,code:data?.code}))
+      if(statusCode===401)sessionProblem(token,data)
+      reject(Object.assign(new Error((data && data.message)||'服务暂不可用'),{statusCode,code:data?.code,challenge:data?.challenge}))
     },
     fail:({errMsg=''}={})=>{
       const kind=/domain|合法域名/i.test(errMsg)?'域名校验失败':
@@ -80,7 +88,8 @@ function upload(token,photo){
       let body
       try{body=JSON.parse(data)}catch{}
       if(statusCode===200&&body&&body.fileId)return resolve(body)
-      reject(Object.assign(new Error(body?.message||'上传失败，请重试'),{statusCode}))
+      if(statusCode===401)sessionProblem(token,body)
+      reject(Object.assign(new Error(body?.message||'上传失败，请重试'),{statusCode,code:body?.code}))
     },
     fail:()=>reject(new Error('网络异常，请重试'))
   }))
@@ -93,13 +102,32 @@ function signedOut(){
 function markSignedOut(){
   try{wx.setStorageSync(loginKey,false);return true}catch{return false}
 }
-async function login(explicit=false) {
+async function authenticate(route,input,active=()=>true){
+  const platform=wx.getDeviceInfo?.()?.platform
+  try{return await request(route,null,{...input,...(platform?{platform}:{})})}
+  catch(err){
+    if(err.code!=='SESSION_ACTIVE'||!err.challenge||!active())throw err
+    const confirm=await new Promise(resolve=>wx.showModal({
+      title:'账号已有登录',
+      content:'可能是其他设备或本机上次登录。继续将退出原会话，未提交的草稿不会同步到本机。请确认是本人操作。',
+      confirmText:'继续登录',cancelText:'取消',
+      success:r=>resolve(r.confirm),fail:()=>resolve(false)
+    }))
+    if(!confirm||!active()){
+      // The challenge also expires server-side when the network is unavailable.
+      request('/sessions/cancel',null,{challenge:err.challenge}).catch(()=>{})
+      throw Object.assign(new Error('已取消登录，原会话仍然有效'),{code:'LOGIN_CANCELLED'})
+    }
+    return request('/sessions/confirm',null,{challenge:err.challenge})
+  }
+}
+async function login(explicit=false,active) {
   if(!explicit&&signedOut())throw new Error('请先在首页登录')
   const code=await new Promise((resolve,reject)=>wx.login({
     success:r=>r.code?resolve(r.code):reject(new Error('未取得登录凭证')),
     fail:()=>reject(new Error('微信登录失败'))
   }))
-  const auth=await request('/sessions/wechat',null,{code,requestId:'wx-'+Date.now()})
+  const auth=await authenticate('/sessions/wechat',{code,requestId:'wx-'+Date.now()},active)
   if(explicit){
     try{wx.setStorageSync(loginKey,true)}catch{/* Storage unavailable. Require sign-in again on next launch. */}
   }
@@ -145,4 +173,4 @@ function storageOwner(id){
   const deployment=preview&&/^[a-f0-9]{32}$/.test(preview.deployment)?'preview-'+preview.deployment:base()
   return id?'campus:live:v1:'+deployment+':'+id:null
 }
-module.exports={storageOwner,get base(){return base()},configurePreview,request,upload,login,childSession,previewPhoto,signedOut,markSignedOut}
+module.exports={authenticate,storageOwner,get base(){return base()},configurePreview,request,upload,login,childSession,previewPhoto,signedOut,markSignedOut}

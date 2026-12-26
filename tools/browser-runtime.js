@@ -14,6 +14,7 @@ const wx={
   getStorageSync:key=>JSON.parse(localStorage.getItem(key)||'null'),
   setStorageSync:(key,v)=>localStorage.setItem(key,JSON.stringify(v)),
   removeStorageSync:key=>localStorage.removeItem(key),
+  setClipboardData:({data,fail})=>navigator.clipboard?.writeText(data).then(()=>toast('已复制')).catch(fail),
   showModal:({title,content,success})=>success({confirm:confirm(title+'\n'+content)}),
   showToast:({title})=>toast(title),
   pageScrollTo:({scrollTop,duration,selector})=>selector?root.querySelector(selector)?.scrollIntoView({block:"center"}):root.scrollTo({top:scrollTop,behavior:duration?'smooth':'instant'}),
@@ -112,9 +113,10 @@ function bind(el,p){
   const cond=el.dataset.if?expression(el.dataset.if):null
   const otherwise=el.hasAttribute('data-else')
   const attrs=Array.from(el.attributes).filter(a=>!a.name.startsWith('data-if')&&a.value.includes('{{')).map(a=>[a.name,expression(a.value)])
+  if(el.getAttribute('open-type')==='feedback')el.onclick=()=>toast('请在微信小程序内反馈')
   if(el.dataset.tap)el.onclick=e=>p[el.dataset.tap](e)
   if(el.hasAttribute('bindtransitionend'))el.ontransitionend=e=>p[el.getAttribute('bindtransitionend')](e)
-  for(const type of ['touchstart','touchend','touchcancel']){
+  for(const type of ['touchstart','touchmove','touchend','touchcancel']){
     const method=el.getAttribute('bind'+type)
     if(method)el.addEventListener(type,e=>p[method](e))
     const stop=el.getAttribute('catch'+type)

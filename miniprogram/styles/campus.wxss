@@ -62,8 +62,6 @@ button.other-login{background:#f1f3f6;color:#252730}
 .order-query button.chosen{background:#182536;color:white}
 .search-icon{width:24rpx;height:24rpx;border:4rpx solid currentColor;border-radius:50%;position:relative;margin:-6rpx 6rpx 0 0}
 .search-icon::after{content:"";position:absolute;width:17rpx;height:4rpx;right:-13rpx;bottom:-6rpx;background:currentColor;transform:rotate(45deg);border-radius:3rpx}
-.query-mask{position:fixed;inset:0;z-index:4}
-.query-options{position:relative;z-index:5}
 .dispatch .dispatch-meta{margin:32rpx 0 0;padding:24rpx;border-radius:24rpx}
 .dispatch .dispatch-meta .hint{margin-top:12rpx}
 .identity-role{font-size:26rpx;color:#525966;margin-top:8rpx}

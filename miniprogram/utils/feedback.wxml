@@ -1,0 +1,6 @@
+<view wx:if="{{cue}}" class="cue-host {{cue.closing?'leaving':''}}" aria-live="polite">
+  <view class="cue {{cue.drag?'dragging':''}}" style="transform:translateY({{cue.offset}}px)" catchtouchstart="cueDown" catchtouchmove="cueMove" catchtouchend="cueEnd" catchtouchcancel="cueCancel">
+    <view class="cue-check"><view class="draw"></view></view>
+    <text>{{cue.text}}</text>
+  </view>
+</view>

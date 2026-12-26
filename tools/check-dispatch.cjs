@@ -116,7 +116,37 @@ async function run(){
       await click('[data-field=late]')
       await p.waitForFunction(()=>!current.p.selectComponent('.work-panel').data.loading)
       await snapshot('search-orders')
-      await p.locator('.query-mask:visible').click({position:{x:5,y:5}})
+      const drag=async distance=>p.locator('.sheet-grip:visible').evaluate((el,dy)=>{
+        for(const [type,y] of [['touchstart',400],['touchmove',400+dy],['touchend',400+dy]]){
+          const e=new Event(type,{bubbles:true})
+          Object.defineProperty(e,'timeStamp',{value:y===400?0:500})
+          Object.defineProperty(e,type==='touchend'?'changedTouches':'touches',{value:[{clientX:160,clientY:y}]})
+          el.dispatchEvent(e)
+        }
+      },distance)
+      const sheet=p.locator('.query-sheet:visible')
+      assert.ok(await sheet.getByText('查看 1 张工单').isVisible())
+      await drag(18)
+      assert.equal(await p.evaluate(()=>current.p.selectComponent('.work-panel').data.sheetOffset),0)
+      await drag(120)
+      await sheet.waitFor({state:'hidden'})
+      assert.equal(await p.locator('.dispatch:visible').count(),1)
+      await tap('toggleQuery')
+      for(const selector of ['.sheet-close','.query-mask','.sheet-actions .primary']){
+        if(selector!=='.sheet-close')await tap('toggleQuery')
+        await p.locator(selector+':visible').click({position:{x:14,y:15}})
+        await sheet.waitFor({state:'hidden'})
+        assert.equal(await p.evaluate(()=>current.p.selectComponent('.work-panel').data.criteria.late),true)
+      }
+      await tap('toggleQuery')
+      await p.locator('.sheet-close:visible').evaluate(el=>{
+        for(const type of ['touchstart','touchend']){
+          const e=new Event(type,{bubbles:true})
+          Object.defineProperty(e,type==='touchstart'?'touches':'changedTouches',{value:[{clientX:275,clientY:610}]})
+          el.dispatchEvent(e)
+        }
+      })
+      await sheet.waitFor({state:'hidden'})
       await p.waitForFunction(()=>lastQuery.includes('overdue=true'))
       assert.equal(await p.evaluate(()=>new URL(lastQuery).searchParams.get('keyword')),'教学楼A栋')
       await tap('toggleQuery')

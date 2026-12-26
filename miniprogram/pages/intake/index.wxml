@@ -1,8 +1,9 @@
 <view class="{{embedded?'work-pane':'app'}} intake" bindtouchstart="backSwipeStart" bindtouchend="backSwipeEnd" bindtouchcancel="backSwipeCancel">
+  <include src="../../utils/feedback.wxml"/>
   <view wx:if="{{!embedded}}" class="brand">CampusGuard · {{inbox?'辖区管理':'校园安全'}}</view>
   <button wx:if="{{!embedded || direct || opening || detail || compose}}" class="page-back" bindtap="backPage" disabled="{{writing || uploading}}">‹　返回上一页</button>
   <view class="title enter">{{compose?'随手拍':(direct || opening || detail)?'上报详情':inbox?'上报受理':'我的上报'}}</view>
-  <view wx:if="{{notice}}" class="intake-notice reveal">{{notice}}</view>
+  <view wx:if="{{notice && !noticeConfirmed}}" class="intake-notice reveal">{{notice}}</view>
   <view wx:if="{{!compose && !detail && !opening && !direct}}">
     <view wx:if="{{inbox}}" class="pair segment enter step1">
       <view class="slider {{waiting?'good':'bad'}}"></view>

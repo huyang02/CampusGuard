@@ -244,3 +244,87 @@ test('翻页仅保留一页，全部已读仍使用第一页最新消息的时�
   assert.deepEqual(home.data.messages,[])
   assert.equal(home.data.messageThrough,null)
 })
+
+test('微信登录冲突可取消，确认时只发送一次性凭据，不重复使用微信 code',async t=>{
+  const {home,storage}=runtime(t)
+  let consent=false
+  const routes=[]
+  wx.showModal=o=>o.success({confirm:consent})
+  wx.getDeviceInfo=()=>({platform:'devtools'})
+  wx.request=({url,data,success})=>{
+    const route=url.split('/').pop()
+    routes.push(route)
+    if(route==='wechat'){
+      assert.equal(data.platform,'devtools')
+      return success({statusCode:409,data:{code:'SESSION_ACTIVE',challenge:'test-ticket'}})
+    }
+    assert.deepEqual(data,{challenge:'test-ticket'})
+    success({statusCode:200,data:route==='cancel'?{cancelled:true}:{sessionToken:'fresh',expiresAt:new Date(Date.now()+3600000).toISOString(),
+      profile:{id:'5',binding:'approved',name:'测试',grants:[{role:'student'}]}}})
+  }
+  Object.assign(home.data,live.initialData())
+  await home.startLive()
+  assert.equal(home.data.signedOut,true)
+  assert.equal(storage.get('campus:wechat:remembered'),false)
+  consent=true
+  await home.signIn()
+  assert.equal(home.session,'fresh')
+  assert.deepEqual(routes,['wechat','cancel','wechat','confirm'])
+})
+test('旧端检测到接管后清空身份并提醒，迟到的旧请求不影响新会话',async t=>{
+  const {home,storage}=runtime(t)
+  await home.startLive()
+  const previous=home.session,owner=home.draftOwner
+  let prompts=0
+  wx.showModal=o=>{assert.match(o.title,/别处登录/);prompts++}
+  wx.request=({success})=>success({statusCode:401,data:{code:'SESSION_REPLACED',message:'账号于 14:32 在另一会话登录'}})
+  await home.checkSession()
+  assert.equal(prompts,1)
+  assert.equal(home.session,null)
+  assert.equal(home.data.signedOut,true)
+  assert.equal(home.data.liveName,'')
+  assert.match(home.data.logoutHint,/14:32/)
+  assert.equal(storage.get('campus:wechat:remembered'),false)
+  assert.ok(storage.get(owner+':interruptedAt'))
+  home.session='new'
+  await assert.rejects(transport.request('/me',previous))
+  assert.equal(home.session,'new')
+  assert.equal(prompts,1)
+})
+test('前台待确认提示只弹一次，拒绝请求保留当前会话，网络错误不踢人',async t=>{
+  const {home}=runtime(t)
+  await home.startLive()
+  const token=home.session
+  let warnings=0,reject=0
+  wx.showToast=()=>{}
+  wx.showModal=o=>{warnings++;o.success({confirm:false})}
+  wx.request=({url,success})=>{
+    if(url.endsWith('revoke-others'))reject++
+    success({statusCode:200,data:{pending:true}})
+  }
+  await home.checkSession()
+  await home.checkSession()
+  assert.equal(warnings,1)
+  await home.revokeOthers()
+  assert.equal(reject,1)
+  wx.request=({fail})=>fail({})
+  await home.checkSession()
+  assert.equal(home.session,token)
+})
+
+test('被接管后选择改密，须重新验证同一学号才进入改密页面',async t=>{
+  const {home}=runtime(t)
+  Object.assign(home.data,live.initialData(),{live:true,studentSession:true})
+  home.session='original'
+  home.draftOwner=transport.storageOwner('90')
+  wx.showModal=o=>o.success({confirm:true})
+  home.sessionReplaced('original','账号已在另一会话登录')
+  assert.equal(home.session,null)
+  assert.equal(home.data.changingPassword,false)
+  assert.equal(home.data.studentForm,true)
+  wx.request=({success})=>success({statusCode:200,data:{sessionToken:'verified',expiresAt:new Date(Date.now()+3600000).toISOString(),
+    profile:{id:'90',name:'测试同学',binding:'approved',grants:[{role:'student'}]}}})
+  await home.submitStudent({detail:{value:{personNo:'900090',password:'demo-only'}}})
+  assert.equal(home.data.changingPassword,true)
+  assert.equal(home.data.liveTab,3)
+})

@@ -7,26 +7,46 @@ function simulate(){
   const grants=['admin','inspector','worker','student'].map(role=>({
     role,areaId:role==='inspector'?'3':'2',areaName:role==='inspector'?'教学楼 B 栋':'教学楼 A 栋'
   }))
-  const profile={name:'周宁',id:'5',binding:'approved',grants,unreadCount:101,
+  const profile={name:'周宁',id:'5',maskedPersonNo:'****25',binding:'approved',grants,unreadCount:101,
     overview:{admin:{unassigned:1,assigned:2,review:2,closed:1},worker:{assigned:2},student:{pending:1,resolved:2}}}
   window.counts={login:0,logout:0}
+  wx.setClipboardData=({data})=>{window.copied=data}
   wx.login=o=>o.success({code:'test'})
   wx.request=o=>{
     const route=new URL(o.url).pathname.split('/api/v1')[1]
     const ok=data=>o.success({statusCode:200,data})
+    if(route==='/sessions/status')return ok({pending:false})
+    if(route==='/sessions/revoke-others')return ok({revoked:true})
+    if(route==='/me/security')return ok({pending:true,items:['active','replaced','logout'].map((state,i)=>({
+      current:i===0,state,platform:['devtools','ios','android'][i],method:'wechat',
+      startedAt:'2026-12-26T0'+(6-i)+':45:00Z',expiresAt:'2026-12-26T0'+(7-i)+':45:00Z'
+    }))})
     if(route==='/sessions/wechat'){
       counts.login++
+      if(window.campusAdmin)profile.campusAdmin=true
       return ok({sessionToken:'test',expiresAt:new Date(Date.now()+3600000).toISOString(),profile})
     }
     if(route==='/sessions/student'||route==='/me/password'){
       return ok({sessionToken:'student',expiresAt:new Date(Date.now()+3600000).toISOString(),
         passwordChangeRecommended:route==='/sessions/student',
-        profile:{id:'90',name:'测试同学',binding:'approved',grants:[{role:'student',areaName:'演示校区'}]}})
+        profile:{id:'90',name:'测试同学',binding:'approved',grants:[{role:window.loginRole||'student',areaName:'演示校区'}]}})
+    }
+    if(route==='/me'&&new URL(o.url).searchParams.has('includeSupport')){
+      if(window.helpFailure)return o.fail()
+      if(window.deferGuide){window.replyGuide=()=>ok({...profile,support:{qq:'12345678'}});return}
+      return ok({...profile,support:window.hideContact?{}:{
+        faq:[{question:'为什么进度还没变？',answer:'看到实查回执后，点位才计入进度。'},
+          {question:'怎么找回草稿？',answer:'打开「我的 → 巡检草稿」。'}],
+        qq:'12345678',hours:'工作日 09:00 至 17:00'}})
     }
     if(route==='/me')return ok(profile)
     const task={id:'42',shiftKey:'AM',areaName:'教学楼 B 栋',serviceDate:'2026-12-25',startAt:'2026-12-25T00:00:00Z',dueAt:'2026-12-25T04:00:00Z',status:'in_progress',checked:0,total:1}
     if(route==='/tasks'){
       const query=new URL(o.url).searchParams
+      if(window.loginRole&&window.loginRole!=='worker'){
+        window.taskScope=query.get('scope')||'mine'
+        return ok({items:[task],total:1})
+      }
       if(query.get('scope')==='mine'&&window.myHistory){
         window.testDay=query.get('to')
         return ok({items:[{...task,serviceDate:window.testDay}],total:1})
@@ -74,7 +94,38 @@ async function run(){
       assert.ok(await p.locator('.glyph:visible').evaluateAll(els=>els.length>0&&els.every(el=>getComputedStyle(el).backgroundImage.includes('data:image/svg+xml'))))
       await profile()
       await visible('综合楼 C')
+      await visible('****25')
       await capture('account')
+      await tap('[data-tap=openSecurity]')
+      await visible('已被替换')
+      await capture('security')
+      await tap('[data-tap=revokeOthers]')
+      await visible('退出其他会话')
+      await tap('[data-tap=closeSecurity]')
+      const help='[data-tap=openHelp]',close='[data-tap=closeHelp]'
+      await tap(help)
+      await tap('[data-tap=toggleQuestion][data-index="0"]')
+      await visible('看到实查回执后，点位才计入进度。')
+      assert.equal(await p.locator('.dock:visible').count(),0)
+      await capture('help')
+      await tap('[data-kind=qq]')
+      assert.equal(await p.evaluate(()=>window.copied),'12345678')
+      await tap('[data-kind=template]')
+      assert.ok(await p.evaluate(()=>copied.includes('操作步骤')&&!copied.includes('周宁')))
+      await tap(close)
+      await p.evaluate(()=>{window.hideContact=true;window.helpFailure=true})
+      await tap(help)
+      await visible('重试')
+      await p.evaluate(()=>{window.helpFailure=false})
+      await tap(help)
+      await visible('微信意见反馈')
+      assert.equal(await p.locator('.support-contact:visible').count(),0)
+      await tap(close)
+      await p.evaluate(()=>{window.deferGuide=true})
+      await tap(help)
+      await tap(close)
+      await p.evaluate(()=>window.replyGuide())
+      assert.equal(await p.evaluate(()=>current.p.data.help),null)
       await tap('[data-tap=openPersonal][data-tab=history]')
       await visible('这七天没有本人班次')
       await p.evaluate(()=>{window.myHistory=true})
@@ -179,6 +230,32 @@ async function run(){
       assert.equal(await p.evaluate(()=>counts.login),2)
       await tap('[data-tap=liveNavigate][data-tab="0"]')
       await visible('发现隐患')
+      for(const [role,heading,scope] of [['inspector','我的班次','mine'],['admin','管理工作台','managed'],['worker','整改任务','']]){
+        await profile()
+        p.once('dialog',d=>d.accept())
+        await tap(exit)
+        await p.evaluate(r=>{window.loginRole=r;window.taskScope=''},role)
+        await tap('[data-tap=toggleLogin]')
+        await fill('personNo','900090')
+        await fill('password','mock-password')
+        p.once('dialog',d=>d.dismiss())
+        await tap(submit)
+        await visible(heading)
+        if(scope)await p.locator('.shift-card:visible').waitFor()
+        assert.equal(await p.evaluate(()=>window.taskScope),scope)
+        assert.equal(await p.evaluate(()=>counts.login),2)
+      }
+      await profile()
+      p.once('dialog',d=>d.accept())
+      await tap(exit)
+      await p.evaluate(()=>{window.campusAdmin=true;window.loginRole=''})
+      await tap('[data-tap=signIn]')
+      await visible('管理工作台')
+      assert.equal(await p.evaluate(()=>current.p.data.roleLabel),'超级管理员')
+      await profile()
+      await visible('超级管理员')
+      await tap('[data-tap=switchRole][data-role="inspector"]')
+      await visible('我的班次')
       assert.deepEqual(errors,[])
       console.log('PASS role views, logout, reopen, sign in '+width+' CSS px')
       await p.close()

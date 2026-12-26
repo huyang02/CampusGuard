@@ -1,3 +1,4 @@
+const feedback=require('../utils/feedback')
 const {place}=require('./campus')
 // Only the WeChat runtime uses this transport. No local demo fallback.
 const statistics=require('./statistics')
@@ -16,6 +17,7 @@ const dashboard=require('./dashboard')
 module.exports={
   initialData:account.initialData,
   ...account.actions,
+  ...feedback.methods,
   ...personal,
   ...changes(request,upload),
   ...inbox(request),
@@ -126,6 +128,7 @@ module.exports={
       point.operation=''
       point.items=point.items.map(i=>({...i,editable:false,photos:[],note:'',verdict:''}))
       point.record=record
+      feedback.success(this,'检查结果已提交')
       detail.checked=detail.points.filter(p=>p.status==='inspected').length
       detail.progress=100*detail.checked/detail.points.length
       const group=detail.points.filter(p=>p.groupKey===point.groupKey)
@@ -346,6 +349,7 @@ module.exports={
         if(point.provisional)drafts.save(this,updated)
         if(detail.status==='pending'){detail.status='in_progress';detail.label=labels.in_progress}
         geo.verified(this,updated)
+        feedback.success(this,'点位核验通过')
         this.setData({detail,expanded:point.id,...(updated.accuracy?{fixPoint:null,fixHint:''}:{})})
       }else{
         await this.loadLive(task)
@@ -497,7 +501,7 @@ module.exports={
     return this.loadStatsRows(stats.metric,1)
   },
   retryLive(){return this.loadLive(this.liveTaskId)},
-  async loadLive(taskId,explicit=false){
+  async loadLive(taskId,explicit=false,knownProfile=null){
     if(this.unloaded||(this.data.signedOut&&!explicit))return
     if(!taskId)this.statsReturn=null
     if(this.data.mapOpen&&taskId!==this.liveTaskId)this.setData({mapOpen:false})
@@ -508,7 +512,7 @@ module.exports={
     try {
       const fresh=!this.session || this.expiresAt<=Date.now()+30000
       if(fresh&&this.data.studentSession)return this.expireStudent()
-      const auth=fresh?await login(explicit):{sessionToken:this.session}
+      const auth=fresh?await login(explicit,()=>!this.unloaded&&seq===this.seq):{sessionToken:this.session}
       if(seq!==this.seq)return
       const token=auth.sessionToken
       this.session=token
@@ -516,7 +520,7 @@ module.exports={
         this.expiresAt=Date.parse(auth.expiresAt)
         this.sessionBase=transport.base
       }
-      const me=auth.profile||await request('/me',token)
+      const me=auth.profile||knownProfile||await request('/me',token)
       if(seq!==this.seq)return
       if(explicit)this.setData({signedOut:false,logoutHint:''})
       const owner=transport.storageOwner(me.id)
@@ -535,11 +539,12 @@ module.exports={
         if(seq===this.seq)this.setData({...account.initialData(),binding:me.binding,organizations:organizations.map(o=>({...o,name:place(o.name)}))})
         return
       }
-      const profile=account.profileState(me,this.data.managed,this.data.activeRole)
+      const choice=me.campusAdmin&&!this.data.liveName?'admin':this.data.activeRole
+      const profile=account.profileState(me,this.data.managed,choice)
       if(profile.binding==='noTasks'){
         this.checks={}
         this.attempts={}
-        this.setData({...profile,tasks:[],detail:null,busy:false,meter:dashboard(profile,me.overview,[])})
+        this.setData({...profile,tasks:[],detail:null,busy:false,meter:dashboard(profile,me.overview,[],this.data.meter)})
         return
       }
       const {managed}=profile
@@ -572,11 +577,15 @@ module.exports={
           tasks.push(...result.items.map(decorate))
           if(!result.items.length||tasks.length>=result.total)break
         }
-        update={tasks,detail:null,meter:dashboard(profile,me.overview,tasks)}
+        update={tasks,detail:null,meter:dashboard(profile,me.overview,tasks,this.data.meter)}
       }
       if(seq===this.seq)this.setData({...update,busy:false})
     }catch(e){
       if(seq!==this.seq)return
+      if(['LOGIN_CANCELLED','CONFIRMATION_EXPIRED'].includes(e.code)){
+        transport.markSignedOut()
+        return this.setData({...account.initialData(),signedOut:true,liveError:e.message})
+      }
       const clear=[401,403,404].includes(e.statusCode)
       if(clear&&this.data.studentSession)return this.expireStudent()
       if(clear){this.checks={};this.attempts={};this.session=null;this.liveTaskId=null}
@@ -584,6 +593,8 @@ module.exports={
     }
   },
   onUnload(){
+    this.stopSessionWatch?.()
+    feedback.dispose(this)
     geo.reset(this)
     if(this.networkListener)wx.offNetworkStatusChange?.(this.networkListener)
     this.networkListener=null

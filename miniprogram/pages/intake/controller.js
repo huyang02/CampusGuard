@@ -1,3 +1,4 @@
+const feedback=require('../../utils/feedback')
 const evidence=require('../../api/evidence')
 const {storageOwner}=require('../../api/transport')
 const {place,location}=require('../../api/campus')
@@ -20,9 +21,10 @@ function decorate(row,inbox){
     canWithdraw:!inbox&&row.actions.includes('withdraw')}
 }
 module.exports=()=>({
+  ...feedback.methods,
   ...navigation,
   finishListFade,
-  data:{formHint:'',embedded:false,direct:false,fading:false,filtered:false,opening:false,
+  data:{cue:null,noticeConfirmed:false,formHint:'',embedded:false,direct:false,fading:false,filtered:false,opening:false,
     inbox:false,compose:false,student:false,waiting:true,shownWaiting:true,loading:true,writing:false,
     error:'',notice:'',rows:[],detail:null,total:0,page:0,locations:[],pointId:'',
     kinds:Object.entries(kinds).map(([id,name])=>({id,name})),category:'',note:'',photos:[],
@@ -36,7 +38,7 @@ module.exports=()=>({
     this.setData({direct:!!this.noticeTarget&&this.data.embedded,inbox:this.scope==='inbox'})
     return this.start()
   },
-  onUnload(){this.finishListFade();this.seq++;this.session=null;this.gone=true},
+  onUnload(){feedback.dispose(this);this.finishListFade();this.seq++;this.session=null;this.gone=true},
   async start(){
     const seq=++this.seq
     this.setData({loading:true,error:''})
@@ -218,13 +220,14 @@ module.exports=()=>({
       this.newReport=false
       const notice=compose?'已收到上报 #'+result.id:action==='accept'?'已创建工单 '+result.code:
         action==='link'?'已关联工单':action==='withdraw'?'已撤回上报':'已标记为未受理'
-      this.setData({writing:false,notice,...(compose?{formHint:'',note:'',category:'',pointId:'',photos:[]}:{} )})
+      feedback.success(this,notice)
+      this.setData({writing:false,noticeConfirmed:true,notice,...(compose?{formHint:'',note:'',category:'',pointId:'',photos:[]}:{} )})
       await this.list()
     }catch(err){
       if(this.gone)return
       this.fail(err)
       if(err.statusCode===409&&!compose){
-        this.setData({notice:err.message})
+        this.setData({noticeConfirmed:false,notice:err.message})
         await this.list()
       }
     }

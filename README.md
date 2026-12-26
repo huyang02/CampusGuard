@@ -10,11 +10,11 @@
 
 [巡检计划联调与验收](docs/20-巡检计划联调与验收.md) · [工单派单与转派联调、Apifox 示例](docs/21-工单派单与转派联调.md)
 
-既有开发库升级至 v2.11.0 时，先在已执行 16 号脚本的应用库运行一次 [17 号增量脚本](sql/17_field_routes.sql)。
+既有开发库完成 16 号脚本后，依次执行 [17 号路线迁移](sql/17_field_routes.sql)、[18 号学号凭据迁移](sql/18_login_role.sql) 和 [19 号登录记录与授权](sql/19_login_event.sql)。单账号只允许一个有效会话，本次升级需重新登录。见 [人员与权限验收](docs/25-人员与权限验收.md)。小程序使用微信二维地图，三维展示仅作为 Web 端候选。
 
 先按[服务端说明](server/README.md)启动后端并配置微信登录。普通编译进入本地演示，联调在微信开发者工具的自定义编译中选择 `pages/home/index`。电脑模拟器用 `mode=live`。手机使用流量时，可从项目根目录运行 `node tools/phone-preview.cjs`，显示 Ready 后重新编译扫码。详见[临时 HTTPS 联调](server/README.md#临时-https-联调)与[同网预览](server/README.md#手机预览)。当前 OpenAPI 的 60 项操作已通过隔离环境响应契约校验。地图入口和验证范围见[页面交互复核与隐患地图](docs/22-页面交互复核与隐患地图.md)。本地测试批次的操作步骤见 [QA26 模拟器验收清单](docs/23-模拟器验收清单.md)。身份审核、区域/点位维护和模板/排班管理界面仍待开发。
 
-在「我的」查看校园身份和辖区，点击岗位可切换本人视图。「退出登录」保留校园绑定，退出后可选「微信登录」或「师生学号登录」。学号账号独立开通，初始密码登录后可立即改密，也可从「我的」修改。首次部署或升级请先执行[师生登录迁移与授权](server/README.md#独立师生登录)。待绑定及待审核用户可直接在身份页退出。
+在「我的」查看校园身份和辖区，点击岗位可切换本人视图。「退出登录」保留校园绑定，退出后可选「微信登录」或「学号登录」。学号账号独立开通，初始密码登录后可立即改密，也可从「我的」修改。首次部署或升级请先执行[学号登录迁移与授权](server/README.md#独立学号登录)。待绑定及待审核用户可直接在身份页退出。
 
 已审核账号的 live 首页、岗位业务、消息、我的共用底栏。进入工单或上报列表时保留底栏，查看详情、填写表单、进入统计后改用顶部返回按钮。左右横滑均可回到上一层。未绑定账号仍先显示身份绑定状态。
 
@@ -69,3 +69,5 @@
 在项目根目录运行 `node --test tests/inspection.test.js tests/live-checks.test.js tests/live-start.test.js tests/dashboard.test.js`。岗位表盘和未读提示可用 `node tools/check-account.cjs`、`node tools/check-inbox.cjs` 在重建预览后复测。组件库已预留，需恢复依赖时在 miniprogram 内运行 `npm ci`。
 
 工程参考 [TDesign Starter](https://github.com/TDesignOteam/tdesign-miniprogram-starter/tree/80142f36468c0499a8d0f69b1e7f0c8c695b8662)，原样保留 utils/util.js 用于时间格式化，见 [MIT 许可](docs/TDesign-Starter-LICENSE)。业务页面与本地数据逻辑独立实现。原始模板和独立编译工具保存在本地 .vendor 目录，不参与小程序打包。
+
+个人页的常见问题与反馈联系方式见[服务端配置](server/README.md#帮助与反馈)。小程序上线前可按[分账号验收清单](docs/24-小程序收尾与分账号验收.md)核对各岗位权限。

@@ -307,3 +307,24 @@ test('扫码中返回的距离可随本次核验附带，切换点位后不接�
   success({latitude:32,longitude:119,accuracy:4})
   assert.equal(page.fix,null)
 })
+
+test('接管后仍可恢复同版草稿，点位变化则保留本人只读副本和本机待传照片',async t=>{
+  const {page,p,storage,files,snap}=offline(t)
+  await snap()
+  storage.set('mock:1:interruptedAt',Date.now())
+  page.checks={}
+  drafts.restore(page,p)
+  assert.equal(page.checks['201:1'][0].note,'有杂物')
+  drafts.restore(page,{...p,version:2,status:'inspected'})
+  assert.equal(storage.has('mock:1:201'),false)
+  const row=drafts.list(page).rows[0]
+  assert.equal(row.label,'只读副本')
+  assert.equal(row.awaiting,false)
+  const copy=drafts.archive(page,row)
+  assert.match(copy.notes,/有杂物/)
+  assert.equal(copy.urls.length,1)
+  assert.equal(drafts.archive({...page,draftOwner:'mock:2'},row),undefined)
+  assert.equal(files.size,1)
+  drafts.clear(page,{id:row.rowKey})
+  assert.equal(files.size,0)
+})

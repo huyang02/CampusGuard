@@ -12,6 +12,7 @@ import java.util.*;
 import java.util.concurrent.TimeUnit;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -42,8 +43,11 @@ public class MobileApi {
     private final Notices notices;
     private final Statistics statistics;
     private final StudentAccounts students;
-    public MobileApi(StudentAccounts students,Statistics statistics,Notices notices,Orders orders,Reports reports,ReportQueries reportQueries,PointChanges changes, Inspections inspections, Photos photos, Verification verification, PlanQueries queries, Planning planning, PointCatalog catalog, Bindings bindings, CampusMapper db, RedisCache sessions, ObjectMapper json) {
+    private final LoginSessions logins;
+    @Value("${campus.support-file:${user.home}/.campusguard/support.json}") private String supportFile;
+    public MobileApi(LoginSessions logins,StudentAccounts students,Statistics statistics,Notices notices,Orders orders,Reports reports,ReportQueries reportQueries,PointChanges changes, Inspections inspections, Photos photos, Verification verification, PlanQueries queries, Planning planning, PointCatalog catalog, Bindings bindings, CampusMapper db, RedisCache sessions, ObjectMapper json) {
         this.students=students;
+        this.logins=logins;
         this.statistics=statistics;
         this.notices=notices;
         this.orders=orders;
@@ -62,7 +66,7 @@ public class MobileApi {
         this.json=json;
     }
 
-    record Login(@NotBlank @Size(max=80) String requestId, @NotBlank @Size(max=512) String code) {}
+    record Login(@NotBlank @Size(max=80) String requestId, @NotBlank @Size(max=512) String code, @Size(max=16) String platform) {}
     static class Problem extends RuntimeException {
         final int status;
         final String code;
@@ -75,6 +79,8 @@ public class MobileApi {
 
     @ExceptionHandler(Problem.class)
     ResponseEntity<?> error(Problem e) {
+        if(e instanceof LoginSessions.Conflict c)
+            return ResponseEntity.status(409).body(Map.of("code",e.code,"message",e.getMessage(),"challenge",c.challenge));
         return ResponseEntity.status(e.status).body(Map.of("code",e.code,"message",e.getMessage()));
     }
 
@@ -115,17 +121,20 @@ public class MobileApi {
     @PostMapping("/sessions/wechat")
     public Object login(@Valid @RequestBody Login login) throws Exception {
         long id=bindings.resolve(openId(login.code()));
-        return issue(id,id,null);
+        return logins.begin(id,"wechat",null,login.platform(),this::profile);
     }
 
     record StudentLogin(@NotBlank @Pattern(regexp="[0-9]{4,32}") String personNo,
-                        @NotBlank @Size(max=128) String password) {}
+                        @NotBlank @Size(max=128) String password, @Size(max=16) String platform) {}
     record ChangePassword(@NotBlank @Size(max=128) String currentPassword,
                           @NotBlank @Size(min=15,max=128) String newPassword) {}
 
     // The HTTPS development gateway connects over loopback. Never accept passwords on the LAN listener.
+    private boolean secure(HttpServletRequest request) {
+        return request.isSecure() || "127.0.0.1".equals(request.getRemoteAddr()) || "0:0:0:0:0:0:0:1".equals(request.getRemoteAddr());
+    }
     private void requirePrivateTransport(HttpServletRequest request) {
-        if(!request.isSecure() && !"127.0.0.1".equals(request.getRemoteAddr()) && !"0:0:0:0:0:0:0:1".equals(request.getRemoteAddr()))
+        if(!secure(request))
             throw new Problem(403,"HTTPS_REQUIRED","请使用 HTTPS 或本机模拟器登录");
     }
 
@@ -133,48 +142,59 @@ public class MobileApi {
     public Object loginStudent(@Valid @RequestBody StudentLogin input,HttpServletRequest request) {
         requirePrivateTransport(request);
         var account=students.authenticate(input);
-        return issue(account.id(),account.session(),account.initial());
+        return logins.begin(account.id(),account.session(),account.initial(),input.platform(),this::profile);
     }
 
     @PostMapping("/me/password")
     public Object changePassword(@RequestHeader(value="Authorization",required=false) String header,
                                  @Valid @RequestBody ChangePassword input,HttpServletRequest request) {
         requirePrivateTransport(request);
-        String key=sessionKey(header);
-        Object cached=sessions.getCacheObject(key);
-        if(cached==null) throw expired();
-        if(!(cached instanceof String session)) throw denied();
-        var account=students.change(session,input);
-        sessions.deleteObject(key);
-        return issue(account.id(),account.session(),false);
+        return logins.password(header,input,this::profile);
     }
 
-    private Object issue(long id,Object identity,Boolean recommend) {
-        var profile=profile(id);
-        String token=UUID.randomUUID().toString();
-        sessions.setCacheObject("cg:session:"+token,identity,3600,TimeUnit.SECONDS);
-        var response=new HashMap<String,Object>(Map.of("sessionToken",token,"expiresAt",Instant.now().plusSeconds(3600),"profile",profile));
-        if(recommend!=null) response.put("passwordChangeRecommended",recommend);
-        return response;
+    record Confirmation(@NotBlank @Pattern(regexp="[a-f0-9-]{36}") String challenge) {}
+
+    @PostMapping("/sessions/confirm")
+    public Object confirm(@Valid @RequestBody Confirmation body,HttpServletRequest request){
+        return logins.confirm(body.challenge(),secure(request),this::profile);
     }
 
-    private String sessionKey(String header) {
-        if(header==null || !header.matches("Bearer [a-f0-9-]{36}")) throw expired();
-        return "cg:session:"+header.substring(7);
+    @PostMapping("/sessions/cancel")
+    public Object cancelLogin(@Valid @RequestBody Confirmation body){
+        logins.cancel(body.challenge());
+        return Map.of("cancelled",true);
     }
 
     @PostMapping("/sessions/logout")
     public Map<String,Boolean> logout(@RequestHeader(value="Authorization",required=false) String header) {
-        // One deletion, even if the previous response was lost or the binding changed.
-        sessions.deleteObject(sessionKey(header));
+        logins.logout(header);
         return Map.of("signedOut",true);
     }
 
+    @PostMapping("/sessions/revoke-others")
+    public Object revoke(@RequestHeader(value="Authorization",required=false) String header){
+        logins.revokeOthers(header);
+        return Map.of("revoked",true);
+    }
+
+    private LoginSessions.Session session(String header){
+        var current=logins.current(header);
+        if("wechat".equals(current.identity()) && db.profile(current.user())==null)throw expired();
+        return current;
+    }
+
+    @GetMapping("/sessions/status")
+    public Object status(@RequestHeader(value="Authorization",required=false) String header){
+        return logins.status(session(header));
+    }
+
+    @GetMapping("/me/security")
+    public Object security(@RequestHeader(value="Authorization",required=false) String header){
+        return logins.history(session(header));
+    }
+
     private long user(String header) {
-        Object cached=sessions.getCacheObject(sessionKey(header));
-        if(cached instanceof String session) return students.active(session).id();
-        if(!(cached instanceof Number id) || db.profile(id.longValue())==null) throw expired();
-        return id.longValue();
+        return session(header).user();
     }
 
     private Map<String,Object> profile(long id) {
@@ -183,6 +203,7 @@ public class MobileApi {
         boolean approved="approved".equals(result.get("binding"));
         result.put("grants",approved?db.grants(id):List.of());
         if(approved){
+            if(db.campusAdmin(id))result.put("campusAdmin",true);
             result.put("unreadCount",notices.unread(id));
             result.put("overview",reportQueries.overview(id));
         }
@@ -190,8 +211,12 @@ public class MobileApi {
     }
 
     @GetMapping("/me")
-    public Object me(@RequestHeader(value="Authorization",required=false) String header) {
-        return profile(user(header));
+    public Object me(@RequestHeader(value="Authorization",required=false) String header,
+                     @RequestParam(name="includeSupport",defaultValue="false") boolean includeSupport) {
+        var result=profile(user(header));
+        if(includeSupport && "approved".equals(result.get("binding")))
+            result.put("support",SupportGuide.load(json,supportFile));
+        return result;
     }
 
     private long recipient(String header){
@@ -224,6 +249,7 @@ public class MobileApi {
         return notices.list(recipient(header),page,size,unread,keyword,type,from,to);
     }
 
+    @Transactional(isolation=Isolation.READ_COMMITTED,rollbackFor=Exception.class)
     @PostMapping("/notices/read")
     public Object markRead(@RequestHeader(value="Authorization",required=false) String header,
                            @Valid @RequestBody Notices.Mark input) throws Exception {
@@ -242,6 +268,7 @@ public class MobileApi {
         return bindings.organizations();
     }
 
+    @Transactional(isolation=Isolation.READ_COMMITTED,rollbackFor=Exception.class)
     @PostMapping("/bindings")
     public Object apply(@RequestHeader(value="Authorization",required=false) String header,
                          @Valid @RequestBody Application input) {
@@ -256,6 +283,7 @@ public class MobileApi {
         return bindings.queue(admin,page,size);
     }
 
+    @Transactional(isolation=Isolation.READ_COMMITTED,rollbackFor=Exception.class)
     @PostMapping("/bindings/{id}/review")
     public Object review(@RequestHeader(value="Authorization",required=false) String header,
                           @PathVariable long id,@Valid @RequestBody Review input) {
@@ -271,6 +299,7 @@ public class MobileApi {
         return queries.list(administrator(header),areaId,page,size,false);
     }
 
+    @Transactional(isolation=Isolation.READ_COMMITTED,rollbackFor=Exception.class)
     @PostMapping("/points/{id}/location")
     public Object locate(@RequestHeader(value="Authorization",required=false) String header,
         @PathVariable long id,@Valid @RequestBody PlanningInputs.Location input) {
@@ -290,18 +319,21 @@ public class MobileApi {
         return planning.routeDetail(administrator(header),id,version);
     }
 
+    @Transactional(isolation=Isolation.READ_COMMITTED,rollbackFor=Exception.class)
     @PostMapping("/routes")
     public Object createRoute(@RequestHeader(value="Authorization",required=false) String header,
         @Valid @RequestBody PlanningInputs.Route input) {
         return planning.route(administrator(header),null,input);
     }
 
+    @Transactional(isolation=Isolation.READ_COMMITTED,rollbackFor=Exception.class)
     @PostMapping("/routes/{id}/versions")
     public Object reviseRoute(@RequestHeader(value="Authorization",required=false) String header,
         @PathVariable long id,@Valid @RequestBody PlanningInputs.Route input) {
         return planning.route(administrator(header),id,input);
     }
 
+    @Transactional(isolation=Isolation.READ_COMMITTED,rollbackFor=Exception.class)
     @PostMapping("/routes/{id}/retire")
     public Object retireRoute(@RequestHeader(value="Authorization",required=false) String header,
         @PathVariable long id,@Valid @RequestBody PlanningInputs.Stop input) {
@@ -335,36 +367,42 @@ public class MobileApi {
         return planning.assignees(administrator(header),areaId,role,page,size);
     }
 
+    @Transactional(isolation=Isolation.READ_COMMITTED,rollbackFor=Exception.class)
     @PostMapping("/templates")
     public Object template(@RequestHeader(value="Authorization",required=false) String header,
         @Valid @RequestBody PlanningInputs.Template input) {
         return planning.template(administrator(header),input);
     }
 
+    @Transactional(isolation=Isolation.READ_COMMITTED,rollbackFor=Exception.class)
     @PostMapping("/templates/{id}/versions")
     public Object revision(@RequestHeader(value="Authorization",required=false) String header,
         @PathVariable long id, @Valid @RequestBody PlanningInputs.Revision input) {
         return planning.revision(administrator(header),id,input);
     }
 
+    @Transactional(isolation=Isolation.READ_COMMITTED,rollbackFor=Exception.class)
     @PostMapping("/plans")
     public Object plan(@RequestHeader(value="Authorization",required=false) String header,
         @Valid @RequestBody PlanningInputs.Plan input) {
         return planning.plan(administrator(header),input);
     }
 
+    @Transactional(isolation=Isolation.READ_COMMITTED,rollbackFor=Exception.class)
     @PostMapping("/plans/{id}/publish")
     public Object publish(@RequestHeader(value="Authorization",required=false) String header,
         @PathVariable long id, @Valid @RequestBody PlanningInputs.Publish input) {
         return planning.publish(administrator(header),id,input);
     }
 
+    @Transactional(isolation=Isolation.READ_COMMITTED,rollbackFor=Exception.class)
     @PostMapping("/plans/{id}/pause")
     public Object pause(@RequestHeader(value="Authorization",required=false) String header,
         @PathVariable long id, @Valid @RequestBody PlanningInputs.Stop input) {
         return planning.pause(administrator(header),id,input);
     }
 
+    @Transactional(isolation=Isolation.READ_COMMITTED,rollbackFor=Exception.class)
     @PostMapping("/tasks/{id}/cancel")
     public Object cancel(@RequestHeader(value="Authorization",required=false) String header,
         @PathVariable long id, @Valid @RequestBody PlanningInputs.Stop input) {
@@ -381,6 +419,7 @@ public class MobileApi {
         return inspections.detail(user(header),id);
     }
 
+    @Transactional(isolation=Isolation.READ_COMMITTED,rollbackFor=Exception.class)
     @PostMapping("/task-points/{id}/block")
     public Object block(@RequestHeader(value="Authorization",required=false) String header,
                         @PathVariable long id,@Valid @RequestBody PointChanges.Block body) throws Exception {
@@ -389,6 +428,7 @@ public class MobileApi {
         return changes.block(inspector,id,body);
     }
 
+    @Transactional(isolation=Isolation.READ_COMMITTED,rollbackFor=Exception.class)
     @PostMapping("/task-points/{id}/{action:makeup|transfer}")
     public Object reassign(@RequestHeader(value="Authorization",required=false) String header,
                            @PathVariable long id,@PathVariable String action,
@@ -396,6 +436,7 @@ public class MobileApi {
         return changes.assign(administrator(header),id,action,body);
     }
 
+    @Transactional(isolation=Isolation.READ_COMMITTED,rollbackFor=Exception.class)
     @PostMapping("/task-points/{id}/submit")
     public Object submit(@RequestHeader(value="Authorization",required=false) String header,
                          @PathVariable long id, @Valid @RequestBody Inspections.Submission body) throws Exception {
@@ -448,6 +489,7 @@ public class MobileApi {
         return actor;
     }
 
+    @Transactional(isolation=Isolation.READ_COMMITTED,rollbackFor=Exception.class)
     @PostMapping("/reports")
     public Object report(@RequestHeader(value="Authorization",required=false) String header,
                          @Valid @RequestBody Reports.Create body) throws Exception {
@@ -472,36 +514,42 @@ public class MobileApi {
         return reportQueries.order(participant(header,"admin","worker"),id);
     }
 
+    @Transactional(isolation=Isolation.READ_COMMITTED,rollbackFor=Exception.class)
     @PostMapping("/orders/{id}/assign")
     public Object assign(@RequestHeader(value="Authorization",required=false) String header,@PathVariable long id,
                          @Valid @RequestBody Orders.Assign body) throws Exception {
         return orders.assign(administrator(header),id,body);
     }
 
+    @Transactional(isolation=Isolation.READ_COMMITTED,rollbackFor=Exception.class)
     @PostMapping("/orders/{id}/transfer")
     public Object transfer(@RequestHeader(value="Authorization",required=false) String header,@PathVariable long id,
                            @Valid @RequestBody Orders.Transfer body) throws Exception {
         return orders.transfer(administrator(header),id,body);
     }
 
+    @Transactional(isolation=Isolation.READ_COMMITTED,rollbackFor=Exception.class)
     @PostMapping("/orders/{id}/merge")
     public Object mergeOrder(@RequestHeader(value="Authorization",required=false) String header,@PathVariable long id,
                              @Valid @RequestBody Orders.Merge body) throws Exception {
         return orders.merge(administrator(header),id,body);
     }
 
+    @Transactional(isolation=Isolation.READ_COMMITTED,rollbackFor=Exception.class)
     @PostMapping("/orders/{id}/void")
     public Object voidOrder(@RequestHeader(value="Authorization",required=false) String header,@PathVariable long id,
                             @Valid @RequestBody Orders.VoidOrder body) throws Exception {
         return orders.voidOrder(administrator(header),id,body);
     }
 
+    @Transactional(isolation=Isolation.READ_COMMITTED,rollbackFor=Exception.class)
     @PostMapping("/orders/{id}/rounds")
     public Object submitRound(@RequestHeader(value="Authorization",required=false) String header,@PathVariable long id,
                               @Valid @RequestBody Orders.Round body) throws Exception {
         return orders.submitRound(participant(header,"worker"),id,body);
     }
 
+    @Transactional(isolation=Isolation.READ_COMMITTED,rollbackFor=Exception.class)
     @PostMapping("/rounds/{id}/review")
     public Object reviewRound(@RequestHeader(value="Authorization",required=false) String header,@PathVariable long id,
                               @Valid @RequestBody Orders.Review body) throws Exception {
@@ -531,24 +579,28 @@ public class MobileApi {
         return reportQueries.orders(actor,scope,pointId,category,status,openOnly,overdue,keyword,from,to,page,size);
     }
 
+    @Transactional(isolation=Isolation.READ_COMMITTED,rollbackFor=Exception.class)
     @PostMapping("/reports/{id}/accept")
     public Object accept(@RequestHeader(value="Authorization",required=false) String header,@PathVariable long id,
                          @Valid @RequestBody Reports.Accept body) throws Exception {
         return reports.accept(administrator(header),id,body);
     }
 
+    @Transactional(isolation=Isolation.READ_COMMITTED,rollbackFor=Exception.class)
     @PostMapping("/reports/{id}/link")
     public Object link(@RequestHeader(value="Authorization",required=false) String header,@PathVariable long id,
                        @Valid @RequestBody Reports.Link body) throws Exception {
         return reports.link(administrator(header),id,body);
     }
 
+    @Transactional(isolation=Isolation.READ_COMMITTED,rollbackFor=Exception.class)
     @PostMapping("/reports/{id}/{action:reject|withdraw}")
     public Object resolve(@RequestHeader(value="Authorization",required=false) String header,@PathVariable long id,
                           @PathVariable String action,@Valid @RequestBody Reports.Decision body) throws Exception {
         return reports.resolve("withdraw".equals(action)?participant(header,"student"):administrator(header),id,action,body);
     }
 
+    @Transactional(isolation=Isolation.READ_COMMITTED,rollbackFor=Exception.class)
     @PostMapping("/attachments")
     public Object upload(@RequestHeader(value="Authorization",required=false) String header,
                          org.springframework.web.multipart.MultipartHttpServletRequest request) throws Exception {
@@ -561,6 +613,7 @@ public class MobileApi {
         return photos.upload(actor,key,request.getFile("file"));
     }
 
+    @Transactional(isolation=Isolation.READ_COMMITTED,rollbackFor=Exception.class)
     @PostMapping("/task-points/{id}/verify")
     public Object verify(@RequestHeader(value="Authorization",required=false) String header,
                          @PathVariable long id, @Valid @RequestBody Scan body) {
@@ -593,12 +646,14 @@ public class MobileApi {
         return catalog.points(administrator(header),areaId,enabled,page,size);
     }
 
+    @Transactional(isolation=Isolation.READ_COMMITTED,rollbackFor=Exception.class)
     @PostMapping("/points")
     public Object createPoint(@RequestHeader(value="Authorization",required=false) String header,
         @Valid @RequestBody PointCatalog.Create input) {
         return catalog.create(administrator(header),input);
     }
 
+    @Transactional(isolation=Isolation.READ_COMMITTED,rollbackFor=Exception.class)
     @PostMapping("/points/{id}/reissue")
     public Object reissue(@RequestHeader(value="Authorization",required=false) String header,
         @PathVariable long id,@Valid @RequestBody PointCatalog.Reissue input) {

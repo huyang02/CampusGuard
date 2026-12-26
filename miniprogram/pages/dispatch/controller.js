@@ -1,3 +1,4 @@
+const feedback=require('../../utils/feedback')
 const evidence=require('../../api/evidence')
 const {storageOwner}=require('../../api/transport')
 const {place,location,searchPlace}=require('../../api/campus')
@@ -29,6 +30,7 @@ function describe(o){
     change:e.targetCode?e.sourceCode+' → '+e.targetCode:(e.oldAssigneeName?e.oldAssigneeName+' → ':'')+(e.assigneeName||'')}))}
 }
 module.exports=()=>({
+  ...feedback.methods,
   ...navigation,
   ...orderMap.actions,
   backPage(){
@@ -40,7 +42,7 @@ module.exports=()=>({
     return navigation.backPage.call(this)
   },
   finishListFade,
-  data:{queryOpen:false,queryLabel:'',queryError:'',criteria:emptyQuery(),queryDraft:emptyQuery(),formHint:'',embedded:false,direct:false,fading:false,filtered:false,opening:false,retiring:'',targets:[],targetId:'',photos:[],uploading:false,managed:false,filter:'',filters:[],loading:true,writing:false,rows:[],page:0,total:0,
+  data:{cue:null,noticeConfirmed:false,sheetClosing:false,sheetDrag:false,sheetOffset:0,queryOpen:false,queryLabel:'',queryError:'',criteria:emptyQuery(),queryDraft:emptyQuery(),formHint:'',embedded:false,direct:false,fading:false,filtered:false,opening:false,retiring:'',targets:[],targetId:'',photos:[],uploading:false,managed:false,filter:'',filters:[],loading:true,writing:false,rows:[],page:0,total:0,
     mapView:false,mapPoint:null,orderMap:null,
     detail:null,operation:'',people:[],assigneeId:'',priority:'regular',date:'',clock:'',today:'',
     reason:'',error:'',notice:'',conflictReason:'',previewing:'',selecting:false,editing:false},
@@ -64,7 +66,7 @@ module.exports=()=>({
       return this.data.detail?this.read(this.data.detail.id):this.list()
     }
   },
-  onUnload(){clearTimeout(this.queryTimer);this.finishListFade();this.seq++;this.gone=true;this.session=null},
+  onUnload(){clearTimeout(this.sheetTimer);feedback.dispose(this);clearTimeout(this.queryTimer);this.finishListFade();this.seq++;this.gone=true;this.session=null},
   async start(){
     const seq=++this.seq
     this.setData({loading:true,error:''})
@@ -132,7 +134,46 @@ module.exports=()=>({
     return this.list()
   },
   toggleQuery(){
-    this.setData({queryOpen:!this.data.queryOpen})
+    if(this.data.queryOpen)return this.closeSheet()
+    wx.hideKeyboard?.()
+    this.setData({queryOpen:true,sheetClosing:false,sheetDrag:false,sheetOffset:0})
+  },
+  closeSheet(){
+    if(!this.data.queryOpen||this.data.sheetClosing)return
+    this.dismissTouch=this.sheetTouch=null
+    this.setData({sheetClosing:true})
+    this.sheetTimer=setTimeout(()=>this.setData({queryOpen:false,sheetClosing:false,sheetOffset:0,sheetDrag:false}),200)
+  },
+  sheetBlock(){},
+  // A WeChat touch sequence may finish without a tap. Keep these targets outside the drag handler.
+  dismissStart(e){
+    const t=e.touches.length===1&&e.touches[0]
+    this.dismissTouch=t?{x:t.clientX,y:t.clientY}:null
+  },
+  dismissCancel(){this.dismissTouch=null},
+  dismissEnd(e){
+    const start=this.dismissTouch,end=e.changedTouches?.[0]
+    this.dismissTouch=null
+    if(start&&end&&Math.hypot(end.clientX-start.x,end.clientY-start.y)<12)this.closeSheet()
+  },
+  sheetStart(e){
+    if(this.data.sheetClosing||e.touches.length!==1)return
+    this.sheetTouch={y:e.touches[0].clientY,time:e.timeStamp}
+  },
+  sheetMove(e){
+    if(!this.sheetTouch||!e.touches[0])return
+    const dy=e.touches[0].clientY-this.sheetTouch.y
+    this.setData({sheetDrag:true,sheetOffset:dy>0?dy:Math.max(-10,dy*.12)})
+  },
+  sheetEnd(e){
+    if(!this.sheetTouch)return
+    const dy=(e.changedTouches?.[0]?.clientY??this.sheetTouch.y)-this.sheetTouch.y
+    if(dy>88||(dy>22&&dy/(e.timeStamp-this.sheetTouch.time)>.5))return this.closeSheet()
+    this.sheetCancel()
+  },
+  sheetCancel(){
+    this.sheetTouch=null
+    this.setData({sheetDrag:false,sheetOffset:0})
   },
   clearKeyword(){
     this.setData({queryDraft:{...this.data.queryDraft,keyword:''}})
@@ -157,7 +198,8 @@ module.exports=()=>({
     if(keyword&&!searchPlace(keyword))return this.setData({queryError:'请输入工单号或地点'})
     if(from&&to&&from>to)return this.setData({queryError:'开始日期不能晚于结束日期'})
     const queryLabel=[keyword,from&&from+' 起',to&&to+' 止',late&&'已逾期'].filter(Boolean).join(' · ')
-    this.setData({criteria,queryLabel,...(reset?{queryDraft:criteria,queryOpen:false}:{}),queryError:'',error:''})
+    if(reset)this.closeSheet()
+    this.setData({criteria,queryLabel,...(reset?{queryDraft:criteria}:{}),queryError:'',error:''})
     return this.list(false,{filter:queryLabel?'':this.data.filters[0].id})
   },
   filterBy(e){
@@ -325,13 +367,14 @@ module.exports=()=>({
       if(this.gone)return
       if(this.data.embedded)this.triggerEvent?.('changed')
       this.pending=null
-      this.setData({writing:false,conflictReason:'',notice,photos:[],reason:''})
+      feedback.success(this,notice)
+      this.setData({writing:false,noticeConfirmed:true,conflictReason:'',notice,photos:[],reason:''})
       return this.read(detail.id)
     }catch(err){
       if(this.gone)return
       if(err.statusCode===409){
         this.pending=null
-        this.setData({writing:false,notice:err.message,conflictReason:reason})
+        this.setData({writing:false,noticeConfirmed:false,notice:err.message,conflictReason:reason})
         return this.read(detail.id)
       }
       this.fail(err)

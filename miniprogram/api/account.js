@@ -6,7 +6,7 @@ const names={admin:'区域管理员',inspector:'巡检员',worker:'整改员',st
 // Reuse the launch defaults so sign-out clears every live view in one render.
 function initialData(){
   return {
-    noticeTask:null,noticeSummary:null,noticeId:'',personal:null,avatar:'',initial:'',avatarHint:'',campusName:site.name,campusShort:site.campus,messageThrough:null,studentSession:false,studentForm:false,changingPassword:false,passwordHint:'',mapOpen:false,mapChoices:[],routeMapFailed:false,fixPoint:null,fixHint:'',
+    maskedPersonNo:'',security:null,help:null,cue:null,noticeTask:null,noticeSummary:null,noticeId:'',personal:null,avatar:'',initial:'',avatarHint:'',campusName:site.name,campusShort:site.campus,messageThrough:null,studentSession:false,studentForm:false,changingPassword:false,passwordHint:'',mapOpen:false,mapChoices:[],routeMapFailed:false,fixPoint:null,fixHint:'',
     signedOut:false,signingOut:false,logoutHint:'',activeRole:'',roleLabel:'',roleOptions:[],
     workKind:'',workScope:'',workTarget:'',workNested:false,fading:false,messageWriting:false,
     searchActive:false,searchOpen:false,inboxSearch:{},inboxCriteria:{},meter:null,stats:null,inboxOpen:false,liveTab:0,messageBusy:false,messageMore:false,messageError:'',messagePage:0,
@@ -23,13 +23,14 @@ function profileState(me,previousScope,choice){
     if(!areas.has(grant.role))areas.set(grant.role,[])
     areas.get(grant.role).push(place(grant.areaName)||(grant.areaId?'区域 '+grant.areaId:''))
   }
-  const roleOptions=Array.from(areas,([id,regions])=>({id,name:names[id]||id,regions:regions.filter(Boolean).join('、')}))
+  const label=id=>id==='admin'&&me.campusAdmin?'超级管理员':names[id]||id
+  const roleOptions=Array.from(areas,([id,regions])=>({id,name:label(id),regions:regions.filter(Boolean).join('、')}))
   const activeRole=areas.has(choice)?choice:''
   const enabled=id=>areas.has(id)&&(!activeRole||activeRole===id)
   const admin=enabled('admin'),inspector=enabled('inspector')
   return {
-    liveName:me.name,initial:Array.from(me.name||'我')[0],unreadCount:me.unreadCount||0,roleOptions,activeRole,
-    roleLabel:names[activeRole]||(roleOptions.length===1?roleOptions[0].name:'全部岗位'),
+    maskedPersonNo:me.maskedPersonNo||'',liveName:me.name,initial:Array.from(me.name||'我')[0],unreadCount:me.unreadCount||0,roleOptions,activeRole,
+    roleLabel:label(activeRole)||(roleOptions.length===1?roleOptions[0].name:'全部岗位'),
     student:enabled('student'),worker:enabled('worker'),inspector,
     managed:admin&&(!inspector||!!previousScope),dualRole:admin&&inspector,
     binding:admin||inspector?'approved':'noTasks'
@@ -56,6 +57,42 @@ function avatarFor(owner){
 }
 
 const actions={
+  ...require('./security')(clearAccount,initialData),
+  async openHelp(){
+    if(this.data.liveTab!==3||!this.session||this.data.help?.loading)return
+    if(!this.data.help)this.helpScroll=this.scrollTop||0
+    const request=this.helpRequest={},token=this.session
+    const active=()=>this.helpRequest===request&&this.session===token&&!this.unloaded&&this.data.liveTab===3
+    this.setData({help:{loading:true,faq:[],expanded:-1}})
+    wx.pageScrollTo?.({scrollTop:0,duration:0})
+    try{
+      const me=await transport.request('/me?includeSupport=true',token)
+      if(!active())return
+      const guide=me.binding==='approved'?me.support:null
+      const qq=/^[1-9][0-9]{4,11}$/.test(guide?.qq||'')?guide.qq:''
+      this.setData({help:{loading:false,expanded:-1,faq:guide?.faq||[],qq,hours:qq?guide.hours||'':''}})
+    }catch(err){
+      if(!active())return
+      if(err.statusCode===401&&this.data.studentSession)return this.expireStudent()
+      this.setData({help:{loading:false,faq:[],expanded:-1,error:err.message||'暂时无法获取帮助内容'}})
+    }
+  },
+  closeHelp(){
+    this.helpRequest=null
+    this.setData({help:null},()=>wx.pageScrollTo?.({scrollTop:this.helpScroll||0,duration:0}))
+  },
+  toggleQuestion(e){
+    const index=Number(e.currentTarget.dataset.index),help=this.data.help
+    if(help?.faq[index])this.setData({help:{...help,expanded:index===help.expanded?-1:index}})
+  },
+  copySupport(e){
+    const help=this.data.help
+    if(!help)return
+    const template=e.currentTarget.dataset.kind==='template'
+    const data=template?'使用岗位：\n发生时间：\n所在页面：\n操作步骤：\n预期结果：\n实际现象：':help.qq
+    if(!data)return
+    wx.setClipboardData({data,fail:()=>wx.showToast({title:'复制失败，请重试',icon:'none'})})
+  },
   changeAvatar(e){
     const filePath=e.detail?.avatarUrl,owner=this.draftOwner
     if(!filePath||!owner||!this.session)return
@@ -78,7 +115,8 @@ const actions={
   },
   toggleLogin(){
     if(this.data.busy||this.data.signingOut)return
-    this.setData({studentForm:!this.data.studentForm,liveError:''})
+    this.passwordAfterLogin=null
+    this.setData({studentForm:!this.data.studentForm,liveError:'',logoutHint:''})
   },
   expireStudent(){
     if(this.unloaded||!this.data.studentSession)return
@@ -107,7 +145,7 @@ const actions={
     this.setData({busy:true,[field]:''})
     try{
       const auth=changing?await transport.request('/me/password',this.session,{currentPassword,newPassword}):
-        await transport.request('/sessions/student',null,{personNo:personNo.trim(),password})
+        await transport.authenticate('/sessions/student',{personNo:personNo.trim(),password},()=>!this.unloaded&&this.data.signedOut)
       if(this.unloaded)return
       clearAccount(this)
       this.session=auth.sessionToken
@@ -116,7 +154,13 @@ const actions={
       this.draftOwner=transport.storageOwner(auth.profile.id)
       const profile=profileState(auth.profile)
       this.setData({...initialData(),...profile,avatar:avatarFor(this.draftOwner),studentSession:true,liveTab:changing?3:0,
+        liveDate:new Date(Date.now()+28800000).toISOString().slice(0,10),
         meter:dashboard(profile,auth.profile.overview,[])})
+      if(profile.binding==='approved')await this.loadLive(null,false,auth.profile)
+      if(this.unloaded||this.session!==auth.sessionToken)return
+      const requested=this.passwordAfterLogin&&this.passwordAfterLogin===this.draftOwner
+      this.passwordAfterLogin=null
+      if(requested&&!changing)return this.togglePassword()
       if(changing)wx.showToast({title:'密码已修改'})
       else if(auth.passwordChangeRecommended)wx.showModal({
         title:'建议修改初始密码',content:'请设置仅自己知道的密码。也可以稍后在「我的」中修改。',
@@ -125,6 +169,7 @@ const actions={
       })
     }catch(error){
       if(this.unloaded)return
+      if(error.code==='SESSION_REPLACED')return
       if(changing&&error.code==='SESSION_REQUIRED')return this.expireStudent()
       this.setData({busy:false,[field]:error.message})
     }
@@ -133,6 +178,7 @@ const actions={
     const role=e.currentTarget.dataset.role
     const {activeRole,roleOptions,busy,liveTab}=this.data
     if(busy||!this.session||liveTab!==3||activeRole===role)return
+    if(roleOptions.length<2)return
     if(role!==''&&!roleOptions.some(r=>r.id===role))return
     this.checks={}
     this.attempts={}

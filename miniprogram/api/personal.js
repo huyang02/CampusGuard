@@ -90,6 +90,11 @@ module.exports={
     const rows=panel.rows.map(row=>row.awaiting?{...row,label:submissionState(row,results.get(row.id))}:row)
     this.setData({personal:{...panel,rows,loading:false}})
   },
+  closeArchive(){this.setData({'personal.archive':null})},
+  previewArchive(){
+    const urls=this.data.personal?.archive?.urls
+    if(this.session&&this.data.inspector&&urls?.length)wx.previewImage({urls,current:urls[0]})
+  },
   manageDrafts(){
     const panel=this.data.personal
     if(!this.data.busy&&panel?.tab==='drafts'&&!panel.loading)this.setData({personal:{...panel,editing:!panel.editing}})
@@ -109,7 +114,8 @@ module.exports={
           if(!drafts.clearForm(drafts.blockKey(this,row.stop)))return wx.showToast({title:'清理失败，请重试',icon:'none'})
           return this.loadPersonal()
         }
-        if(!drafts.clear(this,{id:row.stop}))return wx.showToast({title:'清理失败，请重试',icon:'none'})
+        if(!drafts.clear(this,{id:row.archived?row.rowKey:row.stop}))return wx.showToast({title:'清理失败，请重试',icon:'none'})
+        if(row.archived)return this.loadPersonal()
         for(const cache of [this.checks,this.attempts]){
           for(const key of Object.keys(cache||{}))if(key.startsWith(row.stop+':'))delete cache[key]
         }
@@ -123,6 +129,12 @@ module.exports={
     const row=panel.rows[Number(e.currentTarget.dataset.index)]
     if(!row)return
     if(panel.editing)return this.discardDraft(row,panel)
+    if(row.archived){
+      const archive=drafts.archive(this,row)
+      if(!archive)return wx.showToast({title:'无法打开本机副本',icon:'none'})
+      this.setData({'personal.archive':archive},top)
+      return
+    }
     this.personalScroll=this.scrollTop||0
     this.setData({managed:false,liveError:''})
     await this.loadLive(row.id)

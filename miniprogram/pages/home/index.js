@@ -15,8 +15,10 @@ Page({
     if(q.mode==='live')return this.startLive(q.apiOrigin,q.phoneOrigin)
     this.setData({tab:Number(q.tab)||0})
   },
+  onHide(){this.stopSessionWatch()},
   onShow(){
     if(!this.data.live)return this.refresh()
+    this.watchSession()
     if(this.data.inboxOpen&&!this.data.workTarget)return this.refreshInbox()
   },
   refresh(enter=false){
