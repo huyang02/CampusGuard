@@ -9,7 +9,7 @@
     "pages/dispatch/index"
   ],
   "permission": {
-    "scope.userLocation": {"desc":"巡检员自愿在扫码前单次定位，辅助记录到场距离和定位精度"}
+    "scope.userLocation": {"desc":"巡检时单次定位，仅记录到场距离和定位精度"}
   },
   "requiredPrivateInfos": ["getLocation"],
   "subPackages": [],

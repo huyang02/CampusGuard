@@ -36,6 +36,7 @@ function preparePoint(p,page){
   const cache=page.checks
   p.editable=(p.actions||[]).includes('fill')
   drafts.restore(page,p)
+  if(['inspected','blocked'].includes(p.status))drafts.clearForm(drafts.blockKey(page,p.id))
   const editable=p.editable
   const key=p.id+':'+p.version
   const items=p.items.map((item,index)=>{
@@ -71,7 +72,9 @@ const shanghaiTime=value=>new Date(Date.parse(value)+8*3600000).toISOString()
 function decorate(t){
   const start=shanghaiTime(t.startAt), end=shanghaiTime(t.dueAt)
   const tomorrow=start.slice(0,10)!==end.slice(0,10)
-  return {...t,...routeMap(t),label:t.overdue?'已逾期':labels[t.status],
+  const buildings=(t.buildingNames||[]).map(place)
+  const coverage=buildings.length>3?buildings.slice(0,3).join('、')+' 等 '+buildings.length+' 栋':buildings.join('、')
+  return {...t,buildingNames:buildings,...(t.points?routeMap(t):{}),coverage,routeName:place(t.routeName||''),label:t.overdue?'已逾期':labels[t.status],
     shift:({AM:'早班',PM:'晚班',NIGHT:'夜班'})[t.shiftKey]||t.shiftKey,
     place:place(t.areaName)||'区域 '+t.areaId,progress:t.total?100*t.checked/t.total:0,
     hours:start.slice(11,16)+' – '+(tomorrow?'次日 ':'')+end.slice(11,16)}

@@ -15,7 +15,11 @@ import org.springframework.transaction.annotation.*;
 public class Inspections {
     public record Submission(@NotBlank @Size(max=80) String requestId,
                              @NotNull @PositiveOrZero Long version,
-                             @NotEmpty List<@NotNull @Valid Result> items) {}
+                             @NotEmpty List<@NotNull @Valid Result> items,
+                             @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                             @Min(1) @Max(100000) Integer accuracy,
+                             @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                             @Min(0) @Max(20100000) Integer distance) {}
     public record Result(@NotBlank @Size(max=128) String key,
                          @NotNull @Pattern(regexp="normal|abnormal") String verdict,
                          @Size(max=500) String note,
@@ -50,6 +54,7 @@ public class Inspections {
             || ((Number)target.get("active")).intValue()==0)
             throw new Problem(409,"VERSION_CONFLICT","请刷新班次，确认点位仍在核验有效期内");
 
+        if(body.distance()!=null && body.accuracy()==null)throw invalid("请同时提供定位精度");
         var definitions=new LinkedHashMap<String,JsonNode>();
         for(var item:json.readTree(target.get("snapshot").toString()).required("items"))
             definitions.put(item.required("key").asText(),item);
@@ -72,6 +77,11 @@ public class Inspections {
                 reports.add(report(actor,point.physical(),item,category,answer));
             }
         }
+        // Preserve any location already attached during QR verification.
+        if(body.accuracy()!=null)sql.update("""
+            UPDATE ci_task_point SET location_accuracy=?,location_distance=?
+            WHERE id=? AND location_accuracy IS NULL
+            """,body.accuracy(),body.distance(),id);
         sql.update("UPDATE ci_task_point SET status='inspected',version=version+1 WHERE id=?",id);
         missed.record(point.task());
         int remaining=sql.queryForObject("""

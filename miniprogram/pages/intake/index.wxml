@@ -21,7 +21,7 @@
           <view wx:for="{{rows}}" wx:key="id" class="line intake-card {{index===0?'enter step2':index===1?'enter step3':index===2?'enter step4':''}}" bindtap="open" data-id="{{item.id}}">
             <view class="well pin-well"><view class="glyph k-site-pin"></view></view>
             <view class="work-copy">
-              <view class="flex"><view class="place">{{item.location.building || item.location.spot || item.type}}</view><text class="badge">{{item.label}}</text></view>
+              <view class="flex"><view class="place">{{item.location.building || item.location.spot || item.type}}</view><text class="badge state-{{item.progress}}">{{item.label}}</text></view>
               <view wx:if="{{item.location.building}}" class="spot-name">{{item.location.spot}}</view>
               <view class="hint issue-type">{{item.type}}</view>
               <view class="intake-note">{{item.note}}</view>
@@ -70,7 +70,7 @@
   </view>
   <view wx:if="{{detail}}" class="reveal">
     <view class="panel intake-card">
-      <view class="flex"><view class="place">{{detail.type}}</view><text class="badge">{{detail.label}}</text></view>
+      <view class="flex"><view class="place">{{detail.type}}</view><text class="badge state-{{detail.progress}}">{{detail.label}}</text></view>
       <view class="hint">#{{detail.id}} · {{detail.source==='student'?'师生上报':'巡检发现'}} · {{detail.date}}</view>
       <view class="intake-note">{{detail.pointName}}</view>
       <view>{{detail.note}}</view>

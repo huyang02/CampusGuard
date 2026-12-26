@@ -139,8 +139,7 @@ button.circle{position:relative}
 .ticket,.line,.radio{transition:transform .18s,background-color .18s}
 .ticket:active,.line:active{transform:scale(.98)}
 .ticketTitle{font-size:37rpx;font-weight:600;margin-top:16rpx}
-.badge{padding:7rpx 19rpx;color:#111114;background:#f4f4f6;font-size:24rpx;border-radius:42rpx}
-.closed{background:#e3f0ea;color:#156c4e}
+.badge{padding:7rpx 19rpx;font-size:24rpx;border-radius:42rpx}
 .message{padding:14rpx 0}
 .radio{border-radius:50%;width:32rpx;height:32rpx;border:3rpx solid #9c9ca3}
 .selected{background:#111114;border-color:#111114;box-shadow:inset 0 0 0 6rpx white;transform:scale(1.08)}
@@ -163,7 +162,7 @@ button.circle{position:relative}
 
 .shift-card .place{font-size:32rpx;font-weight:600;min-width:0;overflow-wrap:anywhere}
 .shift-card .flex{gap:16rpx}
-.shift-tag{flex:none;padding:8rpx 18rpx;border-radius:40rpx;background:#f3f4f6;color:#45454a;font-size:24rpx}
+.shift-tag{flex:none;padding:8rpx 18rpx;border-radius:40rpx;font-size:24rpx}
 .shift-hours{font-size:42rpx;font-weight:600;font-variant-numeric:tabular-nums;margin:22rpx 0;letter-spacing:-1rpx}
 .shift-count{font-size:26rpx;color:#63636a}
 .shift-card .track,.stat-rate .track{height:10rpx;background:#ececf0;border-radius:12rpx;overflow:hidden;margin:24rpx 0}
@@ -181,7 +180,7 @@ button.circle{position:relative}
 .check-photo button{width:auto;margin:0;background:transparent;padding:0 8rpx;font-size:26rpx;flex:none}
 .route-stop .hint.check-error{color:#a0331c}
 .record-row{border-top:1rpx solid #dedee2;margin-top:22rpx;padding-top:22rpx}
-.record-row .badge{flex:none;background:white;margin-left:12rpx}
+.record-row .badge{flex:none;margin-left:12rpx}
 .record-photos{display:flex;flex-wrap:wrap;gap:12rpx;margin-top:16rpx}
 .record-photos button{width:auto;padding:0 25rpx;margin:0;font-size:26rpx;line-height:82rpx}
 .change-link{background:#f4f4f6;font-size:28rpx;line-height:88rpx}

@@ -120,14 +120,30 @@
         <view id="message-results" class="list-results {{fading?'leaving':''}}" bindtransitionend="finishListFade">
           <view wx:if="{{messageError}}" class="panel check-error">{{messageError}}</view>
           <view wx:if="{{messages.length}}" class="panel list">
-            <view wx:for="{{messages}}" wx:key="id" class="line message" data-id="{{item.id}}" bindtap="visitMessage">
+            <view wx:for="{{messages}}" wx:key="id" class="notice-row">
+              <view class="line message" data-id="{{item.id}}" bindtap="visitMessage">
               <view class="well {{item.read?'seen':''}}"><view class="glyph k-{{item.targetType==='task'?'route':item.targetType==='order'?'clipboard-alert':item.targetType==='report'?'file-text':'mail'}}"></view></view>
               <view class="name {{item.read?'inbox-read':''}}">
                 <view>{{item.title}}</view>
                 <view class="muted">{{item.label}} · {{item.time}}</view>
               </view>
               <view wx:if="{{!item.read}}" class="pin unread-pin" aria-label="未读"></view>
-              <text class="muted">›</text>
+              <text class="muted">{{noticeId===item.id?'收起':'详情'}}</text>
+              </view>
+              <view wx:if="{{noticeId===item.id}}" class="reveal">
+                <view class="notice-summary">
+                  <view wx:if="{{!noticeSummary || noticeSummary.error}}" class="muted">{{noticeSummary ? noticeSummary.error : '正在读取最新进度…'}}</view>
+                  <view wx:else>
+                    <view class="name">{{noticeSummary.title}}</view>
+                    <view class="muted">{{noticeSummary.when}}</view>
+                    <view wx:if="{{noticeSummary.progress}}" class="muted">{{noticeSummary.progress}}</view>
+                  </view>
+                </view>
+                <view class="notice-actions">
+                <text>已读</text>
+                <button data-id="{{item.id}}" bindtap="followMessage">查看{{item.label}} ›</button>
+                </view>
+              </view>
             </view>
           </view>
           <view wx:if="{{!messages.length && (!messageBusy || fading) && !messageError}}" class="panel muted">{{shownUnreadOnly?'没有未读消息':'暂时没有消息'}}</view>
@@ -227,30 +243,43 @@
     </view>
     <view wx:if="{{detail}}" class="rise">
       <view class="panel shift-card">
-        <view class="flex"><view class="place">{{detail.place}}</view><text class="shift-tag">{{detail.label}}</text></view>
+        <view class="flex"><view class="place">{{detail.routeName || detail.place}}</view><text class="shift-tag state-{{detail.overdue?'alert':detail.status}}">{{detail.label}}</text></view>
+        <view wx:if="{{detail.routeName || detail.buildingNames.length>1}}" class="muted route-coverage">{{detail.shift}} · {{detail.coverage || detail.place}}</view>
         <view class="shift-hours">{{detail.hours}}</view>
         <view class="shift-count">{{managed?"辖区已查":"本人已查"}} {{detail.checked}} / {{detail.total}}</view>
         <view class="track"><view class="fill" style="width:{{detail.progress}}%"></view></view>
       </view>
-      <view class="section">巡检路线</view>
-      <view wx:if="{{detail.reference}}" class="panel map-panel">
-        <button class="line" bindtap="toggleMap">
-          <view class="well pin-well"><view class="glyph k-site-map"></view></view>
-          <view class="name">{{campusShort}} · {{detail.place}}<view class="muted">查看楼栋位置 · 楼内按序巡检</view></view>
-          <text class="map-link">{{mapOpen?'收起':'看地图'}}</text>
+      <view class="flex section route-heading">
+        <text>巡检路线</text>
+        <button wx:if="{{detail.reference}}" class="route-map-link" bindtap="toggleMap">
+          <view class="glyph k-site-map"></view>{{mapOpen?'收起地图':'地图'}}
         </button>
-        <view wx:if="{{mapOpen}}" class="reveal">
+      </view>
+      <view wx:if="{{detail.reference && mapOpen}}" class="panel map-panel">
+        <view class="reveal">
           <map wx:if="{{!routeMapFailed}}" class="campus-map" catchtouchstart="backSwipeCancel" latitude="{{detail.reference.latitude}}" longitude="{{detail.reference.longitude}}" scale="{{detail.reference.scale}}" include-points="{{detail.bounds}}" markers="{{detail.markers}}" polyline="{{detail.lines}}" bindmarkertap="selectStop" bindcallouttap="selectStop" binderror="routeMapError"></map>
+          <view wx:if="{{mapChoices.length}}" class="stop-choices">
+            <button wx:for="{{mapChoices}}" wx:key="id" data-id="{{item.id}}" bindtap="chooseMapStop">{{item.text}} ›</button>
+          </view>
           <view class="hint">{{routeMapFailed?'地图暂不可用，可以按下方列表巡检。':detail.mapTip}}</view>
           <button bindtap="openLocation">在微信地图查看</button>
         </view>
       </view>
-      <view class="panel">
-        <view wx:for="{{detail.points}}" wx:key="id" id="route-{{item.id}}" class="route-stop">
+      <view wx:if="{{detail.grouped}}" class="building-tabs">
+        <block wx:for="{{detail.points}}" wx:key="id">
+          <button wx:if="{{item.groupStart}}" class="building-head {{detail.folded[item.groupKey]?'':'building-active'}}" data-key="{{item.groupKey}}" bindtap="toggleBuilding" disabled="{{submitting || scanning || changeForm}}">
+            <text>{{item.building || '其他点位'}}</text><text class="group-progress">{{item.groupProgress}}</text>
+          </button>
+        </block>
+      </view>
+      <view class="panel route-panel">
+        <view wx:for="{{detail.points}}" wx:key="id">
+          <view wx:if="{{!detail.folded[item.groupKey]}}" id="route-{{item.id}}" class="route-stop {{expanded===item.id?'stop-open':''}} {{detail.nextStop && detail.nextStop.id===item.id?'stop-current':''}}">
+          <view wx:if="{{item.floorStart}}" class="floor-label">{{item.floorName}}</view>
           <view class="line" bindtap="toggleStop" data-id="{{item.id}}">
-            <view class="initial">{{index+1}}</view>
-            <view class="name">{{item.name}}<view class="muted">{{item.items.length}} 项检查 · {{item.label}}{{item.overdue?" · 已逾期":""}}</view></view>
-            <text class="muted">{{expanded===item.id?'收起':'展开'}}</text>
+            <view class="initial {{item.abnormal || item.status==='blocked'?'stop-alert':'state-'+item.status}}">{{item.routeNo}}</view>
+            <view class="name">{{item.name}}<view class="muted">{{item.items.length}} 项检查 · <text class="status-text state-{{item.abnormal || item.overdue?'alert':item.status}}">{{item.abnormal?'已查 · 有异常':item.label}}{{item.overdue?" · 已逾期":""}}</text><text wx:if="{{item.distance!=null}}" class="stop-distance"> · 距点位约 {{item.distance}} 米</text><text wx:if="{{item.distance==null && expanded===item.id && fixPoint===item.id && fixHint}}" class="stop-distance"> · {{fixHint}}</text></view></view>
+            <text class="muted">{{expanded===item.id?'收起':detail.nextStop && detail.nextStop.id===item.id?'当前站 ›':'展开'}}</text>
           </view>
           <view wx:if="{{expanded===item.id}}" class="reveal">
             <view wx:if="{{item.assigneeName}}" class="hint">巡检员 · {{item.assigneeName}}</view>
@@ -272,8 +301,13 @@
               </view>
               <textarea value="{{changeForm.reason}}" bindinput="editReason" disabled="{{submitting}}" maxlength="500" placeholder="{{changeForm.action==='block'?'例如，防火门上锁，无法进入':'请说明调度原因'}}"></textarea>
               <view wx:if="{{changeForm.action==='block'}}">
+                <view wx:if="{{changeForm.hint}}" class="form-save">
+                  <text>{{changeForm.hint}}</text>
+                  <button bindtap="discardBlock" disabled="{{submitting || changeForm.uploading}}">放弃草稿</button>
+                </view>
                 <view wx:for="{{changeForm.photos}}" wx:key="requestId" class="check-photo">
-                  <image src="{{item.path}}" mode="aspectFill" bindtap="previewPhoto" data-file="{{item.fileId}}"></image>
+                  <image wx:if="{{item.path}}" src="{{item.path}}" mode="aspectFill" bindtap="previewBlock" data-photoid="{{item.requestId}}"></image>
+                  <button wx:else bindtap="previewPhoto" data-file="{{item.fileId}}">查看照片</button>
                   <view class="muted">{{item.fileId?'已暂存':item.error||'上传中…'}}</view>
                   <button wx:if="{{item.error}}" data-photoid="{{item.requestId}}" bindtap="changePhoto">重试</button>
                   <button data-photoid="{{item.requestId}}" data-remove="yes" bindtap="changePhoto">移除</button>
@@ -282,16 +316,11 @@
               </view>
               <view wx:if="{{changeForm.error}}" class="hint check-error">{{changeForm.error}}</view>
               <button class="primary" bindtap="confirmChange" disabled="{{submitting || changeForm.loading || changeForm.uploading}}" loading="{{submitting}}">{{changeForm.title}}</button>
-              <button bindtap="cancelChange" disabled="{{submitting}}">取消</button>
+              <button bindtap="cancelChange" disabled="{{submitting || changeForm.uploading}}">{{changeForm.hint?'收起':'取消'}}</button>
             </view>
             <view wx:if="{{!changeForm}}">
-              <button wx:if="{{item.operation}}" bindtap="beginChange" disabled="{{busy || submitting || scanning}}" class="{{managed?'primary':'change-link'}}">{{item.operation==='block'?'无法进入':item.operation==='makeup'?'安排补巡':'交接点位'}}</button>
-              <view wx:if="{{item.canScan}}">
-                <button class="change-link" bindtap="locateOnce" data-id="{{item.id}}" disabled="{{scanning}}">辅助定位 · 选填</button>
-                <view class="hint">{{fixPoint===item.id?fixHint:'仅单次定位，扫码时可附距离和精度。不上传手机经纬度，跳过也能巡检。'}}</view>
-              </view>
-              <view wx:if="{{item.accuracy}}" class="hint">到场参考 · 精度约 {{item.accuracy}} 米{{item.distance!=null?' · 距点位约 '+item.distance+' 米':''}}</view>
               <button wx:if="{{item.canScan}}" class="primary" bindtap="scanLive" data-id="{{item.id}}" loading="{{scanning}}" disabled="{{busy || scanning}}">扫码核验点位</button>
+              <button wx:if="{{item.operation}}" bindtap="beginChange" disabled="{{busy || submitting || scanning}}" class="{{managed?'primary':'change-link'}}">{{item.operation==='block'?'无法进入':item.operation==='makeup'?'安排补巡':'交接点位'}}</button>
               <view wx:if="{{scanError}}" class="hint">{{scanError}}</view>
               <view wx:if="{{item.status==='verified'}}" class="hint">点位已核验，尚未提交检查结果</view>
               <view wx:if="{{item.provisional}}" class="hint check-error">待核验 · 已填写内容仅作草稿，重新进入后请再次扫码。</view>
@@ -304,7 +333,7 @@
                   <view class="hint">{{item.record.summary}}</view>
                   <view class="muted">{{item.record.remaining?'提交时班次还剩 '+item.record.remaining+' 处':'本班次已全部检查'}}</view>
                   <view wx:for="{{item.record.entries}}" wx:key="key" class="record-row">
-                    <view class="flex"><view>{{item.name}}</view><text class="badge">{{item.result}}</text></view>
+                    <view class="flex"><view>{{item.name}}</view><text class="badge state-{{item.result==='异常'?'alert':'completed'}}">{{item.result}}</text></view>
                     <view wx:if="{{item.note}}" class="hint">{{item.note}}</view>
                     <view wx:if="{{item.evidence}}" class="muted">{{item.evidence}}</view>
                     <view wx:if="{{item.fileIds.length}}" class="record-photos">
@@ -313,6 +342,10 @@
                   </view>
                 </view>
               </view>
+              <button wx:if="{{item.inspectionId && detail.nextStop}}" class="next-stop" bindtap="goNext" disabled="{{busy || scanning || submitting}}">
+                <view class="next-copy"><view class="muted">下一站 · {{detail.nextStop.number}}</view>{{detail.nextStop.name}}</view>
+                <view class="glyph k-chevron-right"></view>
+              </button>
               <view wx:if="{{!item.inspectionId}}">
                 <view wx:for="{{item.items}}" wx:key="key" class="check-standard" id="check-{{expanded}}-{{index}}">
                   <view>{{item.name}}</view>
@@ -347,9 +380,15 @@
             </view>
           </view>
         </view>
+        </view>
         <view wx:if="{{detail.checked!==detail.total}}" class="hint">提交成功后，实查进度才会更新。</view>
       </view>
-      <button disabled="{{submitting}}" bindtap="backToTasks">{{personal?(personal.tab==='drafts'?'返回草稿':'返回我的巡检'):'返回班次'}}</button>
+      <button wx:if="{{detail.total>1 && detail.nextStop && !expanded && !changeForm}}" class="next-stop" bindtap="goNext" disabled="{{busy || scanning || submitting}}">
+        <view class="initial">{{detail.nextStop.number}}</view>
+        <view class="next-copy"><view class="muted">前往当前站</view>{{detail.nextStop.name}}</view>
+        <view class="glyph k-chevron-right"></view>
+      </button>
+      <button disabled="{{submitting}}" bindtap="backToTasks">{{personal?(personal.tab==='drafts'?'返回草稿':'返回我的巡检'):noticeTask?'返回消息中心':'返回班次'}}</button>
     </view>
     <view wx:if="{{!detail}}">
       <view wx:if="{{!busy && !liveError && !tasks.length}}" class="panel enter step4">当天暂无排班</view>
@@ -357,7 +396,8 @@
         <view wx:for="{{tasks}}" wx:key="id" class="line shift-card" data-id="{{item.id}}" bindtap="openTask">
           <view class="well"><view class="glyph k-route"></view></view>
           <view class="shift-body">
-            <view class="flex"><view class="place">{{item.shift}} · {{item.place}}</view><text class="shift-tag">{{item.label}}</text></view>
+            <view class="flex"><view class="place">{{item.shift}} · {{item.routeName || item.place}}</view><text class="shift-tag state-{{item.overdue?'alert':item.status}}">{{item.label}}</text></view>
+            <view wx:if="{{item.routeName || item.buildingNames.length>1}}" class="muted route-coverage">{{item.coverage || item.place}}</view>
             <view class="hours">{{item.hours}}</view>
             <view class="track"><view class="fill" style="width:{{item.progress}}%"></view></view>
             <view class="flex muted">{{managed?"辖区已查":"本人已查"}} {{item.checked}} / {{item.total}}<text>查看路线 ›</text></view>
@@ -384,21 +424,23 @@
       </view>
     </view>
     <view wx:else>
-      <view class="hint gutter">打开草稿后会核对权限，并重试待上传照片。检查结果需手动提交。</view>
+      <view class="hint gutter">打开时会核对权限并重试待传照片。核对结果只查询班次，不会重复提交。</view>
       <view wx:if="{{personal.rows.length}}" class="flex gutter">
         <view class="muted">本机 · {{personal.rows.length}} 份</view>
-        <button class="today" bindtap="manageDrafts" disabled="{{busy}}">{{personal.editing?'完成':'管理草稿'}}</button>
+        <button class="today" bindtap="manageDrafts" disabled="{{busy || personal.loading}}">{{personal.editing?'完成':'管理草稿'}}</button>
       </view>
     </view>
+    <button wx:if="{{personal.hasPending && !personal.editing}}" class="change-link" bindtap="checkSubmissions" disabled="{{busy || personal.loading}}" loading="{{personal.loading}}">核对提交结果</button>
     <view wx:if="{{personal.error}}" class="panel check-error">{{personal.error}}<button bindtap="loadPersonal">刷新列表</button></view>
     <view wx:if="{{busy || personal.loading}}" class="hint gutter">正在读取班次…</view>
     <view wx:if="{{!personal.loading && !personal.error && !personal.rows.length}}" class="panel muted">{{personal.tab==='drafts'?'当前没有巡检草稿':'这七天没有本人班次'}}</view>
     <view wx:if="{{personal.rows.length}}" class="panel list schedule-list enter step2">
       <button wx:for="{{personal.rows}}" wx:key="rowKey" class="line personal-row" bindtap="continuePersonal" data-index="{{index}}" disabled="{{busy}}">
         <view class="shift-body">
-          <view class="flex"><view class="place">{{item.stop?item.name:item.shift+' · '+item.place}}</view><text class="shift-tag">{{item.label}}</text></view>
+          <view class="flex"><view class="place">{{item.stop?item.name:item.shift+' · '+(item.routeName || item.place)}}</view><text class="shift-tag state-{{item.overdue?'alert':item.status}}">{{item.label}}</text></view>
           <view class="muted">{{item.stop?item.date+' '+item.place:item.serviceDate+' · '+item.hours}}</view>
-          <view class="muted">{{item.stop?'已填 '+item.done:'已查 '+item.checked}} / {{item.total}} {{item.stop?'项':'处'}}</view>
+          <view wx:if="{{item.block}}" class="muted">无法进入 · {{item.photoCount}} 张照片</view>
+          <view wx:else class="muted">{{item.stop?'已填 '+item.done:'已查 '+item.checked}} / {{item.total}} {{item.stop?'项':'处'}}</view>
         </view>
         <text wx:if="{{personal.editing}}" class="check-error">删除</text>
         <view wx:else class="glyph k-chevron-right"></view>
@@ -432,11 +474,10 @@
         </button>
         <view class="identity-info">
           <view class="flex"><view class="name">{{liveName}}</view><text class="account-state">{{studentSession?'学号登录':'已绑定'}}</text></view>
-          <view class="muted">{{campusName}}</view>
-          <view class="muted">当前视图 · {{roleLabel}}</view>
+          <view class="identity-role">{{roleLabel}}</view>
         </view>
       </view>
-      <view class="hint">{{avatarHint||'点击头像更换，仅保存在本机'}}</view>
+      <view wx:if="{{avatarHint}}" class="hint">{{avatarHint}}</view>
       <button wx:if="{{avatar}}" class="change-link" bindtap="resetAvatar">恢复默认头像</button>
     </view>
     <view wx:if="{{inspector || worker || student}}" class="panel list account-roles enter step2">
@@ -531,7 +572,7 @@
         <button wx:if="{{role==='student'}}" class="primary" bindtap="report">＋　上报隐患</button>
         <view class="section">{{role==='student'?'跟踪中':'待我处理'}}<text class="aside">{{pending.length}} 项</text></view>
         <view class="panel rise ticket" wx:for="{{pending}}" wx:key="id" data-id="{{item.id}}" bindtap="order">
-        <view class="flex"><text class="muted">#{{item.id}} · {{item.time}}</text><text class="badge {{item.stage===3?'closed':''}}">{{item.status}}</text></view>
+        <view class="flex"><text class="muted">#{{item.id}} · {{item.time}}</text><text class="badge state-{{item.stage===3?'closed':item.stage===0?'unassigned':item.stage===2?'review':'assigned'}}">{{item.status}}</text></view>
         <view class="ticketTitle">{{item.title}}　›</view>
         <view class="muted">{{item.place}} · {{item.source==='student'?'师生上报':'计划巡检'}}</view>
       </view>
@@ -543,7 +584,7 @@
         <button data-idx="0" class="{{filter===0?'ok':''}}" bindtap="filter">全部</button><button data-idx="1" class="{{filter===1?'ok':''}}" bindtap="filter">处理中</button><button data-idx="2" class="{{filter===2?'ok':''}}" bindtap="filter">已关闭</button>
       </view>
       <view class="panel rise ticket" wx:for="{{shown}}" wx:key="id" data-id="{{item.id}}" bindtap="order">
-        <view class="flex"><text class="muted">#{{item.id}} · {{item.time}}</text><text class="badge {{item.stage===3?'closed':''}}">{{item.status}}</text></view>
+        <view class="flex"><text class="muted">#{{item.id}} · {{item.time}}</text><text class="badge state-{{item.stage===3?'closed':item.stage===0?'unassigned':item.stage===2?'review':'assigned'}}">{{item.status}}</text></view>
         <view class="ticketTitle">{{item.title}}　›</view>
         <view class="muted">{{item.place}} · {{item.source==='student'?'师生上报':'计划巡检'}}</view>
       </view>

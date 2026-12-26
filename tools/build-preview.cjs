@@ -21,9 +21,9 @@ const templates=pages.map(p=>'<template id="'+p+'">'+convert(p)+'</template>').j
 const modules={
   '../../utils/work-panel':'utils/work-panel.js',
   './navigation':'pages/home/navigation.js','../../utils/page-navigation':'utils/page-navigation.js',
-  '../../api/evidence':'api/evidence.js','../../api/live':'api/live.js','./personal':'api/personal.js','./task-model':'api/task-model.js',
-  './statistics':'api/statistics.js','./inbox':'api/inbox.js','./drafts':'api/drafts.js',
-  './account':'api/account.js','./dashboard':'api/dashboard.js','./point-changes':'api/point-changes.js',
+  '../../api/evidence':'api/evidence.js','../../api/live':'api/live.js','./personal':'api/personal.js','./route-layout':'api/route-layout.js',
+  './statistics':'api/statistics.js','./inbox':'api/inbox.js','./task-model':'api/task-model.js',
+  './account':'api/account.js','./dashboard':'api/dashboard.js','./point-changes':'api/point-changes.js','./drafts':'api/drafts.js',
   '../../api/inspection':'api/inspection.js','../../utils/ui':'utils/ui.js','../utils/util':'utils/util.js',
   '../utils/list-fade':'utils/list-fade.js','../../utils/list-fade':'utils/list-fade.js',
   '../../api/order-map':'api/order-map.js','./geo':'api/geo.js','./campus':'api/campus.js','../../api/campus':'api/campus.js',
@@ -40,7 +40,7 @@ const html=`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="
 .screen{--u:min(.13333333vw,.536px);width:min(402px,100vw);height:min(874px,100dvh);position:relative;overflow:hidden;transform:translateZ(0);border-radius:36px;box-shadow:0 22px 65px #12162023}
 main{overflow:auto;height:calc(100% - 50px);scrollbar-width:none}header{height:50px;display:flex;align-items:center;justify-content:space-between;padding:0 20px;font-size:14px;font-weight:600}
 header span{color:#63636a;font-size:12px}header b,[data-tap]{cursor:pointer}
-button,textarea{border:0;font:inherit;cursor:pointer}button{appearance:none;display:block}textarea{resize:none;cursor:text}img{object-fit:cover;display:block}
+block{display:contents}button,textarea{border:0;font:inherit;cursor:pointer}button{appearance:none;display:block}textarea{resize:none;cursor:text}img{object-fit:cover;display:block}
 ${css}
 .app{min-height:100%;padding-bottom:118px}
 #toast{position:absolute;z-index:20;bottom:108px;left:50%;transform:translateX(-50%);background:#111114ed;color:white;white-space:nowrap;max-width:95%;font-size:14px;padding:12px 18px;border-radius:24px}

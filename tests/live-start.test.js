@@ -3,6 +3,14 @@ const assert=require('node:assert/strict')
 const live=require('../miniprogram/api/live')
 const transport=require('../miniprogram/api/transport')
 
+test('真机调试 80058：定位用途说明非空且不超过 30 字',()=>{
+  const app=require('../miniprogram/app.json')
+  const desc=app.permission['scope.userLocation'].desc
+  assert.ok(desc.trim().length>0)
+  assert.ok(desc.length<=30,'定位说明长度为 '+desc.length+'，上限为 30')
+  assert.ok(app.requiredPrivateInfos.includes('getLocation'))
+})
+
 function runtime(t){
   const calls=[]
   const storage=new Map([['campus:wechat:remembered',true]])

@@ -5,6 +5,7 @@ const inbox=require('./inbox')
 const geo=require('./geo')
 const drafts=require('./drafts')
 const changes=require('./point-changes')
+const layout=require('./route-layout')
 const transport=require('./transport')
 const {request,upload,login,previewPhoto}=transport
 const {issue,updateChecks,presentRecord,preparePoint,labels,decorate}=require('./task-model')
@@ -88,38 +89,56 @@ module.exports={
       this.setData({detail},()=>wx.pageScrollTo({selector:'#check-'+point.id+'-'+index,duration:200}))
       return
     }
-    const items=point.items.map(i=>i.verdict==='normal'?{key:i.key,verdict:'normal'}:
-      {key:i.key,verdict:'abnormal',note:i.note.trim(),fileIds:i.photos.map(p=>p.fileId)})
+    const items=drafts.submissionItems(point.items)
     const key=point.id+':'+point.version
     const payload=JSON.stringify(items)
     this.attempts=this.attempts||{}
-    if(this.attempts[key]?.payload!==payload)
-      this.attempts[key]={payload,requestId:'submit-'+Date.now()+'-'+Math.random()}
+    const location=point.accuracy?{}:geo.evidence(this,point)
+    const prior=this.attempts[key]
+    if(prior?.payload!==payload||(location.accuracy&&JSON.stringify(location)!==JSON.stringify(prior.location)))
+      this.attempts[key]={payload,location,requestId:'submit-'+Date.now()+'-'+Math.random()}
+    const attempt=this.attempts[key]
+    const {accuracy,distance}=attempt.location||{}
+    const evidence=Number.isInteger(accuracy)?{accuracy,...(Number.isInteger(distance)?{distance}:{})}:{}
+    this.fixRequest=null
     const seq=this.seq
     drafts.save(this,point)
     point.pendingSync=false
     this.setData({submitting:true,detail})
     try{
       const receipt=await request('/task-points/'+point.id+'/submit',this.session,
-        {requestId:this.attempts[key].requestId,version:point.version,items})
+        {requestId:attempt.requestId,version:point.version,items,...evidence})
       if(seq!==this.seq)return
       drafts.clear(this,point)
+      drafts.clearForm(drafts.blockKey(this,point.id))
       delete this.checks[key]
       delete this.attempts[key]
       const record=presentRecord(point,{receipt,items})
       // Keep a confirmed receipt visible even if refreshing the task fails.
+      Object.assign(point,evidence)
       point.status='inspected'
+      point.abnormal=items.some(i=>i.verdict==='abnormal')
+      detail.nextStop=layout.nextStop(detail.points,point.routeNo)
       point.label=labels.inspected
       point.inspectionId=receipt.inspectionId
       point.editable=false
+      point.canScan=false
+      point.operation=''
       point.items=point.items.map(i=>({...i,editable:false,photos:[],note:'',verdict:''}))
       point.record=record
+      detail.checked=detail.points.filter(p=>p.status==='inspected').length
+      detail.progress=100*detail.checked/detail.points.length
+      const group=detail.points.filter(p=>p.groupKey===point.groupKey)
+      if(group[0]?.groupStart)group[0].groupProgress=group.filter(p=>p.status==='inspected').length+' / '+group.length
+      Object.assign(detail,geo.routeMap({...detail,points:detail.points.slice().sort((a,b)=>a.routeNo-b.routeNo)}))
       this.setData({detail})
       await this.loadLive(detail.id)
       const current=this.data.detail
       const updated=current?.points.find(p=>p.id===point.id&&p.inspectionId===receipt.inspectionId)
       if(updated){
         updated.record=record
+        layout.reveal(current,point.id)
+        current.nextStop=layout.nextStop(current.points,updated.routeNo)
         this.setData({detail:current,expanded:point.id})
       }
     }catch(err){
@@ -132,7 +151,7 @@ module.exports={
       }else if(err.statusCode===409){
         await this.loadLive(detail.id)
         if(this.data.detail?.id===detail.id){
-          this.setData({expanded:point.id})
+          this.revealStop(point.id)
           await this.readRecord()
         }
         wx.showToast({title:err.message,icon:'none'})
@@ -251,10 +270,23 @@ module.exports={
   },
   async resumeConnection(){
     const {busy,expanded,detail,submitting,scanning,changeForm}=this.data
-    if(this.unloaded||!this.session||busy||scanning||submitting||changeForm||!detail)return
+    if(this.unloaded||!this.session||busy||scanning||submitting||!detail)return
     const point=detail.points.find(p=>p.id===expanded)
     if(!point||this.data.managed||point.items.some(i=>i.uploading))return
     const token=this.session,seq=this.seq
+    if(changeForm){
+      if(changeForm.action!=='block'||point.operation!=='block'||changeForm.version!==point.version||
+        changeForm.id!==expanded||changeForm.uploading)return
+      const pending=changeForm.photos.filter(p=>p.retryOnConnect&&p.path&&!p.fileId)
+      for(const {requestId} of pending){
+        const form=this.data.changeForm
+        if(this.unloaded||this.session!==token||this.seq!==seq||form?.key!==changeForm.key||
+          this.data.submitting||form.uploading||this.data.expanded!==expanded)return
+        if(form.photos.some(p=>p.requestId===requestId&&p.retryOnConnect&&!p.fileId))
+          await this.changePhoto({currentTarget:{dataset:{photoid:requestId}}})
+      }
+      return
+    }
     if(point.provisional&&this.pendingScan?.id===point.id&&this.pendingScan.body.version===point.version)
       await this.scanLive({currentTarget:{dataset:{id:point.id}}},true)
     const active=()=>!this.unloaded&&this.session===token&&this.seq===seq&&this.data.detail===detail&&
@@ -271,15 +303,17 @@ module.exports={
       }
     }
   },
-  locateOnce(e){geo.capture(this,e)},
+  locateExpanded(){
+    this.setData({fixPoint:null,fixHint:''})
+    geo.capture(this,this.data.expanded)
+  },
   async scanLive(e,reconnect=false){
     if(this.data.busy||this.data.scanning||this.data.submitting||!this.data.detail)return
     const task=this.data.detail.id
     const point=this.data.detail.points.find(p=>p.id===e.currentTarget.dataset.id)
     if(!point||!point.canScan||point.items.some(i=>i.uploading))return
     const seq=this.seq
-    this.setData({scanning:true,scanError:'',fixHint:''})
-    this.fixRequest=null
+    this.setData({scanning:true,scanError:''})
     let attempted=false
     try {
       const qrContent=reconnect===true?this.pendingScan.body.qrContent:await new Promise((resolve,reject)=>wx.scanCode({
@@ -305,13 +339,17 @@ module.exports={
           delete this.checks[oldKey]
         }
         const updated=preparePoint(verified,this)
+        for(const k of ['routeNo','groupKey','groupStart','groupProgress','floorStart','building','floorName']){
+          if(point[k]!==undefined)updated[k]=point[k]
+        }
         detail.points[detail.points.indexOf(point)]=updated
         if(point.provisional)drafts.save(this,updated)
         if(detail.status==='pending'){detail.status='in_progress';detail.label=labels.in_progress}
-        this.setData({detail,expanded:point.id,fixPoint:null,fixHint:''})
+        geo.verified(this,updated)
+        this.setData({detail,expanded:point.id,...(updated.accuracy?{fixPoint:null,fixHint:''}:{})})
       }else{
         await this.loadLive(task)
-        if(this.data.detail?.id===task&&!this.data.liveError)this.setData({expanded:point.id})
+        if(this.data.detail?.id===task&&!this.data.liveError)this.revealStop(point.id)
       }
     }catch(err){
       if(seq!==this.seq)return
@@ -334,11 +372,35 @@ module.exports={
       }
     }finally{this.setData({scanning:false})}
   },
+  revealStop(id){
+    const detail=this.data.detail
+    if(layout.reveal(detail,id))this.setData({detail,expanded:id})
+  },
+  toggleBuilding(e){
+    const {detail,submitting,scanning,changeForm,expanded}=this.data
+    if(!detail?.grouped||submitting||scanning||changeForm)return
+    const key=e.currentTarget.dataset.key
+    if(!Object.prototype.hasOwnProperty.call(detail.folded,key))return
+    layout.selectBuilding(detail,detail.folded[key]?key:null)
+    const close=detail.points.some(p=>p.id===expanded&&detail.folded[p.groupKey])
+    if(close)geo.reset(this)
+    this.setData({detail,...(close?{expanded:null,fixPoint:null,fixHint:'',scanError:''}:{})})
+  },
+  jumpStop(id){
+    const {detail,submitting,scanning,changeForm,busy}=this.data
+    if(!detail||busy||submitting||scanning||changeForm||!layout.reveal(detail,id))return
+    const changed=this.data.expanded!==id
+    this.setData({detail,expanded:id,scanError:'',mapChoices:[]},()=>wx.pageScrollTo({selector:'#route-'+id,duration:180}))
+    if(changed)this.locateExpanded()
+    return this.readRecord()
+  },
+  goNext(){return this.jumpStop(this.data.detail?.nextStop?.id)},
   toggleStop(e){
     if(this.data.submitting||this.data.scanning)return
     const id=e.currentTarget.dataset.id
     const expanded=this.data.expanded===id?null:id
     this.setData({scanError:'',expanded,changeForm:null})
+    this.locateExpanded()
     if(expanded)return this.readRecord()
   },
   previewEvidence(e){
@@ -396,14 +458,23 @@ module.exports={
       if(seq===this.seq&&this.data.detail)this.setData({detail})
     }
   },
-  toggleMap(){this.setData({mapOpen:!this.data.mapOpen,routeMapFailed:false})},
+  toggleMap(){this.setData({mapChoices:[],mapOpen:!this.data.mapOpen,routeMapFailed:false})},
   routeMapError(){this.setData({routeMapFailed:true})},
   selectStop(e){
     const id=e.detail?.markerId??e.markerId
     const detail=this.data.detail
-    if(!detail||!geo.coordinate(detail.points[id-1])||this.data.submitting||this.data.scanning||this.data.changeForm)return
-    const p=detail.points[id-1]
-    this.setData({expanded:p.id},()=>wx.pageScrollTo({selector:'#route-'+p.id,duration:180}))
+    if(this.data.changeForm||this.data.busy||this.data.submitting||this.data.scanning)return
+    const ids=detail?.markerStops?.[id]
+    if(!ids?.length)return
+    if(ids.length===1)return this.jumpStop(ids[0])
+    this.setData({mapChoices:detail.points.filter(p=>ids.includes(p.id)).map(p=>({
+      id:p.id,text:p.routeNo+' · '+[p.building,p.floorName,p.name].filter(Boolean).join(' · ')
+    }))})
+  },
+  chooseMapStop(e){
+    const id=e.currentTarget.dataset.id
+    this.setData({mapChoices:[]})
+    return this.jumpStop(id)
   },
   openLocation(){
     const ref=this.data.detail?.reference
@@ -412,6 +483,10 @@ module.exports={
   openTask(e){return this.loadLive(e.currentTarget.dataset.id)},
   backToTasks(){
     if(this.data.submitting||this.data.scanning||this.data.changeForm?.uploading)return
+    if(this.data.noticeTask){
+      geo.reset(this)
+      return this.returnToInbox()
+    }
     if(this.data.personal)return this.returnPersonal()
     const stats=this.statsReturn
     this.statsReturn=null
@@ -426,9 +501,10 @@ module.exports={
     if(this.unloaded||(this.data.signedOut&&!explicit))return
     if(!taskId)this.statsReturn=null
     if(this.data.mapOpen&&taskId!==this.liveTaskId)this.setData({mapOpen:false})
+    geo.reset(this)
     this.liveTaskId=taskId
     const seq=this.seq=(this.seq||0)+1
-    this.setData({busy:true,liveError:'',scanError:'',changeForm:null,fixPoint:null,fixHint:''})
+    this.setData({mapChoices:[],busy:true,liveError:'',scanError:'',changeForm:null,fixPoint:null,fixHint:''})
     try {
       const fresh=!this.session || this.expiresAt<=Date.now()+30000
       if(fresh&&this.data.studentSession)return this.expireStudent()
@@ -471,10 +547,22 @@ module.exports={
       const date=this.data.liveDate
       let update
       if(taskId){
-        const detail=decorate(await request('/tasks/'+taskId+(managed?'?scope=managed':''),token))
+        let task
+        try{
+          task=await request('/tasks/'+taskId+(managed?'?scope=managed':''),token)
+        }catch(err){
+          if(seq!==this.seq)return
+          if(this.data.noticeTask&&[403,404].includes(err.statusCode)){
+            this.setData({busy:false})
+            return this.returnToInbox('该班次已变更或已无查看权限')
+          }
+          throw err
+        }
+        const detail=decorate(task)
         if(seq!==this.seq)return
         this.checks=this.checks||{}
         detail.points=detail.points.map(p=>preparePoint(p,this))
+        layout.arrange(detail,managed)
         update={detail,expanded:null}
       } else {
         const tasks=[]
@@ -496,6 +584,7 @@ module.exports={
     }
   },
   onUnload(){
+    geo.reset(this)
     if(this.networkListener)wx.offNetworkStatusChange?.(this.networkListener)
     this.networkListener=null
     this.pendingScan=null

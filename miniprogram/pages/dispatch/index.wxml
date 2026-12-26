@@ -43,18 +43,24 @@
       <view class="slider good {{!filter?'shift2':filter===(managed?'assigned':'review')?'shift1':''}}"></view>
       <button wx:for="{{filters}}" wx:key="label" bindtap="filterBy" data-id="{{item.id}}" class="{{filter===item.id?'ok':''}}">{{item.label}}</button>
     </view>
-    <button wx:if="{{!mapPoint}}" class="order-query" bindtap="toggleQuery">{{queryOpen?'收起筛选':queryLabel||'搜索工单号、地点或筛选日期'}}</button>
-    <view wx:if="{{!mapPoint && queryOpen}}" class="panel search-panel reveal">
-      <input class="auth-field" value="{{queryDraft.keyword}}" maxlength="60" placeholder="工单号、楼栋或点位" data-field="keyword" bindinput="editQuery" confirm-type="search" bindconfirm="applyQuery"/>
+    <view wx:if="{{!mapPoint}}" class="order-query">
+      <view class="search-box">
+        <input value="{{queryDraft.keyword}}" maxlength="60" placeholder="工单号、楼栋或点位" data-field="keyword" bindinput="editQuery" confirm-type="search" bindconfirm="applyQuery"/>
+        <button wx:if="{{queryDraft.keyword}}" bindtap="clearKeyword" aria-label="清空关键词">×</button>
+        <button wx:else bindtap="applyQuery" aria-label="搜索"><view class="search-icon"></view></button>
+      </view>
+      <button class="filter-toggle {{criteria.from || criteria.to || criteria.late?'chosen':''}}" bindtap="toggleQuery">{{queryOpen?'收起':criteria.late?'仅逾期':criteria.from || criteria.to?'日期内':'筛选'}}</button>
+    </view>
+    <view wx:if="{{!mapPoint && queryError}}" class="hint check-error">{{queryError}}</view>
+    <view wx:if="{{!mapPoint && queryOpen}}" class="query-mask" bindtap="toggleQuery"></view>
+    <view wx:if="{{!mapPoint && queryOpen}}" class="panel search-panel query-options reveal">
       <view class="search-row">
         <picker mode="date" value="{{queryDraft.from}}" data-field="from" bindchange="editQuery">{{queryDraft.from||'建单起始日'}}</picker>
         <picker mode="date" value="{{queryDraft.to}}" data-field="to" bindchange="editQuery">{{queryDraft.to||'建单截止日'}}</picker>
       </view>
-      <view wx:if="{{queryError}}" class="muted">{{queryError}}</view>
       <view class="search-row">
         <button data-field="late" class="{{queryDraft.late?'chosen':''}}" bindtap="editQuery">仅逾期</button>
-        <button data-reset="yes" bindtap="applyQuery" disabled="{{loading}}">重置</button>
-        <button class="chosen" bindtap="applyQuery" disabled="{{loading}}">查询</button>
+        <button data-reset="yes" bindtap="applyQuery">重置</button>
       </view>
     </view>
     <view class="results-wrap">
@@ -84,7 +90,7 @@
   <view wx:if="{{loading && !fading}}" class="panel muted loading-card">正在读取…</view>
   <view wx:if="{{detail}}" class="reveal">
     <view class="panel">
-      <view class="flex"><view class="place">{{detail.type}}</view><text class="badge">{{detail.label}}</text></view>
+      <view class="flex"><view class="place">{{detail.type}}</view><text class="badge state-{{detail.status}} {{detail.overdue?'dispatch-late':''}}">{{detail.label}}</text></view>
       <view class="hint">{{detail.pointName}} · {{detail.code}}</view>
       <view wx:if="{{detail.status!=='void'}}" class="steps order-progress">
         <view class="step done">已建单</view>

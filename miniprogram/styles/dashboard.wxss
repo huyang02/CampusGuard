@@ -39,9 +39,5 @@ button.circle .unread{top:0;left:auto;right:0;transform:translateX(12%)}
 .work-list .work-copy .dispatch-meta{background:transparent;padding:0;font-size:26rpx}
 .work-list .work-copy .intake-note{margin:14rpx 0;font-size:28rpx;font-weight:500}
 .work-list .k-chevron-right{width:30rpx;height:30rpx;opacity:.55}
-.work-list .state-closed{background:#e3f3eb;color:#126345}
-.work-list .state-review{background:#eaf0fd;color:#2f5281}
-.work-list .state-unassigned{background:#fff1dc;color:#894704}
-.work-list .state-void{opacity:.65}
 .steps.order-progress{margin:28rpx 0 10rpx}
 .order-progress .step{font-size:24rpx}

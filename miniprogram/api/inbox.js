@@ -2,8 +2,25 @@ const {place}=require('./campus')
 const {fadeOut,finishListFade}=require('../utils/list-fade')
 const labels={task:'巡检班次',order:'隐患工单',report:'现场上报'}
 const time=value=>new Date(Date.parse(value.replace(/(\.\d{3})\d+Z$/,'$1Z'))+28800000).toISOString().slice(0,16).replace('T',' ')
+const {decorate}=require('./task-model')
+const orderStates={unassigned:'待派单',assigned:'待整改',review:'待复查',closed:'已关闭',void:'已作废'}
+const reportStates={received:'已收到',accepted:'已受理',handling:'处理中',resolved:'已处理',rejected:'未受理',withdrawn:'已撤回'}
+const types={light:'照明故障',passage:'通道占用',other:'其他隐患'}
+function summarize(type,row){
+  if(type==='task'){
+    const task=decorate(row)
+    return {title:[task.routeName,task.coverage||task.place].filter(Boolean).join(' · '),
+      when:time(task.startAt).slice(5,10)+' '+task.shift+' · '+task.hours,
+      progress:task.label+' · 已查 '+task.checked+' / '+task.total+' 站'}
+  }
+  const order=type==='order'
+  const status=order?orderStates[row.status]:reportStates[row.progress]
+  return {title:place(row.pointName),when:[row.code,types[row.category],status].filter(Boolean).join(' · '),
+    progress:order?[row.assigneeName&&'负责人 '+row.assigneeName,row.dueAt&&(row.overdue?'已逾期 ':'截止 ')+time(row.dueAt)].filter(Boolean).join(' · '):
+      '上报时间 '+time(row.createdAt)}
+}
 const searchDefaults={keyword:'',type:'',from:'',to:'',readOnly:false}
-const empty={searchOpen:false,inboxSearch:searchDefaults,inboxCriteria:searchDefaults,searchActive:false,messages:[],messageThrough:null,messagePage:0,messageMore:false,messageError:'',messageBusy:false,messageWriting:false,fading:false}
+const empty={noticeSummary:null,noticeId:'',noticeTask:null,searchOpen:false,inboxSearch:searchDefaults,inboxCriteria:searchDefaults,searchActive:false,messages:[],messageThrough:null,messagePage:0,messageMore:false,messageError:'',messageBusy:false,messageWriting:false,fading:false}
 
 module.exports=request=>({
   openInbox(){
@@ -75,7 +92,7 @@ module.exports=request=>({
       if(!visible())return
       const rows=result.items.map(n=>({...n,title:place(n.title),label:labels[n.targetType]||'站内消息',time:time(n.createdAt)}))
       if(delta)wx.pageScrollTo?.({scrollTop:0,duration:0})
-      this.setData({messages:rows,messageThrough:page===1?rows[0]?.createdAt||null:messageThrough,shownUnreadOnly:unreadOnly,fading:false,messageError:'',messagePage:page,unreadCount:result.unreadCount,
+      this.setData({noticeId:'',noticeSummary:null,messages:rows,messageThrough:page===1?rows[0]?.createdAt||null:messageThrough,shownUnreadOnly:unreadOnly,fading:false,messageError:'',messagePage:page,unreadCount:result.unreadCount,
         messageBusy:false,messageMore:result.items.length>0&&page*20<result.total})
     }catch(err){
       if(fade)await fade
@@ -109,16 +126,50 @@ module.exports=request=>({
     if(this.data.messageBusy||!this.session)return
     const item=this.data.messages.find(n=>n.id===e.currentTarget.dataset.id)
     if(!item)return
-    if(!item.read){
-      if(!await this.markMessages({ids:[item.id]}))return
-      const messages=this.data.messages.map(n=>n.id===item.id?{...n,read:true}:n)
-      this.setData({messages:messages.filter(n=>!this.data.unreadOnly||!n.read),
-        unreadCount:Math.max(0,this.data.unreadCount-1)})
+    const closing=this.data.noticeId===item.id
+    if(!item.read&&!await this.markMessages({ids:[item.id]}))return
+    const messages=this.data.messages.map(n=>n.id===item.id?{...n,read:true}:n)
+    this.setData({noticeSummary:null,noticeId:closing?'':item.id,
+      messages:messages.filter(n=>!this.data.unreadOnly||!n.read||(!closing&&n.id===item.id)),
+      unreadCount:Math.max(0,this.data.unreadCount-(item.read?0:1))})
+    if(closing)return this.data.unreadOnly?this.loadInbox():undefined
+    const path={task:'/tasks/',report:'/reports/',order:'/orders/'}[item.targetType]
+    if(!path)return this.setData({noticeSummary:{error:'暂无关联记录'}})
+    const token=this.session,seq=this.messageSeq
+    const attempt=this.summaryAttempt={}
+    const current=()=>this.summaryAttempt===attempt&&this.session===token&&seq===this.messageSeq&&this.data.noticeId===item.id
+    try{
+      const scope=item.targetType==='task'&&item.scope==='managed'?'?scope=managed':''
+      const row=await request(path+item.targetId+scope,token)
+      if(current())this.setData({noticeSummary:summarize(item.targetType,row)})
+    }catch(err){
+      if(!current())return
+      if(err.statusCode===401)return this.inboxFailure(err)
+      const denied=[403,404].includes(err.statusCode)
+      this.setData({noticeSummary:{error:denied?'记录已变更或无权查看':'暂时无法读取进度，可收起后重试'}})
     }
+  },
+  returnToInbox(messageError=''){
+    const {scroll,...previous}=this.data.noticeTask
+    if(messageError)this.summaryAttempt=null
+    this.liveTaskId=null
+    this.workDirty=true
+    this.setData({...previous,...(messageError?{noticeSummary:{error:messageError}}:{}),noticeTask:null,detail:null,expanded:null,mapOpen:false,liveError:'',messageError,
+      liveTab:2,inboxOpen:true},()=>wx.pageScrollTo?.({scrollTop:scroll,duration:0}))
+  },
+  async followMessage(e){
+    if(this.data.messageBusy||!this.session)return
+    const item=this.data.messages.find(n=>n.id===this.data.noticeId&&n.id===e.currentTarget.dataset.id)
+    if(!item)return
     const managed=item.scope==='managed'
     if(item.targetType==='task'){
-      this.setData({...empty,liveTab:0,inboxOpen:false,managed,activeRole:'',tasks:[]})
-      return this.loadLive(item.targetId)
+      const {activeRole,managed:previous,roleLabel,student,worker,inspector,dualRole,binding}=this.data
+      const noticeTask={activeRole,managed:previous,roleLabel,student,worker,inspector,dualRole,binding,scroll:this.scrollTop||0}
+      this.setData({noticeTask,liveTab:0,inboxOpen:false,managed,activeRole:''})
+      wx.pageScrollTo?.({scrollTop:0,duration:0})
+      await this.loadLive(item.targetId)
+      if(this.data.noticeTask&&!this.data.detail)this.returnToInbox(this.data.liveError||'该班次已不可查看')
+      return
     }
     const page=item.targetType==='report'?'intake':item.targetType==='order'?'dispatch':''
     if(!page)return this.setData({messageError:'该消息暂无可打开的详情'})

@@ -3,6 +3,14 @@ const {decorate}=require('./task-model')
 const {request}=require('./transport')
 const dateOf=ms=>new Date(ms+28800000).toISOString().slice(0,10)
 const shift=(date,n)=>dateOf(Date.parse(date+'T00:00:00Z')+n*86400000)
+function submissionState(row,task){
+  const point=task?.points?.find(p=>p.id===row.stop)
+  if(!point)return '无法核对'
+  if(point.status==='inspected')return '已实查'
+  if(point.status==='blocked')return '已登记无法进入'
+  if(point.version!==row.version)return '点位已变化'
+  return '暂未查到'
+}
 const top=()=>wx.pageScrollTo({scrollTop:0,duration:0})
 
 module.exports={
@@ -40,7 +48,7 @@ module.exports={
     const active=()=>this.personalSeq===seq&&this.session===token&&this.data.personal&&!this.unloaded
     if(panel.tab==='drafts'){
       const {rows,error}=drafts.list(this)
-      return this.setData({personal:{...panel,rows,total:rows.length,error,loading:false,editing:!!panel.editing&&rows.length>0}})
+      return this.setData({personal:{...panel,rows,total:rows.length,error,loading:false,hasPending:rows.some(r=>r.awaiting),editing:!!panel.editing&&rows.length>0}})
     }
     this.setData({personal:{...panel,rows:[],total:0,loading:true,error:''}})
     try{
@@ -59,19 +67,46 @@ module.exports={
       this.setData({personal:{...panel,loading:false,rows:[],total:0,error:err.message}})
     }
   },
+  async checkSubmissions(){
+    const panel=this.data.personal
+    if(panel?.tab!=='drafts'||panel.loading||panel.editing||this.data.busy||!this.session||!this.data.inspector)return
+    const tasks=[...new Set(panel.rows.filter(r=>r.awaiting).map(r=>r.id))]
+    if(!tasks.length)return
+    const seq=this.personalSeq=(this.personalSeq||0)+1,token=this.session,owner=this.draftOwner
+    const active=()=>this.personalSeq===seq&&this.session===token&&this.draftOwner===owner&&
+      this.data.personal?.tab==='drafts'&&!this.unloaded
+    this.setData({personal:{...panel,loading:true}})
+    const results=new Map()
+    // Read each shift once. Keep local evidence until the user opens the point.
+    while(tasks.length&&active()){
+      await Promise.all(tasks.splice(0,3).map(async id=>{
+        try{
+          const task=await request('/tasks/'+id,token)
+          if(task.id===id)results.set(id,task)
+        }catch{/* A failed read must never be treated as a missing submission. */}
+      }))
+    }
+    if(!active())return
+    const rows=panel.rows.map(row=>row.awaiting?{...row,label:submissionState(row,results.get(row.id))}:row)
+    this.setData({personal:{...panel,rows,loading:false}})
+  },
   manageDrafts(){
     const panel=this.data.personal
-    if(!this.data.busy&&panel?.tab==='drafts')this.setData({personal:{...panel,editing:!panel.editing}})
+    if(!this.data.busy&&panel?.tab==='drafts'&&!panel.loading)this.setData({personal:{...panel,editing:!panel.editing}})
   },
   discardDraft(row,panel){
     const owner=this.draftOwner
     if(!owner||!this.session||!row.stop)return
-    wx.showModal({title:'删除本机草稿？',content:row.name+' 的填写内容和未上传照片将从本机移除，已提交记录不受影响。',
+    wx.showModal({title:'删除本机草稿？',content:row.name+(row.block?'「无法进入」':'「巡检检查项」')+' 的填写内容和未上传照片将从本机移除，已提交记录不受影响。',
       confirmText:'删除',confirmColor:'#b42318',success:result=>{
         if(!result.confirm||this.unloaded||this.draftOwner!==owner||this.data.personal?.tab!=='drafts'||!this.data.personal.editing)return
-        const latest=drafts.list(this).rows.find(r=>r.stop===row.stop)
+        const latest=drafts.list(this).rows.find(r=>r.rowKey===row.rowKey)
         if(!latest||latest.saved!==row.saved){
           wx.showToast({title:'草稿已变化，请重新核对',icon:'none'})
+          return this.loadPersonal()
+        }
+        if(row.block){
+          if(!drafts.clearForm(drafts.blockKey(this,row.stop)))return wx.showToast({title:'清理失败，请重试',icon:'none'})
           return this.loadPersonal()
         }
         if(!drafts.clear(this,{id:row.stop}))return wx.showToast({title:'清理失败，请重试',icon:'none'})
@@ -97,10 +132,18 @@ module.exports={
       this.setData({managed:panel.previousManaged,personal:{...panel,error:this.data.liveError||'当前岗位无法查看这条记录'}})
       return
     }
-    const stop=detail.points.find(p=>p.id===row.stop)
-    this.setData({liveTab:0,expanded:stop?.id||null,scanError:'',mapOpen:false},
+    const stop=require('./route-layout').reveal(detail,row.stop)
+    this.setData({detail,liveTab:0,expanded:stop?.id||null,scanError:'',mapOpen:false},
       ()=>stop?wx.pageScrollTo({selector:'#route-'+stop.id,duration:0}):top())
     if(stop?.inspectionId)return this.readRecord()
+    if(stop&&!row.block)this.locateExpanded()
+    if(row.block&&stop){
+      if(stop.operation==='block'){
+        await this.beginChange()
+        if(this.data.changeForm?.photos.some(p=>p.localId))return this.resumeConnection()
+      }else if(stop.status!=='blocked')wx.showToast({title:'当前点位无法登记',icon:'none'})
+      return
+    }
     if(stop?.editable&&!stop.provisional&&stop.items.some(i=>i.photos.some(p=>p.localId&&p.retryOnConnect)))
       return this.resumeConnection()
     if(row.stop&&!stop)wx.showToast({title:'点位已不在本人任务中',icon:'none'})
@@ -110,7 +153,7 @@ module.exports={
     this.liveTaskId=null
     this.seq++
     this.workDirty=true
-    this.setData({liveTab:3,managed:panel.previousManaged,detail:null,expanded:null,liveError:'',busy:false})
+    this.setData({liveTab:3,managed:panel.previousManaged,detail:null,expanded:null,changeForm:null,liveError:'',busy:false})
     await this.loadPersonal()
     if(this.data.personal)wx.pageScrollTo({scrollTop:this.personalScroll||0,duration:0})
   }

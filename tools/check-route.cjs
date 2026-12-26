@@ -12,6 +12,68 @@ async function checkWidth(page,width,stage) {
   console.log('PASS '+stage+' '+layout.width+' CSS px')
 }
 
+async function testBuildings(p,width){
+  await p.reload()
+  await p.evaluate(()=>{
+    const task={id:'81',areaName:'演示校区',routeName:'消防通道巡检',buildingNames:['教学楼 A 栋','教学楼 B 栋'],
+      shiftKey:'AM',checked:2,total:5,startAt:'2030-01-07T00:00:00Z',dueAt:'2030-01-07T04:00:00Z',status:'in_progress'}
+    const points=['出口','北门','走廊','西侧楼梯','大厅'].map((name,i)=>({
+      id:String(i+1),name,seq:i+1,buildingId:i===1||i===3?'3':'2',floorName:['一楼','三楼','二楼','一楼','十楼'][i],
+      buildingName:task.buildingNames[i===1||i===3?1:0],latitude:32,longitude:[119,119.01,119.02,119.01,119.03][i],
+      version:1,status:i===0||i===4?'inspected':'pending',abnormal:i===0,actions:i===0||i===4?[]:['verify'],
+      items:[{key:'passage',name:'消防通道',standard:'保持畅通',minAbnormalPhotos:1}]
+    }))
+    wx.setStorageSync('campus:wechat:remembered',true)
+    wx.login=o=>o.success({code:'test'})
+    wx.getLocation=o=>o.fail()
+    wx.request=o=>{
+      const route=o.url.split('/api/v1')[1].split('?')[0]
+      const data={
+        '/sessions/wechat':{sessionToken:'test'},
+        '/me':{id:'1',name:'林澈',grants:[{role:'inspector'}],binding:'approved'},
+        '/tasks':{items:[task,{...task,id:'82',routeName:'照明巡检'}],total:2},
+        '/tasks/81':{...task,points},'/tasks/82':{...task,id:'82',routeName:'照明巡检',points:[points[2]]}
+      }[route]
+      o.success({statusCode:200,data})
+    }
+    show('/pages/home/index?mode=live')
+  })
+  const tap=(name,id='')=>p.locator('[data-tap='+name+']'+(id?'[data-id="'+id+'"]':'')+':visible').click()
+  await p.getByText('早班 · 消防通道巡检',{exact:true}).first().waitFor()
+  assert.equal(await p.locator('[data-tap=openTask]:visible').count(),2)
+  await tap('openTask','82')
+  assert.equal(await p.evaluate(()=>current.p.data.detail.markers.length),1)
+  await tap('backToTasks')
+  await tap('openTask','81')
+  const floors=()=>p.locator('.floor-label:visible').allTextContents()
+  assert.deepEqual(await floors(),['一楼','三楼'])
+  await p.waitForTimeout(450)
+  await checkWidth(p,width,'buildings')
+  await p.screenshot({path:'.vendor/buildings-'+width+'.png'})
+  const inset=await p.locator('.building-head.building-active:visible').evaluate(el=>{
+    const bounds=el.closest('.building-tabs').nextElementSibling.getBoundingClientRect()
+    const rect=el.getBoundingClientRect()
+    const tabs=el.closest('.building-tabs').getBoundingClientRect()
+    return {left:rect.left-bounds.left,right:bounds.right-rect.right,overflow:Math.max(tabs.left-rect.left,rect.right-tabs.right)}
+  })
+  assert.ok(inset.left>=10&&inset.right>=10&&inset.overflow<0.1,JSON.stringify(inset))
+  await tap('goNext')
+  assert.equal(await p.evaluate(()=>current.p.data.expanded),'2')
+  await p.locator('[data-key=b3]:visible').click()
+  assert.equal(await p.evaluate(()=>current.p.data.expanded),null)
+  await p.locator('[data-key=b2]:visible').click()
+  assert.deepEqual(await floors(),['一楼','二楼','十楼'])
+  await tap('toggleMap')
+  await p.evaluate(()=>current.p.selectStop({detail:{markerId:2}}))
+  assert.equal(await p.locator('[data-tap=chooseMapStop]:visible').count(),2)
+  await tap('chooseMapStop','4')
+  assert.equal(await p.evaluate(()=>current.p.data.expanded),'4')
+  assert.equal(await p.locator('#route-4:visible').count(),1)
+  await p.evaluate(()=>current.p.selectStop({detail:{markerId:3}}))
+  assert.equal(await p.evaluate(()=>current.p.data.expanded),'3')
+  await tap('backToTasks')
+}
+
 async function testChanges(page,width){
   await page.reload()
   await page.evaluate(()=>{
@@ -22,7 +84,13 @@ async function testChanges(page,width){
     wx.setStorageSync('campus:wechat:remembered',true)
     wx.login=opts=>opts.success({code:'test'})
     wx.chooseMedia=opts=>opts.success({tempFiles:[{tempFilePath:'/assets/before.svg',size:100}]})
-    wx.uploadFile=opts=>opts.success({statusCode:200,data:JSON.stringify({fileId:'91',expiresAt:'2099-01-01T00:00:00Z'})})
+    wx.onNetworkStatusChange=fn=>{window.reconnectBlock=fn}
+    let uploadId
+    wx.uploadFile=opts=>{
+      if(!uploadId){uploadId=opts.formData.requestId;return opts.fail()}
+      if(uploadId!==opts.formData.requestId)throw Error('Wrong upload retry')
+      opts.success({statusCode:200,data:JSON.stringify({fileId:'91',expiresAt:'2099-01-01T00:00:00Z'})})
+    }
     let retry
     wx.request=opts=>{
       const managed=opts.url.includes('scope=managed')
@@ -70,14 +138,24 @@ async function testChanges(page,width){
   await visible('请填写现场情况或调度原因')
   await page.locator('textarea:visible').fill('防火门上锁，无法进入')
   await click('changePhoto')
+  await visible('待上传')
+  await page.evaluate(()=>window.reconnectBlock({isConnected:true}))
   await visible('已暂存')
   await page.waitForTimeout(410)
   await checkWidth(page,width,'block')
   await page.screenshot({path:'.vendor/block-'+width+'.png'})
   await click('confirmChange')
   await visible('无法连接服务器，请检查网络后重试')
+  await page.evaluate(()=>show('/pages/home/index?mode=live'))
+  await click('openTask')
+  await click('toggleStop')
+  await click('beginChange')
+  await visible('已恢复本机草稿')
+  await visible('已暂存')
+  assert.equal(await page.locator('textarea:visible').inputValue(),'防火门上锁，无法进入')
   await click('confirmChange')
   await visible('无法进入 · 等待调度')
+  assert.equal(await page.evaluate(()=>Object.keys(localStorage).some(k=>k.endsWith(':block:72'))),false)
   await click('backToTasks')
   await page.locator('[data-scope=managed]:visible').click()
   await visible('辖区班次')
@@ -117,11 +195,16 @@ async function run() {
           id:String(index+1),name,status:index?'pending':'inspected',version:0,actions:index?['verify']:[],
           items:[{key:'passage',name:'消防通道',standard:'通道保持畅通，疏散标识清晰可见。',minAbnormalPhotos:1}]
         }))
-        if(restoring)Object.assign(points[1],{status:'verified',actions:['fill'],version:1})
+        if(restoring)Object.assign(points[1],{latitude:32,longitude:119,status:'verified',actions:['fill'],version:1})
         wx.setStorageSync('campus:wechat:remembered',true)
         wx.login=opts=>opts.success({code:'test'})
         wx.scanCode=opts=>opts.success({result:'test-qr'})
-        wx.getLocation=o=>o.fail({errMsg:'cancelled'})
+        window.locationCalls=0
+        wx.getLocation=o=>{
+          window.locationCalls++
+          if(!restoring)return o.fail({errMsg:'cancelled'})
+          o.success({latitude:32,longitude:119,accuracy:17})
+        }
         wx.onNetworkStatusChange=fn=>{window.networkChanged=fn}
         wx.chooseMedia=opts=>opts.success({tempFiles:[{tempFilePath:'/assets/before.svg',size:100}]})
         wx.env={USER_DATA_PATH:'wxfile://usr'}
@@ -156,6 +239,7 @@ async function run() {
           }
           if(route==='/task-points/2/submit'){
             const {version,items}=opts.data
+            if(opts.data.accuracy!==17||'latitude' in opts.data||'longitude' in opts.data)throw Error('Missing optional fix')
             if(version!==1||items[0].note!=='楼梯口堆放纸箱'||items[0].fileIds[0]!=='22')throw Error('Wrong submission')
             if(!submitted){submitted=JSON.stringify(opts.data);return opts.fail()}
             if(JSON.stringify(opts.data)!==submitted)throw Error('Changed retry')
@@ -198,6 +282,8 @@ async function run() {
       await p.locator('[data-tap=openLocation]:visible').click()
       assert.equal(await p.evaluate(()=>opened.name.includes('综合楼')),true)
       await toggleMap.click()
+      assert.equal(await p.evaluate(()=>window.locationCalls),0)
+      await p.evaluate(()=>Object.assign(current.p.data.detail.points[1],{latitude:32,longitude:119}))
       const row=p.locator('[data-tap=toggleStop]:visible').nth(1)
       await row.click()
       const check=p.getByText('通道保持畅通',{exact:false}).filter({visible:true})
@@ -205,8 +291,9 @@ async function run() {
       await p.waitForTimeout(410)
       await checkWidth(p,width,'route')
       await p.screenshot({path:'.vendor/route-'+width+'.png'})
-      await p.locator('[data-tap=locateOnce]:visible').click()
-      await p.getByText('未取得有效定位，仍可直接扫码').filter({visible:true}).waitFor()
+      assert.equal(await p.evaluate(()=>window.locationCalls),1)
+      assert.equal(await p.locator('.stop-distance:visible').count(),0)
+      assert.equal(await p.locator('[data-tap=locateOnce]:visible').count(),0)
       await p.locator('[data-tap=scanLive]:visible').click()
       await p.getByText('点位已核验，尚未提交检查结果').filter({visible:true}).waitFor()
       assert.equal(await p.locator('[data-tap=scanLive]:visible').count(),0)
@@ -255,6 +342,8 @@ async function run() {
       assert.equal(await p.locator('textarea:visible').inputValue(),'楼梯口堆放纸箱')
       await p.evaluate(()=>{wx.uploadFile=o=>o.success({statusCode:200,data:JSON.stringify({fileId:'22',expiresAt:'2099-01-01T00:00:00Z'})})})
       await p.getByText('拍摄现场照片').filter({visible:true}).click()
+      await p.getByText('距点位约 0 米',{exact:false}).filter({visible:true}).first().waitFor()
+      assert.equal(await p.getByText('定位精度约',{exact:false}).filter({visible:true}).count(),0)
       await submit.click()
       await p.getByText('重试提交').filter({visible:true}).waitFor()
       await p.evaluate(()=>window.networkChanged({isConnected:true}))
@@ -266,7 +355,9 @@ async function run() {
       await p.waitForTimeout(410)
       await checkWidth(p,width,'receipt')
       await p.screenshot({path:'.vendor/receipt-'+width+'.png'})
-      await row.click()
+      await p.locator('#route-2 [data-tap=goNext]:visible').click()
+      assert.equal(await p.evaluate(()=>current.p.data.expanded),'3')
+      await p.locator('[data-tap=toggleStop][data-id="3"]:visible').click()
       assert.equal(await check.count(),0)
       await p.locator('[data-tap=backToTasks]:visible').click()
       await p.locator('[data-tap=openTask]:visible').click()
@@ -278,6 +369,7 @@ async function run() {
       await p.getByText('楼梯口堆放纸箱',{exact:true}).filter({visible:true}).waitFor()
       assert.equal(await check.count(),0)
       await testChanges(p,width)
+      await testBuildings(p,width)
       assert.deepEqual(errors,[])
     }
     console.log('PASS live route: small, standard and large screens, overnight, expand/collapse, back')

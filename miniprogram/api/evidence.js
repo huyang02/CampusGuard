@@ -2,58 +2,27 @@ const {upload}=require('./transport')
 const key=()=>Date.now()+'-'+Math.random()
 
 const files=require('./drafts')
-const unavailable='无法保存本机草稿，请在离开前提交'
-function release(old,next=[]){
-  for(const p of old?.photos||[])if(p.localId&&!next.some(n=>n.localId===p.localId))files.release(p.localId)
-}
-function clear(id,requestId){
-  if(!id)return
-  try{
-    const old=wx.getStorageSync(id)
-    if(requestId&&old?.pending?.requestId!==requestId)return false
-    wx.removeStorageSync(id)
-    release(old)
-    return true
-  }catch{return false}
-}
+const {clearForm:clear}=files
 function save(page){
   const id=page.formKey
   if(!id||page.gone||!page.session)return
   const {photos,compose,note,category,pointId,reason,detail}=page.data
   const fields=compose?{note,category,pointId}:{reason,version:detail.version}
-  const stored=photos.filter(p=>p.fileId||p.localId).map(p=>p.fileId?
-    {fileId:p.fileId,expiresAt:p.expiresAt}:{localId:p.localId})
-  try{
-    const old=wx.getStorageSync(id)
-    wx.setStorageSync(id,{...fields,photos:stored,pending:page.pending||null})
-    release(old,stored)
-    page.setData({formHint:stored.length<photos.length?'有照片仅在本页可用，请重试上传':'草稿已存到本机'})
-    return true
-  }catch{page.setData({formHint:unavailable});return false}
+  const formHint=files.saveForm(id,fields,photos,page.pending)
+  page.setData({formHint})
+  return formHint!==files.formUnavailable
 }
 function restore(page,id,locations){
   page.formKey=id
   page.pending=null
   page.setData({formHint:''})
   if(!id)return
-  try{
-    const old=wx.getStorageSync(id)
-    if(!old)return
-    if(!locations&&old.version!==page.data.detail.version){clear(id);return}
-    const photos=[]
-    for(const p of old.photos){
-      if(p.fileId){
-        if(Date.parse(p.expiresAt)<=Date.now())continue
-        photos.push({...p,requestId:'uploaded-'+p.fileId})
-      }else{
-        const local=files.restoreFile(p,photos.length)
-        if(local)photos.push({...local,failed:true})
-      }
-    }
-    const fields=locations?{note:old.note,category:old.category,pointId:locations.some(p=>p.id===old.pointId)?old.pointId:''}:{reason:old.reason}
-    page.pending=old.pending
-    page.setData({...fields,photos,formHint:photos.length<old.photos.length?'部分照片已过期或丢失，请补拍':'已恢复本机草稿'})
-  }catch{page.setData({formHint:unavailable})}
+  const old=files.readForm(id,locations?undefined:page.data.detail.version)
+  if(!old)return
+  if(old.error)return page.setData({formHint:old.error})
+  const fields=locations?{note:old.note,category:old.category,pointId:locations.some(p=>p.id===old.pointId)?old.pointId:''}:{reason:old.reason}
+  page.pending=old.pending
+  page.setData({...fields,photos:old.photos,formHint:old.formHint})
 }
 function previewLocal(e){
   const photo=this.data.photos.find(p=>p.requestId===e.currentTarget.dataset.id)

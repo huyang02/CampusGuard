@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "CampusGuard 校园安全巡检业务接口",
-    "version": "2.12.0",
+    "version": "2.14.0",
     "description": "设计评审用，未部署。以服务端当前账号判定权限。ID 为字符串，日期范围两端含当日，时间戳携带时区偏移。写操作重试复用 requestId。"
   },
   "servers": [
@@ -5205,6 +5205,17 @@
             "type": "string",
             "maxLength": 100,
             "minLength": 1
+          },
+          "routeName": {
+            "type": "string",
+            "description": "排班时引用的路线版本名称，直接配置点位的班次可省略"
+          },
+          "buildingNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "当前范围可见的楼栋，按首次到达顺序去重"
           }
         },
         "required": [
@@ -5337,6 +5348,19 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 20100000
+          },
+          "buildingId": {
+            "type": "string"
+          },
+          "buildingName": {
+            "type": "string"
+          },
+          "floorName": {
+            "type": "string"
+          },
+          "abnormal": {
+            "type": "boolean",
+            "description": "实查中至少一项异常"
           }
         },
         "required": [
@@ -5420,6 +5444,17 @@
             "type": "string",
             "maxLength": 100,
             "minLength": 1
+          },
+          "routeName": {
+            "type": "string",
+            "description": "排班时引用的路线版本名称，直接配置点位的班次可省略"
+          },
+          "buildingNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "当前范围可见的楼栋，按首次到达顺序去重"
           }
         },
         "required": [
@@ -6686,6 +6721,18 @@
               "$ref": "#/components/schemas/ItemResult"
             },
             "minItems": 1
+          },
+          "accuracy": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100000,
+            "description": "可选，扫码未附定位时补充精度（米），原定位不会被覆盖"
+          },
+          "distance": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 20100000,
+            "description": "可选，距点位米数，须同时附精度"
           }
         },
         "required": [

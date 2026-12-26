@@ -17,56 +17,86 @@ function bounds(markers){
 }
 function routeMap(task){
   const fallback=reference(task.areaName)
-  const markers=[],lines=[],points=task.points||[]
+  const markers=[],lines=[],points=task.points||[],markerStops={}
+  const clusters=[]
   let prev
   points.forEach((p,i)=>{
     const pos=coordinate(p)
     if(pos){
-      const existing=markers.find(m=>distance(m,pos)<5)
-      if(existing){
-        existing.callout.content=existing.callout.content.length>16?existing.callout.content.split('…')[0]+'…':existing.callout.content+'、'+(i+1)
-        if(p.status!=='inspected')existing.callout.bgColor='#21272e'
+      let cluster=clusters.find(m=>distance(m.pos,pos)<5)
+      if(!cluster){
+        cluster={pos,id:i+1,stops:[],numbers:[]}
+        clusters.push(cluster)
       }
-      else markers.push(marker(i+1,pos,'站点 '+(i+1),p.status==='inspected'?'#11786b':'#21272e'))
+      cluster.stops.push(p)
+      cluster.numbers.push(i+1)
       if(prev&&distance(prev,pos)>=5)lines.push({points:[prev,pos],color:'#11786b',width:3,dottedLine:true})
     }
     prev=pos
   })
+  for(const {pos,id,stops,numbers} of clusters){
+    markerStops[id]=stops.map(p=>p.id)
+    const abnormal=stops.some(p=>p.abnormal||p.status==='blocked')
+    const pending=stops.some(p=>p.status!=='inspected')
+    const verified=stops.some(p=>p.status==='verified')
+    const status=abnormal?'异常':verified?'已核验':pending?'待查':'已查'
+    const label=numbers.length>3?numbers[0]+' 等 '+numbers.length+' 站':numbers.join('、')
+    markers.push(marker(id,pos,status+' '+label,abnormal?'#b53d2e':verified?'#124c99':pending?'#854502':'#48515f'))
+  }
   const exact=markers.length>0
   if(!exact&&fallback)markers.push(marker(1,coordinate(fallback),'综合楼区域 · 参考','#116852'))
   const center=coordinate(markers[0])
   const missing=points.filter(p=>!coordinate(p)).length
   return {reference:exact?{...center,scale:18,name:points[markers[0].id-1].name}:fallback,
-    markers,lines,bounds:bounds(markers),mapTip:!exact?'综合楼区域参考点，楼内按下方顺序巡检。':
+    markers,lines,markerStops,bounds:bounds(markers),mapTip:!exact?'综合楼区域参考点，楼内按下方顺序巡检。':
       (missing?missing+' 个未标定点位仅在列表显示。':'')+(lines.length?'虚线表示巡检顺序。':'')}
 }
-function capture(page,e){
-  const id=e.currentTarget.dataset.id,point=page.data.detail?.points.find(p=>p.id===id)
-  if(!point?.canScan||page.data.scanning)return
-  const seq=page.seq,now=Date.now(),ref=coordinate(point)
-  page.fix=null
-  page.setData({fixPoint:id,fixHint:'正在定位，也可以直接扫码'})
+function reset(page){
+  clearTimeout(page.fixExpiry)
+  clearTimeout(page.fixTimer)
+  page.fix=page.fixRequest=null
+}
+function capture(page,id){
+  reset(page)
+  const point=page.data.detail?.points.find(p=>p.id===id)
+  const ref=coordinate(point)
+  const after=point?.editable&&point.status==='verified'
+  if(!ref||page.data.managed||!page.session||page.data.scanning||page.data.submitting||
+    point.accuracy||(!point.canScan&&!after)||page.data.expanded!==id)return
+  const seq=page.seq,token=page.session,request={version:point.version}
+  page.fixRequest=request
   const finish=r=>{
-    if(page.seq!==seq||page.unloaded||page.data.fixPoint!==id||page.data.scanning||page.fixRequest!==now)return
+    if(page.fixRequest!==request)return
+    clearTimeout(page.fixTimer)
     page.fixRequest=null
+    const active=()=>page.seq===seq&&!page.unloaded&&page.session===token&&page.data.expanded===id
+    if(!active()||page.data.submitting||page.data.changeForm)return
     const pos=coordinate(r)
     const raw=r?.horizontalAccuracy>0?r.horizontalAccuracy:r?.accuracy
-    if(!pos||!Number.isFinite(raw)||raw<=0||raw>100000){
-      page.setData({fixHint:'未取得有效定位，仍可直接扫码'})
-      return
-    }
-    const accuracy=Math.ceil(raw),meters=ref?distance(pos,ref):null
-    page.fix={id,version:point.version,seq,at:Date.now(),accuracy,meters}
-    page.setData({fixHint:(ref?'距点位约 '+meters+' 米':'点位未标定')+' · 定位精度约 '+accuracy+' 米'})
+    if(!pos||!Number.isFinite(raw)||raw<=0||raw>100000)return
+    const meters=distance(pos,ref)
+    const fix=page.fix={id,version:request.version,seq,at:Date.now(),accuracy:Math.ceil(raw),meters}
+    page.setData({fixPoint:id,fixHint:'距点位约 '+meters+' 米'})
+    page.fixExpiry=setTimeout(()=>{
+      if(!active()||page.fix!==fix)return
+      page.fix=null
+      page.setData({fixPoint:null,fixHint:''})
+    },60000)
+    page.fixExpiry.unref?.()
   }
-  page.fixRequest=now
-  const timer=setTimeout(()=>finish(null),6000)
-  const end=r=>{clearTimeout(timer);finish(r)}
-  try{wx.getLocation({type:'gcj02',success:end,fail:()=>end(null)})}catch{end(null)}
+  page.fixTimer=setTimeout(()=>finish(null),6000)
+  page.fixTimer.unref?.()
+  try{wx.getLocation({type:'gcj02',success:finish,fail:()=>finish(null)})}catch{finish(null)}
+}
+// A fix can arrive while the camera or verification request is open.
+function verified(page,point){
+  if(point.accuracy){reset(page);return}
+  if(page.fixRequest)page.fixRequest.version=point.version
+  if(page.fix?.id===point.id)page.fix.version=point.version
 }
 function evidence(page,point){
   const f=page.fix
   if(!f||page.seq!==f.seq||point.id!==f.id||point.version!==f.version||Date.now()-f.at>60000)return {}
   return {accuracy:f.accuracy,...(f.meters==null?{}:{distance:f.meters})}
 }
-module.exports={coordinate,distance,marker,bounds,routeMap,capture,evidence}
+module.exports={coordinate,distance,marker,bounds,routeMap,capture,verified,reset,evidence}

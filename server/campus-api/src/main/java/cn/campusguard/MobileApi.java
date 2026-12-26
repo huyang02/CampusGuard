@@ -619,7 +619,18 @@ public class MobileApi {
 
     private List<Map<String,Object>> rows(Filter f) {
         var rows=db.tasks(f);
-        rows.forEach(MobileApi::flags);
+        for(var row:rows){
+            flags(row);
+            // Use only visible stops, preserving first visit order even for partial assignments.
+            var ordered=new TreeMap<Integer,String>();
+            try {
+                var stops=json.readTree(row.remove("buildingStops").toString());
+                stops.fields().forEachRemaining(entry->{
+                    if(entry.getValue().isTextual())ordered.put(Integer.valueOf(entry.getKey()),entry.getValue().asText());
+                });
+            } catch(java.io.IOException e){throw new IllegalStateException(e);}
+            row.put("buildingNames",new LinkedHashSet<>(ordered.values()));
+        }
         return rows;
     }
 

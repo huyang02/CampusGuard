@@ -64,7 +64,7 @@ module.exports=()=>({
       return this.data.detail?this.read(this.data.detail.id):this.list()
     }
   },
-  onUnload(){this.finishListFade();this.seq++;this.gone=true;this.session=null},
+  onUnload(){clearTimeout(this.queryTimer);this.finishListFade();this.seq++;this.gone=true;this.session=null},
   async start(){
     const seq=++this.seq
     this.setData({loading:true,error:''})
@@ -132,22 +132,32 @@ module.exports=()=>({
     return this.list()
   },
   toggleQuery(){
-    this.setData({queryOpen:!this.data.queryOpen,queryDraft:{...this.data.criteria},queryError:''})
+    this.setData({queryOpen:!this.data.queryOpen})
+  },
+  clearKeyword(){
+    this.setData({queryDraft:{...this.data.queryDraft,keyword:''}})
+    return this.applyQuery()
   },
   editQuery(e){
     const field=e.currentTarget.dataset.field
     const value=field==='late'?!this.data.queryDraft.late:e.detail.value
     this.setData({queryDraft:{...this.data.queryDraft,[field]:value},queryError:''})
+    clearTimeout(this.queryTimer)
+    if(field==='keyword'){
+      this.queryTimer=setTimeout(()=>this.applyQuery(),220)
+    }else return this.applyQuery()
   },
   applyQuery(e){
-    if(!this.session||this.data.loading)return
-    const criteria=e.currentTarget.dataset.reset?emptyQuery():{...this.data.queryDraft}
+    clearTimeout(this.queryTimer)
+    if(!this.session||this.data.detail||this.data.opening||this.data.mapView)return
+    const reset=e?.currentTarget?.dataset.reset
+    const criteria=reset?emptyQuery():{...this.data.queryDraft}
     criteria.keyword=criteria.keyword.trim()
     const {keyword,from,to,late}=criteria
     if(keyword&&!searchPlace(keyword))return this.setData({queryError:'请输入工单号或地点'})
     if(from&&to&&from>to)return this.setData({queryError:'开始日期不能晚于结束日期'})
     const queryLabel=[keyword,from&&from+' 起',to&&to+' 止',late&&'已逾期'].filter(Boolean).join(' · ')
-    this.setData({criteria,queryLabel,queryOpen:false,queryError:'',error:''})
+    this.setData({criteria,queryLabel,...(reset?{queryDraft:criteria,queryOpen:false}:{}),queryError:'',error:''})
     return this.list(false,{filter:queryLabel?'':this.data.filters[0].id})
   },
   filterBy(e){

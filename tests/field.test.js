@@ -17,17 +17,17 @@ function fixture(t){
 test('定位只附距离和精度，拒绝、过期、跨点位及迟到结果均不复用',t=>{
   const {page,p}=fixture(t)
   wx.getLocation=o=>o.success({latitude:32.01,longitude:119,horizontalAccuracy:400})
-  page.locateOnce(event)
+  page.locateExpanded()
   assert.deepEqual(geo.evidence(page,p),{accuracy:400,distance:1112})
   assert.deepEqual(geo.evidence(page,{...p,id:'202'}),{})
   page.fix.at-=61000
   assert.deepEqual(geo.evidence(page,p),{})
   wx.getLocation=o=>o.fail()
-  page.locateOnce(event)
+  page.locateExpanded()
   assert.deepEqual(geo.evidence(page,p),{})
   let late
   wx.getLocation=o=>{late=o.success}
-  page.locateOnce(event)
+  page.locateExpanded()
   page.seq++
   late({latitude:32,longitude:119,accuracy:1})
   assert.deepEqual(geo.evidence(page,p),{})
@@ -177,4 +177,133 @@ test('确认提交正常结果时丢弃旧异常副本，保留其他点位草�
   assert.deepEqual(sent,[[{key:'exit',verdict:'normal'}]])
   assert.deepEqual([...storage.keys()],['mock:1:202'])
   assert.equal(files.size,0)
+})
+
+test('检查结果超时后修改内容，列表不沿用旧提交状态',async t=>{
+  const {page,p,storage}=fixture(t)
+  page.data.inspector=true
+  Object.assign(p,{editable:true,items:[{key:'exit',verdict:'normal',photos:[],note:'',editable:true}]})
+  wx.getStorageInfoSync=()=>({keys:[...storage.keys()]})
+  wx.request=o=>o.fail()
+  await page.submitPoint()
+  assert.equal(drafts.list(page).rows[0].awaiting,true)
+  page.editCheck({currentTarget:{dataset:{idx:0,verdict:'abnormal'}}})
+  assert.equal(drafts.list(page).rows[0].awaiting,false)
+  assert.equal(p.pendingSync,false)
+})
+test('批量核对按班次只读一次，区分已查、无法进入、换版、未查到和请求失败',async t=>{
+  const {page,storage}=fixture(t)
+  const rows=['201','202','203','204','205','206'].map((stop,i)=>({
+    stop,id:i===4?'2':'1',version:1,awaiting:i!==5,label:'继续填写'
+  }))
+  page.data.inspector=true
+  page.data.personal={tab:'drafts',rows}
+  const requests=[]
+  wx.request=o=>{
+    requests.push([o.method,o.url.split('/').pop()])
+    if(o.url.endsWith('/2'))return o.fail()
+    o.success({statusCode:200,data:{id:'1',points:[
+      {id:'201',status:'inspected'},{id:'202',status:'blocked'},
+      {id:'203',status:'pending',version:2},{id:'204',status:'verified',version:1}
+    ]}})
+  }
+  await page.checkSubmissions()
+  assert.deepEqual(requests,[['GET','1'],['GET','2']])
+  assert.deepEqual(page.data.personal.rows.map(r=>r.label),['已实查','已登记无法进入','点位已变化','暂未查到','无法核对','继续填写'])
+  assert.equal(storage.size,0)
+})
+test('账号切换后不接收上个账号的核对结果',async t=>{
+  const {page}=fixture(t)
+  page.data.inspector=true
+  page.data.personal={tab:'drafts',rows:[{stop:'201',id:'1',awaiting:true}]}
+  let respond
+  wx.request=o=>{respond=o.success}
+  const checking=page.checkSubmissions()
+  page.draftOwner='mock:2'
+  page.data.personal={tab:'drafts',rows:[]}
+  respond({statusCode:200,data:{id:'1',points:[{id:'201',status:'inspected'}]}})
+  await checking
+  assert.deepEqual(page.data.personal.rows,[])
+})
+
+test('扫码后补定位仅发送精度与距离，超时重试沿用原值且不上传坐标',async t=>{
+  const {page,p,storage}=offline(t)
+  p.canScan=false
+  p.items[0].verdict='normal'
+  wx.getLocation=o=>o.success({latitude:32.01,longitude:119,accuracy:12.1})
+  const sent=[]
+  wx.request=o=>{sent.push(o.data);o.fail()}
+  page.locateExpanded()
+  await page.submitPoint()
+  assert.equal(sent[0].accuracy,13)
+  assert.equal(sent[0].distance,1112)
+  assert.doesNotMatch(JSON.stringify([...storage.values()]),/latitude|longitude|32\.01/)
+  page.fix=null
+  await page.resumeConnection()
+  assert.deepEqual(sent[1],sent[0])
+  assert.doesNotMatch(JSON.stringify(sent),/latitude|longitude/)
+  page.onUnload()
+})
+test('扫码已有定位不再采集，补定位失败不影响提交',async t=>{
+  const {page,p}=offline(t)
+  p.canScan=false
+  p.items[0].verdict='normal'
+  let calls=0
+  wx.getLocation=o=>{calls++;o.fail()}
+  p.accuracy=20
+  page.locateExpanded()
+  assert.equal(calls,0)
+  delete p.accuracy
+  page.locateExpanded()
+  assert.equal(calls,1)
+  assert.equal(page.data.fixHint,'')
+  let sent
+  wx.request=o=>{sent=o.data;o.fail()}
+  await page.submitPoint()
+  assert.ok(sent)
+  assert.equal('accuracy' in sent,false)
+})
+
+test('仅展开本人可操作且已标定的点位才单次定位，零米也展示',async t=>{
+  const {page,p}=fixture(t)
+  let count=0
+  wx.getLocation=o=>{count++;o.success({latitude:32,longitude:119,accuracy:5})}
+  page.data.expanded=null
+  await page.toggleStop(event)
+  assert.equal(page.data.fixHint,'距点位约 0 米')
+  assert.equal(count,1)
+  await page.toggleStop(event)
+  assert.equal(page.fix,null)
+  page.data.managed=true
+  await page.toggleStop(event)
+  page.data.managed=false
+  p.canScan=false
+  page.locateExpanded()
+  p.canScan=true
+  delete p.latitude
+  page.locateExpanded()
+  assert.equal(count,1)
+})
+test('扫码中返回的距离可随本次核验附带，切换点位后不接收迟到定位',async t=>{
+  const {page,p}=fixture(t)
+  let success,scan,body
+  wx.getLocation=o=>{success=o.success}
+  wx.scanCode=o=>{scan=o.success}
+  wx.request=o=>{
+    body=o.data
+    o.success({statusCode:200,data:{...p,actions:['fill'],status:'verified',version:2,accuracy:4,distance:0}})
+  }
+  page.locateExpanded()
+  const pending=page.scanLive(event)
+  success({latitude:32,longitude:119,accuracy:4})
+  scan({result:'demo-code'})
+  await pending
+  assert.equal(body.distance,0)
+  assert.equal(body.accuracy,4)
+  assert.equal(page.fix,null)
+  page.data.detail.points=[p]
+  page.locateExpanded()
+  await page.toggleStop(event)
+  success({latitude:32,longitude:119,accuracy:4})
+  assert.equal(page.fix,null)
 })

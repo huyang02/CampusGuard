@@ -29,6 +29,8 @@ public class Verification {
     public Map<String,Object> present(Map<String,Object> point,boolean mine) {
         point.put("overdue",((Number)point.get("overdue")).intValue()!=0);
         point.put("actions",PointChanges.actions(point,mine));
+        Object abnormal=point.get("abnormal");
+        point.put("abnormal",Boolean.TRUE.equals(abnormal)||(abnormal instanceof Number n&&n.intValue()!=0));
         for(String key:List.of("active","scannable","unfinished","started","rawStatus","extra")) point.remove(key);
         if(mine) {
             point.remove("assigneeId");

@@ -49,6 +49,14 @@ function storageKey(page,point){
   return page.draftOwner && page.draftOwner+':'+point.id
 }
 const unavailable='本机储存不可用，草稿仅在当前页面保留'
+function summary(page,point){
+  const task=page.data.detail
+  return {taskId:task?.id,name:point.name||'巡检点位',place:task?.place||'',date:task?.serviceDate||'',saved:Date.now()}
+}
+function submissionItems(items){
+  return items.map(i=>i.verdict==='normal'?{key:i.key,verdict:'normal'}:
+    {key:i.key,verdict:'abnormal',note:i.note.trim(),fileIds:i.photos.map(p=>p.fileId)})
+}
 function save(page,point){
   const key=storageKey(page,point)
   if(!key||!point.editable)return
@@ -60,11 +68,10 @@ function save(page,point){
       interrupted:i.photos.some(p=>!p.fileId&&!p.localId)
     }))
     const attempt=page.attempts?.[point.id+':'+point.version]
-    const task=page.data.detail
-    const summary={taskId:task?.id,name:point.name||'巡检点位',place:task?.place||'',date:task?.serviceDate||'',saved:Date.now()}
+    const unchanged=attempt&&point.items.every(i=>i.verdict)&&attempt.payload===JSON.stringify(submissionItems(point.items))
     const before=pendingFiles(wx.getStorageSync(key))
     const after=pendingFiles({items})
-    wx.setStorageSync(key,{summary,version:point.version,provisional:!!point.provisional,items,attempt:attempt||null})
+    wx.setStorageSync(key,{summary:summary(page,point),version:point.version,provisional:!!point.provisional,items,attempt:unchanged?attempt:null})
     // Commit metadata first, so a storage error never invalidates the previous draft.
     for(const id of before)if(!after.has(id))release(id)
     point.draftHint=items.some(i=>i.interrupted)?'有照片仅在本次打开期间可用，请在退出前重试上传':
@@ -147,18 +154,68 @@ function list(page){
   try{
     for(const key of wx.getStorageInfoSync().keys){
       if(!key.startsWith(prefix))continue
-      const stop=key.slice(prefix.length)
-      if(!/^[1-9]\d*$/.test(stop))continue
+      const rowKey=key.slice(prefix.length)
+      const match=/^(block:)?([1-9]\d*)$/.exec(rowKey)
+      if(!match)continue
+      const block=!!match[1],stop=match[2]
       const saved=wx.getStorageSync(key)
       const meta=saved?.summary
-      if(!meta||!/^\d+$/.test(meta.taskId)||!Array.isArray(saved.items))continue
-      const interrupted=saved.items.some(i=>i.interrupted||i.photos?.some(p=>Date.parse(p.expiresAt)<=Date.now()))
-      const pending=pendingFiles(saved).size
-      const label=saved.provisional?'待核验':interrupted?'检查照片':pending?pending+' 张待上传':saved.attempt?'待确认':'继续填写'
-      rows.push({stop,rowKey:stop,id:meta.taskId,name:meta.name,place:meta.place,date:meta.date,saved:meta.saved,label,
-        done:saved.items.filter(i=>i.verdict).length,total:saved.items.length})
+      if(!meta||!/^\d+$/.test(meta.taskId))continue
+      const items=block?[saved]:saved.items
+      if(!Array.isArray(items))continue
+      const interrupted=items.some(i=>i.interrupted||i.photos?.some(p=>Date.parse(p.expiresAt)<=Date.now()))
+      const pending=pendingFiles({items}).size
+      const awaiting=!!(block?saved.pending:saved.attempt)
+      const label=saved.provisional?'待核验':interrupted?'检查照片':pending?pending+' 张待上传':awaiting?'待确认':'继续填写'
+      rows.push({stop,rowKey,block,awaiting,version:saved.version,id:meta.taskId,name:meta.name,place:meta.place,date:meta.date,saved:meta.saved,label,
+        done:items.filter(i=>i.verdict).length,total:items.length,photoCount:block?saved.photos.length:0})
     }
     return {rows:rows.sort((a,b)=>b.saved-a.saved),error:''}
   }catch{return {rows:[],error:'无法读取本机草稿，请检查存储空间后重试'}}
 }
-module.exports={save,clear,restore,list,keep,copy,release,restoreFile}
+const formUnavailable='无法保存本机草稿，请在离开前提交'
+function releaseAttachments(old,next=[]){
+  for(const p of old?.photos||[])if(p.localId&&!next.some(n=>n.localId===p.localId))release(p.localId)
+}
+function clearForm(id,requestId){
+  if(!id)return
+  try{
+    const old=wx.getStorageSync(id)
+    if(requestId&&old?.pending?.requestId!==requestId)return false
+    wx.removeStorageSync(id)
+    releaseAttachments(old)
+    return true
+  }catch{return false}
+}
+function saveForm(id,fields,photos,pending){
+  const stored=photos.filter(p=>p.fileId||p.localId).map(p=>p.fileId?
+    {fileId:p.fileId,expiresAt:p.expiresAt}:{localId:p.localId})
+  try{
+    const old=wx.getStorageSync(id)
+    wx.setStorageSync(id,{...fields,photos:stored,interrupted:stored.length<photos.length,pending:pending||null})
+    releaseAttachments(old,stored)
+    return stored.length<photos.length?'有照片仅在本页可用，请重试上传':'草稿已存到本机'
+  }catch{return formUnavailable}
+}
+function readForm(id,version){
+  try{
+    const old=wx.getStorageSync(id)
+    if(!old)return
+    if(version!==undefined&&old.version!==version){clearForm(id);return}
+    const photos=[]
+    for(const p of old.photos){
+      if(p.fileId){
+        if(Date.parse(p.expiresAt)<=Date.now())continue
+        photos.push({...p,requestId:'uploaded-'+p.fileId})
+      }else{
+        const local=restoreFile(p,photos.length)
+        if(local)photos.push({...local,failed:true})
+      }
+    }
+    return {...old,photos,formHint:photos.length<old.photos.length?'部分照片已过期或丢失，请补拍':'已恢复本机草稿'}
+  }catch{return {error:formUnavailable}}
+}
+function blockKey(page,id){
+  return page.draftOwner&&page.draftOwner+':block:'+id
+}
+module.exports={summary,submissionItems,save,clear,restore,list,keep,copy,release,restoreFile,blockKey,clearForm,readForm,saveForm,formUnavailable}

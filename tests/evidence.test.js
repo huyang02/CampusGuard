@@ -84,3 +84,53 @@ test('保存失败给出提示且不遗留无主文件',async()=>{
   assert.match(page.data.formHint,/无法保存/)
   assert.equal(files.size,0)
 })
+
+function blockPage(owner,version=1,upload=async()=>{throw Error('断网')}){
+  const point={id:'72',version,operation:'block',items:[]}
+  return {
+    ...require('../miniprogram/api/point-changes')(async()=>{},upload),
+    session:'session',draftOwner:storageOwner(owner),changeSequence:0,
+    data:{detail:{id:'41',points:[point]},expanded:'72'},
+    setData(patch){Object.assign(this.data,patch)}
+  }
+}
+test('无法进入草稿恢复离线照片，账号隔离，原编号重传，保留正常巡检草稿',async()=>{
+  const {storage,files}=setup()
+  const first=blockPage(7)
+  const check=first.draftOwner+':72'
+  storage.set(check,{version:1})
+  await first.beginChange()
+  first.editReason({detail:{value:'防火门上锁'}})
+  await first.changePhoto(tap({}))
+  const photoid=first.data.changeForm.photos[0].requestId
+  assert.equal(files.size,1)
+  const other=blockPage(8)
+  await other.beginChange()
+  assert.equal(other.data.changeForm.reason,'')
+  const next=blockPage(7,1,async(token,p)=>{
+    assert.equal(p.requestId,photoid)
+    return {fileId:'33',expiresAt:'2099-01-01T00:00:00Z'}
+  })
+  await next.beginChange()
+  assert.equal(next.data.changeForm.reason,'防火门上锁')
+  assert.equal(next.data.changeForm.photos[0].error,'待上传')
+  await next.changePhoto(tap({photoid}))
+  assert.equal(next.data.changeForm.photos[0].fileId,'33')
+  assert.equal(files.size,0)
+  wx.showModal=o=>o.success({confirm:true})
+  next.discardBlock()
+  assert.equal(next.data.changeForm,null)
+  assert.deepEqual([...storage.keys()],[check])
+})
+test('无法进入点位版本已变化，清除旧说明及本地照片',async()=>{
+  const {files,storage}=setup()
+  const first=blockPage(7)
+  await first.beginChange()
+  first.editReason({detail:{value:'门锁'}})
+  await first.changePhoto(tap({}))
+  const changed=blockPage(7,2)
+  await changed.beginChange()
+  assert.equal(changed.data.changeForm.reason,'')
+  assert.equal(files.size,0)
+  assert.equal(storage.size,0)
+})

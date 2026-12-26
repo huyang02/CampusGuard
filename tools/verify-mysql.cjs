@@ -351,6 +351,28 @@ async function checkCampus({work,password,port,start,run,delay}) {
     assert.equal((await request('/tasks/600',m)).total,1)
     await request('/tasks/600?scope=managed',m,403)
     assert.equal((await request(day+'&scope=managed',m)).total,1)
+    // An assigned stop outside the current scope must not leak its building name.
+    run(`INSERT INTO ci_task_point(task_id,point_id,assignee_id,seq,snapshot_json)
+      SELECT 600,101,5,3,snapshot_json FROM ci_task_point WHERE id=5001`)
+    const areaGrant="SELECT id FROM ci_account_role WHERE user_id=5 AND role_code='inspector'"
+    try{
+      assert.deepEqual((await request('/tasks/600',m)).buildingNames,['教学楼 B 栋'])
+      run("INSERT INTO ci_account_area(account_role_id,area_id) SELECT id,2 FROM ci_account_role WHERE user_id=5 AND role_code='inspector'")
+      const cross=await request('/tasks/600',m)
+      assert.deepEqual(cross.buildingNames,['教学楼 B 栋','教学楼 A 栋'])
+      assert.deepEqual(cross.points.map(p=>p.pointId),['201','101'])
+      assert.deepEqual((await request('/tasks/600?scope=managed',m)).buildingNames,['教学楼 A 栋'])
+    }finally{
+      // The scheduler may have recorded a missed event for this temporary stop.
+      // Lock the same shift as MissedStops.record until both rows are gone.
+      run(`START TRANSACTION;
+        SELECT id FROM ci_task WHERE id=600 FOR UPDATE;
+        DELETE FROM ci_account_area WHERE area_id=2 AND account_role_id=(${areaGrant});
+        DELETE FROM ci_task_event WHERE task_id=600 AND action='missed'
+          AND task_point_id=(SELECT id FROM ci_task_point WHERE task_id=600 AND point_id=101);
+        DELETE FROM ci_task_point WHERE task_id=600 AND point_id=101;
+        COMMIT;`)
+    }
     await testMobile(url)
     await testPlans(request,run,m,i,outside,url)
     {
@@ -541,7 +563,7 @@ async function testPlans(request,run,admin,inspector,outside,url) {
   const using={...weekly,points:undefined,routeId:saved.id,routeVersion:1}
   const plan=await write('/plans',using)
   assert.equal((await request('/plans/'+plan.id,admin)).routeId,saved.id)
-  await write(resource+'/versions',{...input,version:1,points:[route[0]]})
+  await write(resource+'/versions',{...input,name:'改版后的路线',version:1,points:[route[0]]})
   await write('/plans',using,409)
   assert.equal((await request(resource+'?version=1',admin)).points.length,2)
   assert.equal((await request(resource,admin)).points.length,1)
@@ -560,6 +582,10 @@ async function testPlans(request,run,admin,inspector,outside,url) {
   const id=first.taskIds[0]
   const task=await request('/tasks/'+id,inspector)
   assert.equal(task.serviceDate,day)
+  assert.equal(task.routeName,input.name)
+  assert.deepEqual(task.buildingNames,['教学楼 A 栋'])
+  assert.ok(task.points.every(p=>p.buildingId==='2'&&p.buildingName==='教学楼 A 栋'&&!p.abnormal))
+  assert.ok(task.points[0].floorName)
   assert.equal(task.startAt,'2030-01-07T15:30:00Z')
   assert.equal(task.dueAt,'2030-01-07T16:30:00Z')
   assert.deepEqual(task.points.map(p=>p.pointId),['101','103'])
@@ -707,7 +733,9 @@ async function testInspections(request,run,inspector,other,admin,upload,expired)
   const left=await upload(inspector),right=await upload(inspector),foreign=await upload(other)
   const abnormal=(key,file)=>({key,verdict:'abnormal',note:'现场异常 '+key,fileIds:[file]})
   const a=abnormal('passage',left),b=abnormal('light',right)
-  const body={...post,version:point.version,items:[a,b]}
+  const body={...post,version:point.version,items:[a,b],accuracy:55,distance:210}
+  await send({...body,accuracy:undefined},422)
+  await send({...body,accuracy:0},422)
   await send(body,403,other)
   await send({...body,version:point.version-1},409)
   for(const items of [[a],[a,a],[a,{...b,key:'extra'}],[a,{...b,note:' '}],[a,{...b,fileIds:[]}],
@@ -725,6 +753,9 @@ async function testInspections(request,run,inspector,other,admin,upload,expired)
   assert.equal(run("SELECT COUNT(*) FROM ci_attachment WHERE status='ready' AND id IN ("+left+','+right+')'),'2')
   const [receipt,replay]=await Promise.all([send(body),send(body)])
   assert.deepEqual(receipt,replay)
+  assert.equal(run("SELECT CONCAT(location_accuracy,',',location_distance) FROM ci_task_point WHERE id=5001"),'55,210')
+  await send({...body,distance:220},409)
+  assert.equal((await stop('5001')).abnormal,true)
   assert.equal(receipt.remaining,2)
   assert.equal(receipt.reports.length,2)
   const [created,pending]=receipt.reports
@@ -1123,6 +1154,11 @@ async function testIntakePage(url,photo){
     const old=home.data.messages.find(n=>n.targetType==='order'&&n.targetId===found.id)
     assert.ok(old)
     await home.visitMessage(event({id:old.id}))
+    assert.equal(home.data.inboxOpen,true)
+    assert.equal(home.data.workKind,'')
+    assert.equal(home.data.noticeId,old.id)
+    assert.deepEqual(home.data.noticeSummary,{error:'记录已变更或无权查看'})
+    await home.followMessage(event({id:old.id}))
     assert.equal(home.data.workKind,'dispatch')
     assert.equal(home.data.workTarget,String(old.targetId))
     const stale={...template,data:structuredClone(template.data),setData(d){Object.assign(this.data,d)}}

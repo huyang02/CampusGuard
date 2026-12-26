@@ -23,6 +23,7 @@ function searchPlace(value){
   for(const [id,name] of Object.entries(site.buildings)){
     text=text.replace(new RegExp(name.replace(/\s/g,''),'ig'),'教学楼'+id+'栋')
   }
-  return text
+  if(/^(综|综合|综合楼)$/.test(text))return '教学楼'
+  return text.replace(/综合楼/g,'教学楼')
 }
 module.exports={searchPlace,site,place,reference,location}

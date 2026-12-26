@@ -8,6 +8,7 @@ function simulate(){
     id:String(i+1),title,createdAt:'2026-12-24T0'+(6-i)+':12:00.000000Z',
     targetId:String(41+i),targetType:i===1?'report':'order',scope:'mine',read:i===2
   }))
+  window.addTaskNotice=()=>messages.push({id:'4',title:'新班次已发布',targetId:'44',targetType:'task',scope:'managed',read:true,createdAt:messages[0].createdAt})
   window.attempts=[]
   wx.setStorageSync('campus:wechat:remembered',true)
   wx.login=o=>o.success({code:'test'})
@@ -16,7 +17,7 @@ function simulate(){
     const ok=data=>o.success({statusCode:200,data:JSON.parse(JSON.stringify(data))})
     const unreadCount=messages.filter(n=>!n.read).length
     if(route==='/sessions/wechat')return ok({sessionToken:'test'})
-    if(route==='/me')return ok({id:'5',name:'周宁',binding:'approved',unreadCount,grants:[{role:'worker'},{role:'student'}]})
+    if(route==='/me')return ok({id:'5',name:'周宁',binding:'approved',unreadCount,grants:[{role:'worker'},{role:'student'},...(window.taskMode?[{role:'admin'}]:[])]})
     if(route==='/notices'){
       const q=new URL(o.url).searchParams
       const items=messages.filter(n=>(!q.has('unread')||n.read===(q.get('unread')==='false'))&&
@@ -34,6 +35,11 @@ function simulate(){
       const {ids,through}=o.data.selection
       for(const item of messages)if(ids?.includes(item.id)||item.createdAt<=through)item.read=true
       return ok({changed:1})
+    }
+    if(route==='/tasks/44'){
+      if(window.revoked)return o.success({statusCode:403,data:{message:'无权访问该记录'}})
+      window.taskScope=new URL(o.url).searchParams.get('scope')
+      return ok({id:'44',shiftKey:'AM',status:'pending',routeName:'巡检通知测试',buildingNames:['教学楼 B 栋'],startAt:'2026-12-24T00:00:00Z',dueAt:'2026-12-24T04:00:00Z',total:4,checked:0,points:[]})
     }
     if(route==='/orders/41')return ok({id:'41',code:'CG-41',category:'light',status:'assigned',pointName:'一楼大厅',
       actions:['submit'],sources:[],rounds:[],events:[],version:1})
@@ -107,11 +113,16 @@ async function run(){
       await tap('visitMessage','[data-id="1"]')
       await wait('无法连接服务器，请检查网络后重试')
       await tap('visitMessage','[data-id="1"]')
+      await wait('查看隐患工单 ›')
+      await wait('CG-41 · 照明故障 · 待整改')
+      assert.equal(await p.locator('.dispatch:visible').count(),0)
+      await tap('followMessage','[data-id="1"]')
       await wait('工单详情')
       await back()
       await wait('未读 1')
       assert.deepEqual(await p.locator('.unread:visible').allTextContents(),['1'])
       await tap('visitMessage','[data-id="3"]')
+      await tap('followMessage','[data-id="3"]')
       await wait('无权访问该记录')
       await back()
       await tap('filterInbox','[data-filter=unread]')
@@ -123,6 +134,8 @@ async function run(){
       assert.equal(attempts[2].selection.through,'2026-12-24T05:12:00.000000Z')
       await tap('filterInbox','[data-filter=all]')
       await tap('visitMessage','[data-id="2"]')
+      await wait('通道占用 · 处理中')
+      await tap('followMessage','[data-id="2"]')
       await wait('通道堆放纸箱')
       await back()
       await p.emulateMedia({reducedMotion:'reduce'})
@@ -138,6 +151,31 @@ async function run(){
       await p.evaluate(()=>window.releaseUnread())
       assert.equal(await p.locator('.inbox:visible').count(),0)
       await wait('校园安全')
+      await p.evaluate(()=>{
+        window.taskMode=true
+        window.addTaskNotice()
+        current.p.setData({activeRole:'worker',roleLabel:'整改员'})
+      })
+      await tap('liveNavigate','[data-tab="2"]')
+      await tap('visitMessage','[data-id="4"]')
+      await wait('查看巡检班次 ›')
+      await wait('待执行 · 已查 0 / 4 站')
+      assert.equal(await p.locator('.notice-summary:visible').count(),1)
+      assert.equal(await p.evaluate(()=>current.p.data.detail),null)
+      await p.screenshot({path:'.vendor/notice-task-'+width+'.png'})
+      await tap('followMessage','[data-id="4"]')
+      await wait('巡检通知测试')
+      assert.equal(await p.evaluate(()=>window.taskScope),'managed')
+      await back()
+      await wait('消息中心')
+      await wait('查看巡检班次 ›')
+      assert.equal(await p.evaluate(()=>current.p.data.activeRole),'worker')
+      await p.evaluate(()=>window.revoked=true)
+      await tap('followMessage','[data-id="4"]')
+      await wait('该班次已变更或已无查看权限')
+      assert.equal(await p.locator('.notice-summary:visible').getByText('待执行 · 已查 0 / 4 站').isVisible(),false)
+      assert.equal(await p.evaluate(()=>current.p.data.noticeSummary.title),undefined)
+      await wait('消息中心')
       assert.deepEqual(errors,[])
       console.log('PASS inbox, retry, order, revoked access, cutoff and report '+width+' CSS px')
       await p.close()

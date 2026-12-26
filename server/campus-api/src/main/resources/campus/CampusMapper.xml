@@ -34,10 +34,17 @@
     SELECT CAST(t.id AS CHAR) AS id,t.version,DATE_FORMAT(t.service_date,'%Y-%m-%d') AS serviceDate,
       t.shift_key AS shiftKey,CAST(t.area_id AS CHAR) AS areaId,
       (SELECT a.name FROM ci_area a WHERE a.id=t.area_id) AS areaName,
+      MAX(rv.name) AS routeName,
+      JSON_OBJECTAGG(p.seq,CASE WHEN a.kind='building' THEN a.name WHEN b.kind='building' THEN b.name END) AS buildingStops,
       DATE_FORMAT(t.start_at,'%Y-%m-%dT%H:%i:%sZ') AS startAt,
       DATE_FORMAT(t.due_at,'%Y-%m-%dT%H:%i:%sZ') AS dueAt,t.status,
       SUM(p.status='inspected') AS checked,COUNT(*) AS total,(<include refid="late"/>) AS overdue
     FROM visible v JOIN ci_task_point p ON p.id=v.id JOIN ci_task t ON t.id=p.task_id
+    JOIN ci_plan plan ON plan.id=t.plan_id
+    LEFT JOIN ci_route_revision rv ON rv.route_id=plan.route_id AND rv.revision=plan.route_version
+    JOIN ci_point q ON q.id=p.point_id
+    JOIN ci_area a ON a.id=q.area_id
+    LEFT JOIN ci_area b ON b.id=a.parent_id
     GROUP BY t.id ORDER BY t.start_at DESC,t.id DESC LIMIT #{size} OFFSET #{offset}
   </select>
   <sql id="active">
@@ -64,12 +71,18 @@
       (<include refid="active"/> AND (p.status IN ('pending','makeup')
         OR (p.status='verified' AND p.verified_qr_version!=q.qr_version))) AS scannable,
       q.latitude,q.longitude,
+      CAST(CASE WHEN a.kind='building' THEN a.id WHEN b.kind='building' THEN b.id END AS CHAR) AS buildingId,
+      CASE WHEN a.kind='building' THEN a.name WHEN b.kind='building' THEN b.name END AS buildingName,
+      IF(a.kind='floor',a.name,NULL) AS floorName,
+      EXISTS(SELECT 1 FROM ci_item_result ir WHERE ir.inspection_id=i.id AND ir.verdict='abnormal') AS abnormal,
       IF(p.verified_qr_version=q.qr_version OR p.status='inspected',p.location_accuracy,NULL) AS accuracy,
       IF(p.verified_qr_version=q.qr_version OR p.status='inspected',p.location_distance,NULL) AS distance,
       p.snapshot_json AS snapshot, CAST(i.id AS CHAR) AS inspectionId,
       (p.status!='inspected' AND <include refid="late"/>) AS overdue
     FROM visible v JOIN ci_task_point p ON p.id=v.id JOIN ci_task t ON t.id=p.task_id
     JOIN ci_point q ON q.id=p.point_id
+    JOIN ci_area a ON a.id=q.area_id
+    LEFT JOIN ci_area b ON b.id=a.parent_id
     LEFT JOIN ci_inspection i ON i.task_point_id=p.id ORDER BY p.seq
   </select>
 </mapper>

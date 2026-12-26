@@ -3,7 +3,7 @@
 .screen{--u:min(.13333333vw,.536px);width:min(402px,100vw);height:min(874px,100dvh);position:relative;overflow:hidden;transform:translateZ(0);border-radius:36px;box-shadow:0 22px 65px #12162023}
 main{overflow:auto;height:calc(100% - 50px);scrollbar-width:none}header{height:50px;display:flex;align-items:center;justify-content:space-between;padding:0 20px;font-size:14px;font-weight:600}
 header span{color:#63636a;font-size:12px}header b,[data-tap]{cursor:pointer}
-button,textarea{border:0;font:inherit;cursor:pointer}button{appearance:none;display:block}textarea{resize:none;cursor:text}img{object-fit:cover;display:block}
+block{display:contents}button,textarea{border:0;font:inherit;cursor:pointer}button{appearance:none;display:block}textarea{resize:none;cursor:text}img{object-fit:cover;display:block}
 /* Keyline Icons via @iconify-json/keyline-icons 1.2.32, MIT. See KEYLINE-LICENSE.txt. */
 .k-home{background-image:url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMTcxNzFiIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS13aWR0aD0iMiIgZD0iTTIwLjI5MjggOS40MDA5TDEzLjI5MjggMy40NzAzQzEyLjU0NjggMi44MzgzIDExLjQ1MzIgMi44MzgzIDEwLjcwNzIgMy40NzAzTDMuNzA3MiA5LjQwMDlDMy4yNTg2IDkuNzgwOSAzIDEwLjMzOSAzIDEwLjkyNjhMMyAxOUMzIDIwLjEwNDYgMy44OTU0IDIxIDUgMjFMMTkgMjFDMjAuMTA0NiAyMSAyMSAyMC4xMDQ2IDIxIDE5TDIxIDEwLjkyNjhDMjEgMTAuMzM5IDIwLjc0MTQgOS43ODA5IDIwLjI5MjggOS40MDA5Wk05IDIxVjE0SDE1VjIxIi8+PC9zdmc+)}
 .k-clipboard-list{background-image:url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMTcxNzFiIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS13aWR0aD0iMiI+PHBhdGggZD0iTTcgNEM1LjM0MzEgNCA0IDUuMzQzMSA0IDdMNCAxOUM0IDIwLjY1NjkgNS4zNDMxIDIyIDcgMjJMMTcgMjJDMTguNjU2OSAyMiAyMCAyMC42NTY5IDIwIDE5TDIwIDdDMjAgNS4zNDMxIDE4LjY1NjkgNCAxNyA0TTcgNEM3IDIuODk1NCA3Ljg5NTQgMiA5IDJMMTUgMkMxNi4xMDQ2IDIgMTcgMi44OTU0IDE3IDRMMTcgNUMxNyA2LjEwNDYgMTYuMTA0NiA3IDE1IDdMOSA3QzcuODk1NCA3IDcgNi4xMDQ2IDcgNUw3IDRaTTEyIDEzTDE2IDEzTTEyIDE3TDE2IDE3Ii8+PHBhdGggZmlsbD0iIzE3MTcxYiIgZmlsbC1ydWxlPSJldmVub2RkIiBkPSJNOSAxM0M5IDEzLjU1MjMgOC41NTIzIDE0IDggMTRDNy40NDc3IDE0IDcgMTMuNTUyMyA3IDEzQzcgMTIuNDQ3NyA3LjQ0NzcgMTIgOCAxMkM4LjU1MjMgMTIgOSAxMi40NDc3IDkgMTNaTTkgMTdDOSAxNy41NTIzIDguNTUyMyAxOCA4IDE4QzcuNDQ3NyAxOCA3IDE3LjU1MjMgNyAxN0M3IDE2LjQ0NzcgNy40NDc3IDE2IDggMTZDOC41NTIzIDE2IDkgMTYuNDQ3NyA5IDE3WiIgY2xpcC1ydWxlPSJldmVub2RkIiBzdHJva2U9Im5vbmUiLz48L2c+PC9zdmc+)}
@@ -70,10 +70,6 @@ button.circle .unread{top:0;left:auto;right:0;transform:translateX(12%)}
 .work-list .work-copy .dispatch-meta{background:transparent;padding:0;font-size:calc(26 * var(--u))}
 .work-list .work-copy .intake-note{margin:calc(14 * var(--u)) 0;font-size:calc(28 * var(--u));font-weight:500}
 .work-list .k-chevron-right{width:calc(30 * var(--u));height:calc(30 * var(--u));opacity:.55}
-.work-list .state-closed{background:#e3f3eb;color:#126345}
-.work-list .state-review{background:#eaf0fd;color:#2f5281}
-.work-list .state-unassigned{background:#fff1dc;color:#894704}
-.work-list .state-void{opacity:.65}
 .steps.order-progress{margin:calc(28 * var(--u)) 0 calc(10 * var(--u))}
 .order-progress .step{font-size:calc(24 * var(--u))}
 
@@ -92,21 +88,19 @@ button.other-login{background:#f1f3f6;color:#252730}
 .work-list .work-copy .spot-name{font-size:calc(30 * var(--u));font-weight:600;color:#116852;margin-top:calc(4 * var(--u));line-height:1.4;overflow-wrap:anywhere}
 .work-list .work-copy .issue-type{font-size:calc(27 * var(--u));font-weight:550;color:#405369}
 .work-list .badge{flex:none}
-.work-list .state-assigned{background:#e7ecff;color:#394d9c}
-.work-list .badge.dispatch-late{background:#ffebea;color:#ac2b20}
-.map-panel button.line{margin:0;text-align:left;line-height:1.45;background:transparent}
-.map-panel .muted{margin-top:calc(6 * var(--u));font-size:calc(23 * var(--u))}
-.map-panel .map-link{font-size:calc(26 * var(--u));color:#106a5f}
+.section.route-heading{margin:calc(24 * var(--u)) calc(8 * var(--u)) 0}
+.route-heading button.route-map-link{display:flex;align-items:center;gap:calc(10 * var(--u));width:auto;flex:none;margin:0;padding:0 calc(10 * var(--u)) 0 calc(24 * var(--u));line-height:calc(82 * var(--u));color:#106a5f;background:transparent;font-size:calc(27 * var(--u));font-weight:500}
+.route-map-link .glyph{width:calc(34 * var(--u));height:calc(34 * var(--u))}
+.route-heading + .panel{margin-top:calc(8 * var(--u))}
+.stop-distance{color:#106a5f}
 .map-panel .campus-map{display:flex;align-items:center;justify-content:center;margin-top:calc(18 * var(--u));width:100%;height:calc(370 * var(--u));border-radius:calc(28 * var(--u));background:#e5efed;color:#146656}
 .map-panel .reveal button{background:#e5f4f0;color:#116852}
-.route-stop .line .initial{color:#116852;background:#e5f4f0}
 .glyph.k-wechat{background-image:url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGZpbGw9Im5vbmUiIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjI0IiBoZWlnaHQ9IjI0IiBjbGFzcz0idC1pY29uIHQtaWNvbi1sb2dvLXdlY2hhdC1zdHJva2UtZmlsbGVkIj48cGF0aCBmaWxsPSIjZmZmIiBkPSJNMTYuNzUgNy43MTM5NUMxNi44OTY5IDcuNzEzOTUgMTcuMDQzMyA3LjcxNzIzIDE3LjE4OTIgNy43MjM3M0MxNi4xNzI3IDQuNTkzNzkgMTIuNzc5NCAyLjI5Mzk1IDguNzUgMi4yOTM5NUMzLjkxNzUxIDIuMjkzOTUgMCA1LjYwMTg4IDAgOS42ODI0MkMwIDExLjkwNTMgMS4xNjI1MSAxMy44OTg5IDMuMDAyMTcgMTUuMjUzM0wyLjY0OTk5IDE3Ljk2NDlMNS40ODc2IDE2LjU0MDNDNi4zMzYgMTYuODI4MyA3LjI1MDE5IDE3LjAwNzMgOC4yMDU4NiAxNy4wNTY4QzguMDcxNDEgMTYuNTIwNSA4IDE1Ljk1ODQgOCAxNS4zNzQ5QzggMTAuOTI0MiAxMi4xNTU3IDcuNzEzOTUgMTYuNzUgNy43MTM5NVpNNS45OTk5OSA4LjA0Mzk0QzUuNDQ3NyA4LjA0Mzk0IDQuOTk5OTkgNy41OTYyMyA0Ljk5OTk5IDcuMDQzOTVDNC45OTk5OSA2LjQ5MTY2IDUuNDQ3NyA2LjA0Mzk0IDUuOTk5OTkgNi4wNDM5NEM2LjU1MjI3IDYuMDQzOTQgNi45OTk5OSA2LjQ5MTY2IDYuOTk5OTkgNy4wNDM5NUM2Ljk5OTk5IDcuNTk2MjMgNi41NTIyNyA4LjA0Mzk0IDUuOTk5OTkgOC4wNDM5NFpNMTEuNSA4LjA1MTI3QzEwLjk0NzcgOC4wNTEyNyAxMC41IDcuNjAzNTUgMTAuNSA3LjA1MTI3QzEwLjUgNi40OTg5OCAxMC45NDc3IDYuMDUxMjcgMTEuNSA2LjA1MTI3QzEyLjA1MjMgNi4wNTEyNyAxMi41IDYuNDk4OTggMTIuNSA3LjA1MTI3QzEyLjUgNy42MDM1NSAxMi4wNTIzIDguMDUxMjcgMTEuNSA4LjA1MTI3WiI+PC9wYXRoPjxwYXRoIGZpbGw9IiNmZmYiIGQ9Ik0yNCAxNS4zNzQ5QzI0IDE3LjA3NzQgMjMuMTg3NCAxOC42MTg1IDIxLjg3MzkgMTkuNzMzNlYyMi41MDY0TDE5LjQzNjQgMjEuMDk5MUMxOC42MDU2IDIxLjM4MDkgMTcuNjk5MSAyMS41MzU5IDE2Ljc1IDIxLjUzNTlDMTIuNzQ1OSAyMS41MzU5IDkuNSAxOC43Nzc2IDkuNSAxNS4zNzQ5QzkuNSAxMS45NzIzIDEyLjc0NTkgOS4yMTM5NSAxNi43NSA5LjIxMzk1QzIwLjc1NDEgOS4yMTM5NSAyNCAxMS45NzIzIDI0IDE1LjM3NDlaTTEzLjMxIDEzLjM3MTlDMTMuMzEgMTMuOTI0MiAxMy43NTc3IDE0LjM3MTkgMTQuMzEgMTQuMzcxOUMxNC44NjIzIDE0LjM3MTkgMTUuMzEgMTMuOTI0MiAxNS4zMSAxMy4zNzE5QzE1LjMxIDEyLjgxOTYgMTQuODYyMyAxMi4zNzE5IDE0LjMxIDEyLjM3MTlDMTMuNzU3NyAxMi4zNzE5IDEzLjMxIDEyLjgxOTYgMTMuMzEgMTMuMzcxOVpNMTguMTkgMTMuMzcxOUMxOC4xOSAxMy45MjQyIDE4LjYzNzcgMTQuMzcxOSAxOS4xOSAxNC4zNzE5QzE5Ljc0MjMgMTQuMzcxOSAyMC4xOSAxMy45MjQyIDIwLjE5IDEzLjM3MTlDMjAuMTkgMTIuODE5NiAxOS43NDIzIDEyLjM3MTkgMTkuMTkgMTIuMzcxOUMxOC42Mzc3IDEyLjM3MTkgMTguMTkgMTIuODE5NiAxOC4xOSAxMy4zNzE5WiI+PC9wYXRoPjwvc3ZnPg==")}
 .glyph.k-site-pin{background-image:url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGZpbGw9Im5vbmUiIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjI0IiBoZWlnaHQ9IjI0IiBjbGFzcz0idC1pY29uIHQtaWNvbi1sb2NhdGlvbi1maWxsZWQiPjxwYXRoIGZpbGw9IiMxMTc4NmIiIGQ9Ik0xMC4xMTQ1IDIxLjgxMTFDMTAuNzIxNCAyMi4zMTA1IDExLjM1MjkgMjIuNzY4NCAxMiAyMy4yMTM2QzEyLjY0NzIgMjIuNzY4NiAxMy4yNzgyIDIyLjMxMDkgMTMuODg1NCAyMS44MTEyQzE0LjY2MTQgMjEuMTcyNyAxNS42OTgxIDIwLjI0OTYgMTYuNzM4IDE5LjExMjNDMTguNzgyMSAxNi44NzY1IDIxIDEzLjYzNzMgMjEgMTBDMjEgNS4wMjk0NCAxNi45NzA2IDEgMTIgMUM3LjAyOTQ0IDEgMyA1LjAyOTQ0IDMgMTBDMyAxMy42MzcgNS4yMTc5IDE2Ljg3NjIgNy4yNjE5NiAxOS4xMTJDOC4zMDE4MyAyMC4yNDk0IDkuMzM4NTkgMjEuMTcyNSAxMC4xMTQ1IDIxLjgxMTFaTTEyIDEzLjI1QzEwLjIwNTEgMTMuMjUgOC43NSAxMS43OTQ5IDguNzUgMTBDOC43NSA4LjIwNTA3IDEwLjIwNTEgNi43NSAxMiA2Ljc1QzEzLjc5NDkgNi43NSAxNS4yNSA4LjIwNTA3IDE1LjI1IDEwQzE1LjI1IDExLjc5NDkgMTMuNzk0OSAxMy4yNSAxMiAxMy4yNVoiPjwvcGF0aD48L3N2Zz4=")}
 .glyph.k-site-map{background-image:url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGZpbGw9Im5vbmUiIHZpZXdCb3g9IjAgMCAyNCAyNCIgd2lkdGg9IjI0IiBoZWlnaHQ9IjI0IiBjbGFzcz0idC1pY29uIHQtaWNvbi1tYXAtbG9jYXRpb24iPjxnIGlkPSJtYXAtbG9jYXRpb24iPjxwYXRoIGlkPSJmaWxsMiIgZmlsbD0idHJhbnNwYXJlbnQiIGQ9Ik0yMS43NSAxNi43NUMyMS43NSAyMC4wMDM1IDE4IDIyLjUgMTggMjIuNUMxOCAyMi41IDE0LjI1IDIwLjAwMzUgMTQuMjUgMTYuNzVDMTQuMjUgMTQuNjc4OSAxNS45Mjg5IDEzIDE4IDEzQzIwLjA3MTEgMTMgMjEuNzUgMTQuNjc4OSAyMS43NSAxNi43NVoiPjwvcGF0aD48cGF0aCBpZD0ic3Ryb2tlMSIgc3Ryb2tlPSIjMTE3ODZiIiBkPSJNMTUgNi41TDkgM0wzIDYuNVYyMEw5IDE3LjVNMTUgNi41TDIxIDRWMTBNMTUgNi41VjEwTTkgMTcuNVYzLjVNOSAxNy41TDEwLjUgMTguMzc1IiBzdHJva2UtbGluZWNhcD0ic3F1YXJlIiBzdHJva2Utd2lkdGg9IjIiPjwvcGF0aD48cGF0aCBpZD0ic3Ryb2tlMiIgc3Ryb2tlPSIjMTE3ODZiIiBkPSJNMTcuNzUgMTdIMTguMjVNMjEuNzUgMTYuNzVDMjEuNzUgMjAuMDAzNSAxOCAyMi41IDE4IDIyLjVDMTggMjIuNSAxNC4yNSAyMC4wMDM1IDE0LjI1IDE2Ljc1QzE0LjI1IDE0LjY3ODkgMTUuOTI4OSAxMyAxOCAxM0MyMC4wNzExIDEzIDIxLjc1IDE0LjY3ODkgMjEuNzUgMTYuNzVaIiBzdHJva2UtbGluZWNhcD0ic3F1YXJlIiBzdHJva2Utd2lkdGg9IjIiPjwvcGF0aD48L2c+PC9zdmc+")}
 
 .identity-line,.search-row{display:flex;gap:calc(14 * var(--u));align-items:center}
 .identity-info{flex:1;min-width:0;overflow-wrap:anywhere}
-.identity-info .muted{margin-top:calc(8 * var(--u))}
 .identity-line button.identity-avatar{flex:none;width:calc(100 * var(--u));height:calc(100 * var(--u));line-height:calc(100 * var(--u));border-radius:50%;overflow:hidden;font-size:calc(42 * var(--u));background:#e2f3ed;color:#096858;margin:0;padding:0}
 .identity-avatar img{display:block;width:100%;height:100%;margin:0;border-radius:50%}
 .search-row{margin-top:calc(18 * var(--u));gap:calc(10 * var(--u))}
@@ -125,10 +119,65 @@ button.other-login{background:#f1f3f6;color:#252730}
 .personal-row .muted{margin-top:calc(7 * var(--u))}
 .personal-row .glyph,.account-roles .role-choice>.glyph{width:calc(30 * var(--u));height:calc(30 * var(--u));opacity:.5}
 
-.dispatch button.order-query{display:block;margin:calc(18 * var(--u)) 0 0;width:100%;text-align:left;padding:0 calc(28 * var(--u));border-radius:calc(28 * var(--u));background:#fff;color:#525660;font-size:calc(26 * var(--u));line-height:calc(80 * var(--u));overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .dispatch .search-panel .search-row button.chosen{background:#212124;color:#fff}
 .form-save{display:flex;align-items:center;justify-content:space-between;gap:calc(12 * var(--u));color:#626670;font-size:calc(24 * var(--u))}
-.intake .form-save button{width:auto;white-space:nowrap;margin:0;flex:none;font-size:calc(24 * var(--u));line-height:calc(76 * var(--u));padding:0 calc(12 * var(--u));color:#b13f32;background:transparent}
+.form-save button{width:auto;white-space:nowrap;margin:0;flex:none;font-size:calc(24 * var(--u));line-height:calc(76 * var(--u));padding:0 calc(12 * var(--u));color:#b13f32;background:transparent}
+
+.route-coverage{margin-top:calc(8 * var(--u));overflow-wrap:anywhere}
+.floor-label{margin-top:calc(22 * var(--u));font-size:calc(25 * var(--u));color:#106a5f;font-weight:600}
+.next-copy{min-width:0;flex:1;overflow-wrap:anywhere}
+.stop-choices button{font-size:calc(25 * var(--u));white-space:normal;line-height:1.5;padding:calc(20 * var(--u))}
+
+.order-query,.search-box,.search-box button,.building-tabs,button.building-head{display:flex;align-items:center}
+.order-query{position:relative;z-index:5;margin-top:calc(18 * var(--u));gap:calc(14 * var(--u))}
+.search-box{flex:1;min-width:0;background:white;border-radius:calc(32 * var(--u));padding-left:calc(26 * var(--u))}
+.search-box input{flex:1;min-width:0;width:0;height:calc(88 * var(--u));font-size:calc(28 * var(--u));background:transparent;border:0}
+.search-box button,.order-query button.filter-toggle{flex:none;margin:0;padding:0;width:calc(92 * var(--u));height:calc(88 * var(--u));background:transparent;justify-content:center;font-size:calc(42 * var(--u));color:#424856}
+.order-query button.filter-toggle{background:white;width:calc(128 * var(--u));font-size:calc(27 * var(--u));line-height:calc(88 * var(--u));border-radius:calc(32 * var(--u))}
+.order-query button.chosen{background:#182536;color:white}
+.search-icon{width:calc(24 * var(--u));height:calc(24 * var(--u));border:calc(4 * var(--u)) solid currentColor;border-radius:50%;position:relative;margin:calc(-6 * var(--u)) calc(6 * var(--u)) 0 0}
+.search-icon::after{content:"";position:absolute;width:calc(17 * var(--u));height:calc(4 * var(--u));right:calc(-13 * var(--u));bottom:calc(-6 * var(--u));background:currentColor;transform:rotate(45deg);border-radius:calc(3 * var(--u))}
+.query-mask{position:fixed;inset:0;z-index:4}
+.query-options{position:relative;z-index:5}
+.dispatch .dispatch-meta{margin:calc(32 * var(--u)) 0 0;padding:calc(24 * var(--u));border-radius:calc(24 * var(--u))}
+.dispatch .dispatch-meta .hint{margin-top:calc(12 * var(--u))}
+.identity-role{font-size:calc(26 * var(--u));color:#525966;margin-top:calc(8 * var(--u))}
+.identity-info .account-state{background:#e3f5ed;border-radius:calc(24 * var(--u));padding:calc(6 * var(--u)) calc(16 * var(--u));color:#125e46}
+.building-tabs{gap:calc(12 * var(--u));flex-wrap:wrap;margin:calc(24 * var(--u)) calc(28 * var(--u)) calc(16 * var(--u))}
+.building-tabs button.building-head{flex:1 1 calc(230 * var(--u));width:auto;min-width:0;max-width:100%;justify-content:center;white-space:normal;overflow-wrap:anywhere}
+.building-tabs .group-progress{flex:none}
+.route-stop .segment{overflow:hidden}
+.route-stop .slider{transition-timing-function:ease-out}
+button.building-head{gap:calc(14 * var(--u));margin:0;padding:0 calc(24 * var(--u));min-height:calc(84 * var(--u));line-height:1.4;font-size:calc(28 * var(--u));background:#fff;color:#444b57;border-radius:calc(32 * var(--u))}
+button.building-head.building-active{background:#192535;color:white}
+.group-progress{font-size:calc(24 * var(--u));font-variant-numeric:tabular-nums}
+.route-panel{margin-top:calc(14 * var(--u))}
+.route-stop{margin:calc(10 * var(--u)) 0;padding:0 calc(12 * var(--u));border-radius:calc(32 * var(--u))}
+.route-stop.stop-current{background:#edf5ff;box-shadow:inset 0 0 0 calc(2 * var(--u)) #91bbed}
+.stop-current>.line>.muted{color:#134e9b;font-weight:600;flex:none}
+.route-stop.stop-open{padding:calc(8 * var(--u)) calc(20 * var(--u)) calc(24 * var(--u));background:#f3f6fa;box-shadow:inset 0 0 0 calc(2 * var(--u)) #ced8e6,0 calc(10 * var(--u)) calc(22 * var(--u)) rgba(24,42,70,.06)}
+.stop-open>.line{border-bottom:calc(2 * var(--u)) solid #dbe1eb;margin-bottom:calc(16 * var(--u))}
+button.next-stop{display:flex;align-items:center;gap:calc(16 * var(--u));width:100%;text-align:left;line-height:1.45;font-size:calc(30 * var(--u));font-weight:600;padding:calc(22 * var(--u)) calc(28 * var(--u));background:#e5efff;border-radius:calc(36 * var(--u));color:#134c90}
+.next-stop .muted,.next-stop .initial{color:#134c90}
+.next-stop .initial{background:white}
+.state-in_progress,.initial.state-in_progress,.state-verified,.initial.state-verified,.state-assigned,.initial.state-assigned,.state-handling,.initial.state-handling,.state-accepted,.initial.state-accepted{background:#e3efff;color:#124c99}
+.state-pending,.initial.state-pending,.state-unassigned,.initial.state-unassigned,.state-makeup,.initial.state-makeup,.state-received,.initial.state-received{background:#fff1dc;color:#854502}
+.state-review,.initial.state-review{background:#f1ebff;color:#6134a0}
+.state-inspected,.initial.state-inspected,.state-completed,.initial.state-completed,.state-closed,.initial.state-closed,.state-resolved,.initial.state-resolved,.state-cancelled,.initial.state-cancelled,.state-void,.initial.state-void,.state-withdrawn,.initial.state-withdrawn{background:#edf0f4;color:#48515f}
+.state-blocked,.initial.state-blocked,.state-alert,.initial.state-alert,.state-rejected,.initial.state-rejected,.badge.dispatch-late,.route-stop .stop-alert{background:#ffebea;color:#a52b20}
+.route-stop .status-text{background:transparent;font-weight:600}
+@media(prefers-reduced-motion:no-preference){
+  .route-stop,button.building-head{transition:background-color .18s ease,box-shadow .18s ease,color .18s ease}
+}
+
+.notice-row+.notice-row{border-top:calc(1 * var(--u)) solid #e9ebef}
+.notice-row .message::after{display:none}
+.notice-row .message>.muted{flex:none}
+.notice-summary{padding:calc(20 * var(--u)) calc(24 * var(--u));border-radius:calc(28 * var(--u));background:#f3f6fa;overflow-wrap:anywhere}
+.notice-summary .name{font-size:calc(28 * var(--u));line-height:1.5}
+.notice-summary .muted{margin-top:calc(8 * var(--u));line-height:1.5;color:#495463}
+.notice-actions{display:flex;justify-content:space-between;align-items:center;padding:calc(10 * var(--u)) 0 calc(16 * var(--u)) calc(8 * var(--u));color:#525966;font-size:calc(26 * var(--u))}
+.notice-actions button{width:auto;margin:0;background:#e3efff;color:#124c99;padding:0 calc(24 * var(--u));font-size:calc(26 * var(--u));line-height:calc(80 * var(--u))}
 
 .dispatch .work-heading{gap:calc(14 * var(--u));align-items:center;margin:0 0 calc(24 * var(--u))}
 .dispatch .work-heading .title{margin:calc(4 * var(--u)) 0 calc(4 * var(--u)) calc(8 * var(--u))}
@@ -293,8 +342,7 @@ button.circle{position:relative}
 .ticket,.line,.radio{transition:transform .18s,background-color .18s}
 .ticket:active,.line:active{transform:scale(.98)}
 .ticketTitle{font-size:calc(37 * var(--u));font-weight:600;margin-top:calc(16 * var(--u))}
-.badge{padding:calc(7 * var(--u)) calc(19 * var(--u));color:#111114;background:#f4f4f6;font-size:calc(24 * var(--u));border-radius:calc(42 * var(--u))}
-.closed{background:#e3f0ea;color:#156c4e}
+.badge{padding:calc(7 * var(--u)) calc(19 * var(--u));font-size:calc(24 * var(--u));border-radius:calc(42 * var(--u))}
 .message{padding:calc(14 * var(--u)) 0}
 .radio{border-radius:50%;width:calc(32 * var(--u));height:calc(32 * var(--u));border:calc(3 * var(--u)) solid #9c9ca3}
 .selected{background:#111114;border-color:#111114;box-shadow:inset 0 0 0 calc(6 * var(--u)) white;transform:scale(1.08)}
@@ -317,7 +365,7 @@ button.circle{position:relative}
 
 .shift-card .place{font-size:calc(32 * var(--u));font-weight:600;min-width:0;overflow-wrap:anywhere}
 .shift-card .flex{gap:calc(16 * var(--u))}
-.shift-tag{flex:none;padding:calc(8 * var(--u)) calc(18 * var(--u));border-radius:calc(40 * var(--u));background:#f3f4f6;color:#45454a;font-size:calc(24 * var(--u))}
+.shift-tag{flex:none;padding:calc(8 * var(--u)) calc(18 * var(--u));border-radius:calc(40 * var(--u));font-size:calc(24 * var(--u))}
 .shift-hours{font-size:calc(42 * var(--u));font-weight:600;font-variant-numeric:tabular-nums;margin:calc(22 * var(--u)) 0;letter-spacing:calc(-1 * var(--u))}
 .shift-count{font-size:calc(26 * var(--u));color:#63636a}
 .shift-card .track,.stat-rate .track{height:calc(10 * var(--u));background:#ececf0;border-radius:calc(12 * var(--u));overflow:hidden;margin:calc(24 * var(--u)) 0}
@@ -335,7 +383,7 @@ button.circle{position:relative}
 .check-photo button{width:auto;margin:0;background:transparent;padding:0 calc(8 * var(--u));font-size:calc(26 * var(--u));flex:none}
 .route-stop .hint.check-error{color:#a0331c}
 .record-row{border-top:calc(1 * var(--u)) solid #dedee2;margin-top:calc(22 * var(--u));padding-top:calc(22 * var(--u))}
-.record-row .badge{flex:none;background:white;margin-left:calc(12 * var(--u))}
+.record-row .badge{flex:none;margin-left:calc(12 * var(--u))}
 .record-photos{display:flex;flex-wrap:wrap;gap:calc(12 * var(--u));margin-top:calc(16 * var(--u))}
 .record-photos button{width:auto;padding:0 calc(25 * var(--u));margin:0;font-size:calc(26 * var(--u));line-height:calc(82 * var(--u))}
 .change-link{background:#f4f4f6;font-size:calc(28 * var(--u));line-height:calc(88 * var(--u))}
@@ -518,14 +566,30 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
         <div id="message-results" class="list-results {{fading?'leaving':''}}" bindtransitionend="finishListFade">
           <div data-if="{{messageError}}" class="panel check-error">{{messageError}}</div>
           <div data-if="{{messages.length}}" class="panel list">
-            <div data-for="{{messages}}" wx:key="id" class="line message" data-id="{{item.id}}" data-tap="visitMessage">
+            <div data-for="{{messages}}" wx:key="id" class="notice-row">
+              <div class="line message" data-id="{{item.id}}" data-tap="visitMessage">
               <div class="well {{item.read?'seen':''}}"><div class="glyph k-{{item.targetType==='task'?'route':item.targetType==='order'?'clipboard-alert':item.targetType==='report'?'file-text':'mail'}}"></div></div>
               <div class="name {{item.read?'inbox-read':''}}">
                 <div>{{item.title}}</div>
                 <div class="muted">{{item.label}} · {{item.time}}</div>
               </div>
               <div data-if="{{!item.read}}" class="pin unread-pin" aria-label="未读"></div>
-              <span class="muted">›</span>
+              <span class="muted">{{noticeId===item.id?'收起':'详情'}}</span>
+              </div>
+              <div data-if="{{noticeId===item.id}}" class="reveal">
+                <div class="notice-summary">
+                  <div data-if="{{!noticeSummary || noticeSummary.error}}" class="muted">{{noticeSummary ? noticeSummary.error : '正在读取最新进度…'}}</div>
+                  <div data-else>
+                    <div class="name">{{noticeSummary.title}}</div>
+                    <div class="muted">{{noticeSummary.when}}</div>
+                    <div data-if="{{noticeSummary.progress}}" class="muted">{{noticeSummary.progress}}</div>
+                  </div>
+                </div>
+                <div class="notice-actions">
+                <span>已读</span>
+                <button data-id="{{item.id}}" data-tap="followMessage">查看{{item.label}} ›</button>
+                </div>
+              </div>
             </div>
           </div>
           <div data-if="{{!messages.length && (!messageBusy || fading) && !messageError}}" class="panel muted">{{shownUnreadOnly?'没有未读消息':'暂时没有消息'}}</div>
@@ -625,30 +689,43 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
     </div>
     <div data-if="{{detail}}" class="rise">
       <div class="panel shift-card">
-        <div class="flex"><div class="place">{{detail.place}}</div><span class="shift-tag">{{detail.label}}</span></div>
+        <div class="flex"><div class="place">{{detail.routeName || detail.place}}</div><span class="shift-tag state-{{detail.overdue?'alert':detail.status}}">{{detail.label}}</span></div>
+        <div data-if="{{detail.routeName || detail.buildingNames.length>1}}" class="muted route-coverage">{{detail.shift}} · {{detail.coverage || detail.place}}</div>
         <div class="shift-hours">{{detail.hours}}</div>
         <div class="shift-count">{{managed?"辖区已查":"本人已查"}} {{detail.checked}} / {{detail.total}}</div>
         <div class="track"><div class="fill" style="width:{{detail.progress}}%"></div></div>
       </div>
-      <div class="section">巡检路线</div>
-      <div data-if="{{detail.reference}}" class="panel map-panel">
-        <button class="line" data-tap="toggleMap">
-          <div class="well pin-well"><div class="glyph k-site-map"></div></div>
-          <div class="name">{{campusShort}} · {{detail.place}}<div class="muted">查看楼栋位置 · 楼内按序巡检</div></div>
-          <span class="map-link">{{mapOpen?'收起':'看地图'}}</span>
+      <div class="flex section route-heading">
+        <span>巡检路线</span>
+        <button data-if="{{detail.reference}}" class="route-map-link" data-tap="toggleMap">
+          <div class="glyph k-site-map"></div>{{mapOpen?'收起地图':'地图'}}
         </button>
-        <div data-if="{{mapOpen}}" class="reveal">
+      </div>
+      <div data-if="{{detail.reference && mapOpen}}" class="panel map-panel">
+        <div class="reveal">
           <div data-if="{{!routeMapFailed}}" class="campus-map" catchtouchstart="backSwipeCancel" latitude="{{detail.reference.latitude}}" longitude="{{detail.reference.longitude}}" scale="{{detail.reference.scale}}" include-points="{{detail.bounds}}" markers="{{detail.markers}}" polyline="{{detail.lines}}" bindmarkertap="selectStop" bindcallouttap="selectStop" binderror="routeMapError">微信地图 · 请在小程序内查看</div>
+          <div data-if="{{mapChoices.length}}" class="stop-choices">
+            <button data-for="{{mapChoices}}" wx:key="id" data-id="{{item.id}}" data-tap="chooseMapStop">{{item.text}} ›</button>
+          </div>
           <div class="hint">{{routeMapFailed?'地图暂不可用，可以按下方列表巡检。':detail.mapTip}}</div>
           <button data-tap="openLocation">在微信地图查看</button>
         </div>
       </div>
-      <div class="panel">
-        <div data-for="{{detail.points}}" wx:key="id" id="route-{{item.id}}" class="route-stop">
+      <div data-if="{{detail.grouped}}" class="building-tabs">
+        <block data-for="{{detail.points}}" wx:key="id">
+          <button data-if="{{item.groupStart}}" class="building-head {{detail.folded[item.groupKey]?'':'building-active'}}" data-key="{{item.groupKey}}" data-tap="toggleBuilding" disabled="{{submitting || scanning || changeForm}}">
+            <span>{{item.building || '其他点位'}}</span><span class="group-progress">{{item.groupProgress}}</span>
+          </button>
+        </block>
+      </div>
+      <div class="panel route-panel">
+        <div data-for="{{detail.points}}" wx:key="id">
+          <div data-if="{{!detail.folded[item.groupKey]}}" id="route-{{item.id}}" class="route-stop {{expanded===item.id?'stop-open':''}} {{detail.nextStop && detail.nextStop.id===item.id?'stop-current':''}}">
+          <div data-if="{{item.floorStart}}" class="floor-label">{{item.floorName}}</div>
           <div class="line" data-tap="toggleStop" data-id="{{item.id}}">
-            <div class="initial">{{index+1}}</div>
-            <div class="name">{{item.name}}<div class="muted">{{item.items.length}} 项检查 · {{item.label}}{{item.overdue?" · 已逾期":""}}</div></div>
-            <span class="muted">{{expanded===item.id?'收起':'展开'}}</span>
+            <div class="initial {{item.abnormal || item.status==='blocked'?'stop-alert':'state-'+item.status}}">{{item.routeNo}}</div>
+            <div class="name">{{item.name}}<div class="muted">{{item.items.length}} 项检查 · <span class="status-text state-{{item.abnormal || item.overdue?'alert':item.status}}">{{item.abnormal?'已查 · 有异常':item.label}}{{item.overdue?" · 已逾期":""}}</span><span data-if="{{item.distance!=null}}" class="stop-distance"> · 距点位约 {{item.distance}} 米</span><span data-if="{{item.distance==null && expanded===item.id && fixPoint===item.id && fixHint}}" class="stop-distance"> · {{fixHint}}</span></div></div>
+            <span class="muted">{{expanded===item.id?'收起':detail.nextStop && detail.nextStop.id===item.id?'当前站 ›':'展开'}}</span>
           </div>
           <div data-if="{{expanded===item.id}}" class="reveal">
             <div data-if="{{item.assigneeName}}" class="hint">巡检员 · {{item.assigneeName}}</div>
@@ -670,8 +747,13 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
               </div>
               <textarea value="{{changeForm.reason}}" bindinput="editReason" disabled="{{submitting}}" maxlength="500" placeholder="{{changeForm.action==='block'?'例如，防火门上锁，无法进入':'请说明调度原因'}}"></textarea>
               <div data-if="{{changeForm.action==='block'}}">
+                <div data-if="{{changeForm.hint}}" class="form-save">
+                  <span>{{changeForm.hint}}</span>
+                  <button data-tap="discardBlock" disabled="{{submitting || changeForm.uploading}}">放弃草稿</button>
+                </div>
                 <div data-for="{{changeForm.photos}}" wx:key="requestId" class="check-photo">
-                  <img src="{{item.path}}" mode="aspectFill" data-tap="previewPhoto" data-file="{{item.fileId}}">
+                  <img data-if="{{item.path}}" src="{{item.path}}" mode="aspectFill" data-tap="previewBlock" data-photoid="{{item.requestId}}">
+                  <button data-else data-tap="previewPhoto" data-file="{{item.fileId}}">查看照片</button>
                   <div class="muted">{{item.fileId?'已暂存':item.error||'上传中…'}}</div>
                   <button data-if="{{item.error}}" data-photoid="{{item.requestId}}" data-tap="changePhoto">重试</button>
                   <button data-photoid="{{item.requestId}}" data-remove="yes" data-tap="changePhoto">移除</button>
@@ -680,16 +762,11 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
               </div>
               <div data-if="{{changeForm.error}}" class="hint check-error">{{changeForm.error}}</div>
               <button class="primary" data-tap="confirmChange" disabled="{{submitting || changeForm.loading || changeForm.uploading}}" loading="{{submitting}}">{{changeForm.title}}</button>
-              <button data-tap="cancelChange" disabled="{{submitting}}">取消</button>
+              <button data-tap="cancelChange" disabled="{{submitting || changeForm.uploading}}">{{changeForm.hint?'收起':'取消'}}</button>
             </div>
             <div data-if="{{!changeForm}}">
-              <button data-if="{{item.operation}}" data-tap="beginChange" disabled="{{busy || submitting || scanning}}" class="{{managed?'primary':'change-link'}}">{{item.operation==='block'?'无法进入':item.operation==='makeup'?'安排补巡':'交接点位'}}</button>
-              <div data-if="{{item.canScan}}">
-                <button class="change-link" data-tap="locateOnce" data-id="{{item.id}}" disabled="{{scanning}}">辅助定位 · 选填</button>
-                <div class="hint">{{fixPoint===item.id?fixHint:'仅单次定位，扫码时可附距离和精度。不上传手机经纬度，跳过也能巡检。'}}</div>
-              </div>
-              <div data-if="{{item.accuracy}}" class="hint">到场参考 · 精度约 {{item.accuracy}} 米{{item.distance!=null?' · 距点位约 '+item.distance+' 米':''}}</div>
               <button data-if="{{item.canScan}}" class="primary" data-tap="scanLive" data-id="{{item.id}}" loading="{{scanning}}" disabled="{{busy || scanning}}">扫码核验点位</button>
+              <button data-if="{{item.operation}}" data-tap="beginChange" disabled="{{busy || submitting || scanning}}" class="{{managed?'primary':'change-link'}}">{{item.operation==='block'?'无法进入':item.operation==='makeup'?'安排补巡':'交接点位'}}</button>
               <div data-if="{{scanError}}" class="hint">{{scanError}}</div>
               <div data-if="{{item.status==='verified'}}" class="hint">点位已核验，尚未提交检查结果</div>
               <div data-if="{{item.provisional}}" class="hint check-error">待核验 · 已填写内容仅作草稿，重新进入后请再次扫码。</div>
@@ -702,7 +779,7 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
                   <div class="hint">{{item.record.summary}}</div>
                   <div class="muted">{{item.record.remaining?'提交时班次还剩 '+item.record.remaining+' 处':'本班次已全部检查'}}</div>
                   <div data-for="{{item.record.entries}}" wx:key="key" class="record-row">
-                    <div class="flex"><div>{{item.name}}</div><span class="badge">{{item.result}}</span></div>
+                    <div class="flex"><div>{{item.name}}</div><span class="badge state-{{item.result==='异常'?'alert':'completed'}}">{{item.result}}</span></div>
                     <div data-if="{{item.note}}" class="hint">{{item.note}}</div>
                     <div data-if="{{item.evidence}}" class="muted">{{item.evidence}}</div>
                     <div data-if="{{item.fileIds.length}}" class="record-photos">
@@ -711,6 +788,10 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
                   </div>
                 </div>
               </div>
+              <button data-if="{{item.inspectionId && detail.nextStop}}" class="next-stop" data-tap="goNext" disabled="{{busy || scanning || submitting}}">
+                <div class="next-copy"><div class="muted">下一站 · {{detail.nextStop.number}}</div>{{detail.nextStop.name}}</div>
+                <div class="glyph k-chevron-right"></div>
+              </button>
               <div data-if="{{!item.inspectionId}}">
                 <div data-for="{{item.items}}" wx:key="key" class="check-standard" id="check-{{expanded}}-{{index}}">
                   <div>{{item.name}}</div>
@@ -745,9 +826,15 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
             </div>
           </div>
         </div>
+        </div>
         <div data-if="{{detail.checked!==detail.total}}" class="hint">提交成功后，实查进度才会更新。</div>
       </div>
-      <button disabled="{{submitting}}" data-tap="backToTasks">{{personal?(personal.tab==='drafts'?'返回草稿':'返回我的巡检'):'返回班次'}}</button>
+      <button data-if="{{detail.total>1 && detail.nextStop && !expanded && !changeForm}}" class="next-stop" data-tap="goNext" disabled="{{busy || scanning || submitting}}">
+        <div class="initial">{{detail.nextStop.number}}</div>
+        <div class="next-copy"><div class="muted">前往当前站</div>{{detail.nextStop.name}}</div>
+        <div class="glyph k-chevron-right"></div>
+      </button>
+      <button disabled="{{submitting}}" data-tap="backToTasks">{{personal?(personal.tab==='drafts'?'返回草稿':'返回我的巡检'):noticeTask?'返回消息中心':'返回班次'}}</button>
     </div>
     <div data-if="{{!detail}}">
       <div data-if="{{!busy && !liveError && !tasks.length}}" class="panel enter step4">当天暂无排班</div>
@@ -755,7 +842,8 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
         <div data-for="{{tasks}}" wx:key="id" class="line shift-card" data-id="{{item.id}}" data-tap="openTask">
           <div class="well"><div class="glyph k-route"></div></div>
           <div class="shift-body">
-            <div class="flex"><div class="place">{{item.shift}} · {{item.place}}</div><span class="shift-tag">{{item.label}}</span></div>
+            <div class="flex"><div class="place">{{item.shift}} · {{item.routeName || item.place}}</div><span class="shift-tag state-{{item.overdue?'alert':item.status}}">{{item.label}}</span></div>
+            <div data-if="{{item.routeName || item.buildingNames.length>1}}" class="muted route-coverage">{{item.coverage || item.place}}</div>
             <div class="hours">{{item.hours}}</div>
             <div class="track"><div class="fill" style="width:{{item.progress}}%"></div></div>
             <div class="flex muted">{{managed?"辖区已查":"本人已查"}} {{item.checked}} / {{item.total}}<span>查看路线 ›</span></div>
@@ -782,21 +870,23 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
       </div>
     </div>
     <div data-else>
-      <div class="hint gutter">打开草稿后会核对权限，并重试待上传照片。检查结果需手动提交。</div>
+      <div class="hint gutter">打开时会核对权限并重试待传照片。核对结果只查询班次，不会重复提交。</div>
       <div data-if="{{personal.rows.length}}" class="flex gutter">
         <div class="muted">本机 · {{personal.rows.length}} 份</div>
-        <button class="today" data-tap="manageDrafts" disabled="{{busy}}">{{personal.editing?'完成':'管理草稿'}}</button>
+        <button class="today" data-tap="manageDrafts" disabled="{{busy || personal.loading}}">{{personal.editing?'完成':'管理草稿'}}</button>
       </div>
     </div>
+    <button data-if="{{personal.hasPending && !personal.editing}}" class="change-link" data-tap="checkSubmissions" disabled="{{busy || personal.loading}}" loading="{{personal.loading}}">核对提交结果</button>
     <div data-if="{{personal.error}}" class="panel check-error">{{personal.error}}<button data-tap="loadPersonal">刷新列表</button></div>
     <div data-if="{{busy || personal.loading}}" class="hint gutter">正在读取班次…</div>
     <div data-if="{{!personal.loading && !personal.error && !personal.rows.length}}" class="panel muted">{{personal.tab==='drafts'?'当前没有巡检草稿':'这七天没有本人班次'}}</div>
     <div data-if="{{personal.rows.length}}" class="panel list schedule-list enter step2">
       <button data-for="{{personal.rows}}" wx:key="rowKey" class="line personal-row" data-tap="continuePersonal" data-index="{{index}}" disabled="{{busy}}">
         <div class="shift-body">
-          <div class="flex"><div class="place">{{item.stop?item.name:item.shift+' · '+item.place}}</div><span class="shift-tag">{{item.label}}</span></div>
+          <div class="flex"><div class="place">{{item.stop?item.name:item.shift+' · '+(item.routeName || item.place)}}</div><span class="shift-tag state-{{item.overdue?'alert':item.status}}">{{item.label}}</span></div>
           <div class="muted">{{item.stop?item.date+' '+item.place:item.serviceDate+' · '+item.hours}}</div>
-          <div class="muted">{{item.stop?'已填 '+item.done:'已查 '+item.checked}} / {{item.total}} {{item.stop?'项':'处'}}</div>
+          <div data-if="{{item.block}}" class="muted">无法进入 · {{item.photoCount}} 张照片</div>
+          <div data-else class="muted">{{item.stop?'已填 '+item.done:'已查 '+item.checked}} / {{item.total}} {{item.stop?'项':'处'}}</div>
         </div>
         <span data-if="{{personal.editing}}" class="check-error">删除</span>
         <div data-else class="glyph k-chevron-right"></div>
@@ -830,11 +920,10 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
         </button>
         <div class="identity-info">
           <div class="flex"><div class="name">{{liveName}}</div><span class="account-state">{{studentSession?'学号登录':'已绑定'}}</span></div>
-          <div class="muted">{{campusName}}</div>
-          <div class="muted">当前视图 · {{roleLabel}}</div>
+          <div class="identity-role">{{roleLabel}}</div>
         </div>
       </div>
-      <div class="hint">{{avatarHint||'点击头像更换，仅保存在本机'}}</div>
+      <div data-if="{{avatarHint}}" class="hint">{{avatarHint}}</div>
       <button data-if="{{avatar}}" class="change-link" data-tap="resetAvatar">恢复默认头像</button>
     </div>
     <div data-if="{{inspector || worker || student}}" class="panel list account-roles enter step2">
@@ -929,7 +1018,7 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
         <button data-if="{{role==='student'}}" class="primary" data-tap="report">＋　上报隐患</button>
         <div class="section">{{role==='student'?'跟踪中':'待我处理'}}<span class="aside">{{pending.length}} 项</span></div>
         <div class="panel rise ticket" data-for="{{pending}}" wx:key="id" data-id="{{item.id}}" data-tap="order">
-        <div class="flex"><span class="muted">#{{item.id}} · {{item.time}}</span><span class="badge {{item.stage===3?'closed':''}}">{{item.status}}</span></div>
+        <div class="flex"><span class="muted">#{{item.id}} · {{item.time}}</span><span class="badge state-{{item.stage===3?'closed':item.stage===0?'unassigned':item.stage===2?'review':'assigned'}}">{{item.status}}</span></div>
         <div class="ticketTitle">{{item.title}}　›</div>
         <div class="muted">{{item.place}} · {{item.source==='student'?'师生上报':'计划巡检'}}</div>
       </div>
@@ -941,7 +1030,7 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
         <button data-idx="0" class="{{filter===0?'ok':''}}" data-tap="filter">全部</button><button data-idx="1" class="{{filter===1?'ok':''}}" data-tap="filter">处理中</button><button data-idx="2" class="{{filter===2?'ok':''}}" data-tap="filter">已关闭</button>
       </div>
       <div class="panel rise ticket" data-for="{{shown}}" wx:key="id" data-id="{{item.id}}" data-tap="order">
-        <div class="flex"><span class="muted">#{{item.id}} · {{item.time}}</span><span class="badge {{item.stage===3?'closed':''}}">{{item.status}}</span></div>
+        <div class="flex"><span class="muted">#{{item.id}} · {{item.time}}</span><span class="badge state-{{item.stage===3?'closed':item.stage===0?'unassigned':item.stage===2?'review':'assigned'}}">{{item.status}}</span></div>
         <div class="ticketTitle">{{item.title}}　›</div>
         <div class="muted">{{item.place}} · {{item.source==='student'?'师生上报':'计划巡检'}}</div>
       </div>
@@ -1129,7 +1218,7 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
           <div data-for="{{rows}}" wx:key="id" class="line intake-card {{index===0?'enter step2':index===1?'enter step3':index===2?'enter step4':''}}" data-tap="open" data-id="{{item.id}}">
             <div class="well pin-well"><div class="glyph k-site-pin"></div></div>
             <div class="work-copy">
-              <div class="flex"><div class="place">{{item.location.building || item.location.spot || item.type}}</div><span class="badge">{{item.label}}</span></div>
+              <div class="flex"><div class="place">{{item.location.building || item.location.spot || item.type}}</div><span class="badge state-{{item.progress}}">{{item.label}}</span></div>
               <div data-if="{{item.location.building}}" class="spot-name">{{item.location.spot}}</div>
               <div class="hint issue-type">{{item.type}}</div>
               <div class="intake-note">{{item.note}}</div>
@@ -1178,7 +1267,7 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
   </div>
   <div data-if="{{detail}}" class="reveal">
     <div class="panel intake-card">
-      <div class="flex"><div class="place">{{detail.type}}</div><span class="badge">{{detail.label}}</span></div>
+      <div class="flex"><div class="place">{{detail.type}}</div><span class="badge state-{{detail.progress}}">{{detail.label}}</span></div>
       <div class="hint">#{{detail.id}} · {{detail.source==='student'?'师生上报':'巡检发现'}} · {{detail.date}}</div>
       <div class="intake-note">{{detail.pointName}}</div>
       <div>{{detail.note}}</div>
@@ -1265,18 +1354,24 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
       <div class="slider good {{!filter?'shift2':filter===(managed?'assigned':'review')?'shift1':''}}"></div>
       <button data-for="{{filters}}" wx:key="label" data-tap="filterBy" data-id="{{item.id}}" class="{{filter===item.id?'ok':''}}">{{item.label}}</button>
     </div>
-    <button data-if="{{!mapPoint}}" class="order-query" data-tap="toggleQuery">{{queryOpen?'收起筛选':queryLabel||'搜索工单号、地点或筛选日期'}}</button>
-    <div data-if="{{!mapPoint && queryOpen}}" class="panel search-panel reveal">
-      <input class="auth-field" value="{{queryDraft.keyword}}" maxlength="60" placeholder="工单号、楼栋或点位" data-field="keyword" bindinput="editQuery" confirm-type="search" bindconfirm="applyQuery"/>
+    <div data-if="{{!mapPoint}}" class="order-query">
+      <div class="search-box">
+        <input value="{{queryDraft.keyword}}" maxlength="60" placeholder="工单号、楼栋或点位" data-field="keyword" bindinput="editQuery" confirm-type="search" bindconfirm="applyQuery"/>
+        <button data-if="{{queryDraft.keyword}}" data-tap="clearKeyword" aria-label="清空关键词">×</button>
+        <button data-else data-tap="applyQuery" aria-label="搜索"><div class="search-icon"></div></button>
+      </div>
+      <button class="filter-toggle {{criteria.from || criteria.to || criteria.late?'chosen':''}}" data-tap="toggleQuery">{{queryOpen?'收起':criteria.late?'仅逾期':criteria.from || criteria.to?'日期内':'筛选'}}</button>
+    </div>
+    <div data-if="{{!mapPoint && queryError}}" class="hint check-error">{{queryError}}</div>
+    <div data-if="{{!mapPoint && queryOpen}}" class="query-mask" data-tap="toggleQuery"></div>
+    <div data-if="{{!mapPoint && queryOpen}}" class="panel search-panel query-options reveal">
       <div class="search-row">
         <picker mode="date" value="{{queryDraft.from}}" data-field="from" bindchange="editQuery">{{queryDraft.from||'建单起始日'}}</picker>
         <picker mode="date" value="{{queryDraft.to}}" data-field="to" bindchange="editQuery">{{queryDraft.to||'建单截止日'}}</picker>
       </div>
-      <div data-if="{{queryError}}" class="muted">{{queryError}}</div>
       <div class="search-row">
         <button data-field="late" class="{{queryDraft.late?'chosen':''}}" data-tap="editQuery">仅逾期</button>
-        <button data-reset="yes" data-tap="applyQuery" disabled="{{loading}}">重置</button>
-        <button class="chosen" data-tap="applyQuery" disabled="{{loading}}">查询</button>
+        <button data-reset="yes" data-tap="applyQuery">重置</button>
       </div>
     </div>
     <div class="results-wrap">
@@ -1306,7 +1401,7 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
   <div data-if="{{loading && !fading}}" class="panel muted loading-card">正在读取…</div>
   <div data-if="{{detail}}" class="reveal">
     <div class="panel">
-      <div class="flex"><div class="place">{{detail.type}}</div><span class="badge">{{detail.label}}</span></div>
+      <div class="flex"><div class="place">{{detail.type}}</div><span class="badge state-{{detail.status}} {{detail.overdue?'dispatch-late':''}}">{{detail.label}}</span></div>
       <div class="hint">{{detail.pointName}} · {{detail.code}}</div>
       <div data-if="{{detail.status!=='void'}}" class="steps order-progress">
         <div class="step done">已建单</div>
@@ -1610,7 +1705,8 @@ function searchPlace(value){
   for(const [id,name] of Object.entries(site.buildings)){
     text=text.replace(new RegExp(name.replace(/\s/g,''),'ig'),'教学楼'+id+'栋')
   }
-  return text
+  if(/^(综|综合|综合楼)$/.test(text))return '教学楼'
+  return text.replace(/综合楼/g,'教学楼')
 }
 module.exports={searchPlace,site,place,reference,location}
 
@@ -1640,7 +1736,8 @@ function searchPlace(value){
   for(const [id,name] of Object.entries(site.buildings)){
     text=text.replace(new RegExp(name.replace(/\s/g,''),'ig'),'教学楼'+id+'栋')
   }
-  return text
+  if(/^(综|综合|综合楼)$/.test(text))return '教学楼'
+  return text.replace(/综合楼/g,'教学楼')
 }
 module.exports={searchPlace,site,place,reference,location}
 
@@ -1664,59 +1761,89 @@ function bounds(markers){
 }
 function routeMap(task){
   const fallback=reference(task.areaName)
-  const markers=[],lines=[],points=task.points||[]
+  const markers=[],lines=[],points=task.points||[],markerStops={}
+  const clusters=[]
   let prev
   points.forEach((p,i)=>{
     const pos=coordinate(p)
     if(pos){
-      const existing=markers.find(m=>distance(m,pos)<5)
-      if(existing){
-        existing.callout.content=existing.callout.content.length>16?existing.callout.content.split('…')[0]+'…':existing.callout.content+'、'+(i+1)
-        if(p.status!=='inspected')existing.callout.bgColor='#21272e'
+      let cluster=clusters.find(m=>distance(m.pos,pos)<5)
+      if(!cluster){
+        cluster={pos,id:i+1,stops:[],numbers:[]}
+        clusters.push(cluster)
       }
-      else markers.push(marker(i+1,pos,'站点 '+(i+1),p.status==='inspected'?'#11786b':'#21272e'))
+      cluster.stops.push(p)
+      cluster.numbers.push(i+1)
       if(prev&&distance(prev,pos)>=5)lines.push({points:[prev,pos],color:'#11786b',width:3,dottedLine:true})
     }
     prev=pos
   })
+  for(const {pos,id,stops,numbers} of clusters){
+    markerStops[id]=stops.map(p=>p.id)
+    const abnormal=stops.some(p=>p.abnormal||p.status==='blocked')
+    const pending=stops.some(p=>p.status!=='inspected')
+    const verified=stops.some(p=>p.status==='verified')
+    const status=abnormal?'异常':verified?'已核验':pending?'待查':'已查'
+    const label=numbers.length>3?numbers[0]+' 等 '+numbers.length+' 站':numbers.join('、')
+    markers.push(marker(id,pos,status+' '+label,abnormal?'#b53d2e':verified?'#124c99':pending?'#854502':'#48515f'))
+  }
   const exact=markers.length>0
   if(!exact&&fallback)markers.push(marker(1,coordinate(fallback),'综合楼区域 · 参考','#116852'))
   const center=coordinate(markers[0])
   const missing=points.filter(p=>!coordinate(p)).length
   return {reference:exact?{...center,scale:18,name:points[markers[0].id-1].name}:fallback,
-    markers,lines,bounds:bounds(markers),mapTip:!exact?'综合楼区域参考点，楼内按下方顺序巡检。':
+    markers,lines,markerStops,bounds:bounds(markers),mapTip:!exact?'综合楼区域参考点，楼内按下方顺序巡检。':
       (missing?missing+' 个未标定点位仅在列表显示。':'')+(lines.length?'虚线表示巡检顺序。':'')}
 }
-function capture(page,e){
-  const id=e.currentTarget.dataset.id,point=page.data.detail?.points.find(p=>p.id===id)
-  if(!point?.canScan||page.data.scanning)return
-  const seq=page.seq,now=Date.now(),ref=coordinate(point)
-  page.fix=null
-  page.setData({fixPoint:id,fixHint:'正在定位，也可以直接扫码'})
+function reset(page){
+  clearTimeout(page.fixExpiry)
+  clearTimeout(page.fixTimer)
+  page.fix=page.fixRequest=null
+}
+function capture(page,id){
+  reset(page)
+  const point=page.data.detail?.points.find(p=>p.id===id)
+  const ref=coordinate(point)
+  const after=point?.editable&&point.status==='verified'
+  if(!ref||page.data.managed||!page.session||page.data.scanning||page.data.submitting||
+    point.accuracy||(!point.canScan&&!after)||page.data.expanded!==id)return
+  const seq=page.seq,token=page.session,request={version:point.version}
+  page.fixRequest=request
   const finish=r=>{
-    if(page.seq!==seq||page.unloaded||page.data.fixPoint!==id||page.data.scanning||page.fixRequest!==now)return
+    if(page.fixRequest!==request)return
+    clearTimeout(page.fixTimer)
     page.fixRequest=null
+    const active=()=>page.seq===seq&&!page.unloaded&&page.session===token&&page.data.expanded===id
+    if(!active()||page.data.submitting||page.data.changeForm)return
     const pos=coordinate(r)
     const raw=r?.horizontalAccuracy>0?r.horizontalAccuracy:r?.accuracy
-    if(!pos||!Number.isFinite(raw)||raw<=0||raw>100000){
-      page.setData({fixHint:'未取得有效定位，仍可直接扫码'})
-      return
-    }
-    const accuracy=Math.ceil(raw),meters=ref?distance(pos,ref):null
-    page.fix={id,version:point.version,seq,at:Date.now(),accuracy,meters}
-    page.setData({fixHint:(ref?'距点位约 '+meters+' 米':'点位未标定')+' · 定位精度约 '+accuracy+' 米'})
+    if(!pos||!Number.isFinite(raw)||raw<=0||raw>100000)return
+    const meters=distance(pos,ref)
+    const fix=page.fix={id,version:request.version,seq,at:Date.now(),accuracy:Math.ceil(raw),meters}
+    page.setData({fixPoint:id,fixHint:'距点位约 '+meters+' 米'})
+    page.fixExpiry=setTimeout(()=>{
+      if(!active()||page.fix!==fix)return
+      page.fix=null
+      page.setData({fixPoint:null,fixHint:''})
+    },60000)
+    page.fixExpiry.unref?.()
   }
-  page.fixRequest=now
-  const timer=setTimeout(()=>finish(null),6000)
-  const end=r=>{clearTimeout(timer);finish(r)}
-  try{wx.getLocation({type:'gcj02',success:end,fail:()=>end(null)})}catch{end(null)}
+  page.fixTimer=setTimeout(()=>finish(null),6000)
+  page.fixTimer.unref?.()
+  try{wx.getLocation({type:'gcj02',success:finish,fail:()=>finish(null)})}catch{finish(null)}
+}
+// A fix can arrive while the camera or verification request is open.
+function verified(page,point){
+  if(point.accuracy){reset(page);return}
+  if(page.fixRequest)page.fixRequest.version=point.version
+  if(page.fix?.id===point.id)page.fix.version=point.version
 }
 function evidence(page,point){
   const f=page.fix
   if(!f||page.seq!==f.seq||point.id!==f.id||point.version!==f.version||Date.now()-f.at>60000)return {}
   return {accuracy:f.accuracy,...(f.meters==null?{}:{distance:f.meters})}
 }
-module.exports={coordinate,distance,marker,bounds,routeMap,capture,evidence}
+module.exports={coordinate,distance,marker,bounds,routeMap,capture,verified,reset,evidence}
 
 return module.exports})({});
 modules["../../api/order-map"]=(function(module){const {location,reference}=require('./campus')
@@ -2030,7 +2157,242 @@ function sample(){
 module.exports={roles,points,states,select,read,draft,submit,report,advance,markRead,dashboard,sample,reset:()=>wx.removeStorageSync(key)}
 
 return module.exports})({});
-modules["./point-changes"]=(function(module){const titles={block:'登记无法进入',transfer:'交接点位',makeup:'安排补巡'}
+modules["./drafts"]=(function(module){// Draft storage never contains camera paths, session credentials or preview URLs.
+// Only generated names inside the app's private file area may be read or removed.
+function localPath(id){
+  if(!wx.env?.USER_DATA_PATH||typeof id!=='string'||!/^photo-[0-9]{10,16}-[0-9.]+(?:e-\d+)?$/.test(id)||id.length>80)return ''
+  return wx.env.USER_DATA_PATH+'/cg-pending-'+id+'.jpg'
+}
+function release(id){
+  const filePath=localPath(id)
+  if(!filePath)return
+  try{wx.getFileSystemManager().unlink({filePath,fail:()=>{}})}catch{}
+}
+async function copy(photo){
+  const destPath=localPath(photo.requestId)
+  if(!destPath||!wx.getFileSystemManager)return false
+  try{
+    const fs=wx.getFileSystemManager()
+    await new Promise((resolve,reject)=>fs.copyFile({srcPath:photo.path,destPath,success:resolve,fail:reject}))
+    return true
+  }catch{return false}
+}
+async function keep(page,point,photo){
+  const owner=page.draftOwner,token=page.session,taskId=page.data.detail?.id
+  if(!owner||!await copy(photo))return false
+  try{
+    if(!page.unloaded&&owner===page.draftOwner&&token===page.session&&taskId===page.data.detail?.id&&
+      point.items.some(i=>i.photos.includes(photo))){
+      photo.localId=photo.requestId
+      if(save(page,point))return true
+      delete photo.localId
+    }
+    release(photo.requestId)
+  }catch{/* Upload the temporary file if private storage is full. */}
+  return false
+}
+function pendingFiles(data){
+  const ids=new Set()
+  for(const item of data?.items||[])for(const photo of item.photos||[]){
+    if(photo.localId&&localPath(photo.localId))ids.add(photo.localId)
+  }
+  return ids
+}
+function restoreFile(p,idx){
+  const path=localPath(p.localId)
+  if(!path)return null
+  try{wx.getFileSystemManager().accessSync(path)}catch{return null}
+  return {path,idx,localId:p.localId,requestId:p.localId,retryOnConnect:true,error:'待上传'}
+}
+function storageKey(page,point){
+  return page.draftOwner && page.draftOwner+':'+point.id
+}
+const unavailable='本机储存不可用，草稿仅在当前页面保留'
+function summary(page,point){
+  const task=page.data.detail
+  return {taskId:task?.id,name:point.name||'巡检点位',place:task?.place||'',date:task?.serviceDate||'',saved:Date.now()}
+}
+function submissionItems(items){
+  return items.map(i=>i.verdict==='normal'?{key:i.key,verdict:'normal'}:
+    {key:i.key,verdict:'abnormal',note:i.note.trim(),fileIds:i.photos.map(p=>p.fileId)})
+}
+function save(page,point){
+  const key=storageKey(page,point)
+  if(!key||!point.editable)return
+  try{
+    const items=point.items.map(i=>({
+      key:i.key,note:i.note,verdict:i.verdict,
+      photos:i.photos.filter(p=>p.fileId||p.localId).map(p=>p.fileId?
+        {fileId:p.fileId,expiresAt:p.expiresAt}:{localId:p.localId}),
+      interrupted:i.photos.some(p=>!p.fileId&&!p.localId)
+    }))
+    const attempt=page.attempts?.[point.id+':'+point.version]
+    const unchanged=attempt&&point.items.every(i=>i.verdict)&&attempt.payload===JSON.stringify(submissionItems(point.items))
+    const before=pendingFiles(wx.getStorageSync(key))
+    const after=pendingFiles({items})
+    wx.setStorageSync(key,{summary:summary(page,point),version:point.version,provisional:!!point.provisional,items,attempt:unchanged?attempt:null})
+    // Commit metadata first, so a storage error never invalidates the previous draft.
+    for(const id of before)if(!after.has(id))release(id)
+    point.draftHint=items.some(i=>i.interrupted)?'有照片仅在本次打开期间可用，请在退出前重试上传':
+      after.size?'草稿已存到本机 · '+after.size+' 张照片待上传':'草稿已存到本机 · 照片暂存 24 小时'
+    return true
+  }catch{
+    point.draftHint=unavailable
+  }
+}
+function clear(page,point){
+  const key=storageKey(page,point)
+  if(!key)return
+  try{
+    const files=pendingFiles(wx.getStorageSync(key))
+    wx.removeStorageSync(key)
+    for(const id of files)release(id)
+    return true
+  }catch{point.draftHint='本机草稿清理失败';return false}
+}
+function restore(page,point){
+  const key=storageKey(page,point)
+  if(!key)return
+  try{
+    const data=wx.getStorageSync(key)
+    if(!data)return
+    if(point.status==='inspected'){
+      clear(page,point)
+      return
+    }
+    const justVerified=data.provisional&&point.status==='verified'&&point.editable&&point.version===data.version+1
+    if(data.version!==point.version&&!justVerified){
+      if(point.editable||point.actions?.includes('verify'))point.draftHint='任务已变化，请重新核对并填写'
+      clear(page,point)
+      return
+    }
+    if(data.provisional&&point.actions?.includes('verify')){
+      point.editable=true
+      point.provisional=true
+    }
+    if(!point.editable)return
+    const cacheKey=point.id+':'+point.version
+    if(page.checks[cacheKey]){
+      const count=pendingFiles(data).size
+      point.draftHint=count?'草稿已存到本机 · '+count+' 张照片待上传':'本机草稿 · 照片暂存 24 小时'
+      return
+    }
+    if(data.items.length!==point.items.length||!data.items.every((i,n)=>i.key===point.items[n].key))return
+    let missing=false,pending=0
+    const restored=point.items.map((definition,idx)=>{
+      const i=data.items[idx]
+      if(typeof i.note!=='string'||!['','normal','abnormal'].includes(i.verdict))throw Error('Invalid draft')
+      const photos=[]
+      for(const p of i.photos){
+        if(p.localId){
+          const local=restoreFile(p,idx)
+          if(local){photos.push(local);pending++}
+        }else if(/^[1-9]\d*$/.test(p.fileId)&&Date.parse(p.expiresAt)>Date.now()){
+          photos.push({fileId:p.fileId,expiresAt:p.expiresAt,idx,requestId:'restored-'+p.fileId,error:''})
+        }
+      }
+      const retry=i.interrupted||photos.length!==i.photos.length
+      if(retry)missing=true
+      return {...definition,editable:true,note:i.note,verdict:i.verdict,photos,
+        error:retry?'部分照片已过期或未上传，请重新拍摄':''}
+    })
+    page.checks[cacheKey]=restored
+    if(data.attempt&&!missing&&!pending){
+      page.attempts=page.attempts||{}
+      page.attempts[cacheKey]=data.attempt
+    }
+    point.draftHint=missing?'已恢复本机草稿，请检查照片':pending?'已恢复本机草稿 · '+pending+' 张照片待上传':'已恢复本机草稿'
+  }catch{
+    point.draftHint='无法读取本机草稿，请检查填写内容'
+  }
+}
+function list(page){
+  if(!page.draftOwner||!page.data.inspector)return {rows:[],error:''}
+  const prefix=page.draftOwner+':'
+  const rows=[]
+  try{
+    for(const key of wx.getStorageInfoSync().keys){
+      if(!key.startsWith(prefix))continue
+      const rowKey=key.slice(prefix.length)
+      const match=/^(block:)?([1-9]\d*)$/.exec(rowKey)
+      if(!match)continue
+      const block=!!match[1],stop=match[2]
+      const saved=wx.getStorageSync(key)
+      const meta=saved?.summary
+      if(!meta||!/^\d+$/.test(meta.taskId))continue
+      const items=block?[saved]:saved.items
+      if(!Array.isArray(items))continue
+      const interrupted=items.some(i=>i.interrupted||i.photos?.some(p=>Date.parse(p.expiresAt)<=Date.now()))
+      const pending=pendingFiles({items}).size
+      const awaiting=!!(block?saved.pending:saved.attempt)
+      const label=saved.provisional?'待核验':interrupted?'检查照片':pending?pending+' 张待上传':awaiting?'待确认':'继续填写'
+      rows.push({stop,rowKey,block,awaiting,version:saved.version,id:meta.taskId,name:meta.name,place:meta.place,date:meta.date,saved:meta.saved,label,
+        done:items.filter(i=>i.verdict).length,total:items.length,photoCount:block?saved.photos.length:0})
+    }
+    return {rows:rows.sort((a,b)=>b.saved-a.saved),error:''}
+  }catch{return {rows:[],error:'无法读取本机草稿，请检查存储空间后重试'}}
+}
+const formUnavailable='无法保存本机草稿，请在离开前提交'
+function releaseAttachments(old,next=[]){
+  for(const p of old?.photos||[])if(p.localId&&!next.some(n=>n.localId===p.localId))release(p.localId)
+}
+function clearForm(id,requestId){
+  if(!id)return
+  try{
+    const old=wx.getStorageSync(id)
+    if(requestId&&old?.pending?.requestId!==requestId)return false
+    wx.removeStorageSync(id)
+    releaseAttachments(old)
+    return true
+  }catch{return false}
+}
+function saveForm(id,fields,photos,pending){
+  const stored=photos.filter(p=>p.fileId||p.localId).map(p=>p.fileId?
+    {fileId:p.fileId,expiresAt:p.expiresAt}:{localId:p.localId})
+  try{
+    const old=wx.getStorageSync(id)
+    wx.setStorageSync(id,{...fields,photos:stored,interrupted:stored.length<photos.length,pending:pending||null})
+    releaseAttachments(old,stored)
+    return stored.length<photos.length?'有照片仅在本页可用，请重试上传':'草稿已存到本机'
+  }catch{return formUnavailable}
+}
+function readForm(id,version){
+  try{
+    const old=wx.getStorageSync(id)
+    if(!old)return
+    if(version!==undefined&&old.version!==version){clearForm(id);return}
+    const photos=[]
+    for(const p of old.photos){
+      if(p.fileId){
+        if(Date.parse(p.expiresAt)<=Date.now())continue
+        photos.push({...p,requestId:'uploaded-'+p.fileId})
+      }else{
+        const local=restoreFile(p,photos.length)
+        if(local)photos.push({...local,failed:true})
+      }
+    }
+    return {...old,photos,formHint:photos.length<old.photos.length?'部分照片已过期或丢失，请补拍':'已恢复本机草稿'}
+  }catch{return {error:formUnavailable}}
+}
+function blockKey(page,id){
+  return page.draftOwner&&page.draftOwner+':block:'+id
+}
+module.exports={summary,submissionItems,save,clear,restore,list,keep,copy,release,restoreFile,blockKey,clearForm,readForm,saveForm,formUnavailable}
+
+return module.exports})({});
+modules["./point-changes"]=(function(module){const drafts=require('./drafts')
+function persist(page,form){
+  if(form.action!=='block'||!current(page,form)||!page.session)return
+  const key=drafts.blockKey(page,form.id)
+  if(!key)return
+  const {version,reason,requestId,payload}=form
+  const point=page.data.detail.points.find(p=>p.id===form.id)
+  if(!point)return
+  const unchanged=requestId&&payload===JSON.stringify({version,reason:reason.trim(),fileIds:form.photos.map(p=>p.fileId)})
+  form.hint=drafts.saveForm(key,{reason,version,summary:drafts.summary(page,point)},form.photos,unchanged?{requestId,payload}:null)
+  return form.hint!==drafts.formUnavailable
+}
+const titles={block:'登记无法进入',transfer:'交接点位',makeup:'安排补巡'}
 
 function current(page,form){
   return !page.unloaded&&page.data.changeForm?.key===form.key
@@ -2050,6 +2412,14 @@ module.exports=(request,upload)=>({
     if(!titles[action]||busy||submitting||scanning||point.items.some(i=>i.uploading))return
     const form={key:++this.changeSequence,action,title:titles[action],id:point.id,
       reason:'',photos:[],error:'',choices:[],assigneeId:'',loading:action!=='block'}
+    if(action==='block'){
+      form.version=point.version
+      const key=drafts.blockKey(this,point.id)
+      const saved=key&&drafts.readForm(key,point.version)
+      if(saved?.error)form.hint=saved.error
+      else if(saved)Object.assign(form,{reason:saved.reason,photos:saved.photos,hint:saved.formHint,
+        ...(saved.pending?{requestId:saved.pending.requestId,payload:saved.pending.payload}:{})})
+    }
     this.setData({changeForm:form})
     if(action==='block')return
     try{
@@ -2070,10 +2440,26 @@ module.exports=(request,upload)=>({
   cancelChange(){
     if(!this.data.submitting)this.setData({changeForm:null})
   },
+  discardBlock(){
+    const form=this.data.changeForm
+    if(form?.action!=='block'||form.uploading||this.data.submitting)return
+    wx.showModal({title:'放弃无法进入草稿？',content:'将删除这次说明和照片，保留巡检检查项。',confirmText:'放弃',success:r=>{
+      if(!r.confirm||!current(this,form)||this.data.changeForm.uploading||this.data.submitting)return
+      if(!drafts.clearForm(drafts.blockKey(this,form.id)))return wx.showToast({title:'清理失败，请重试',icon:'none'})
+      this.setData({changeForm:null})
+    }})
+  },
+  previewBlock(e){
+    const photos=this.data.changeForm?.photos||[]
+    const photo=photos.find(p=>p.requestId===e.currentTarget.dataset.photoid)
+    if(photo?.path&&this.session)wx.previewImage({current:photo.path,urls:photos.filter(p=>p.path).map(p=>p.path)})
+  },
   editReason(e){
     const form=this.data.changeForm
     if(!form||this.data.submitting)return
     form.reason=e.detail.value
+    form.error=''
+    persist(this,form)
     this.setData({changeForm:form})
   },
   pickInspector(e){
@@ -2085,11 +2471,13 @@ module.exports=(request,upload)=>({
   },
   async changePhoto(e){
     const form=this.data.changeForm
-    if(!form||form.uploading||this.data.submitting||form.action!=='block')return
+    if(!form||form.uploading||this.data.submitting||!this.session||form.action!=='block')return
     const {remove,photoid}=e.currentTarget.dataset
     let photo=form.photos.find(p=>p.requestId===photoid)
+    if(photoid&&!photo)return
     if(remove){
       form.photos=form.photos.filter(p=>p!==photo)
+      persist(this,form)
       form.error=''
       this.setData({changeForm:form})
       return
@@ -2107,17 +2495,39 @@ module.exports=(request,upload)=>({
         }))
         if(!file||!current(this,form))return
         if(file.size>5242880)throw new Error('照片超过 5 MB，请重新拍摄')
-        photo={path:file.tempFilePath,requestId:'block-photo-'+Date.now()+'-'+Math.random()}
+        photo={path:file.tempFilePath,requestId:'photo-'+Date.now()+'-'+Math.random()}
+        if(this.draftOwner&&await drafts.copy(photo)){
+          if(!current(this,form)){drafts.release(photo.requestId);return}
+          photo.localId=photo.requestId
+        }
+        if(!current(this,form))return
         form.photos.push(photo)
       }
+      form.reason=this.data.changeForm.reason
       photo.error=''
+      photo.retryOnConnect=false
+      if(!persist(this,form)&&photo.localId&&!photoid){
+        drafts.release(photo.localId)
+        delete photo.localId
+      }
+      this.setData({changeForm:form})
       Object.assign(photo,await upload(this.session,photo))
+      if(current(this,form)){
+        form.reason=this.data.changeForm.reason
+        persist(this,form)
+      }
     }catch(err){
-      if(photo)photo.error=err.message
+      if(photo){
+        photo.retryOnConnect=!err.statusCode||err.statusCode>=500
+        photo.error=photo.retryOnConnect?'待上传':err.message
+      }
       else form.error=err.message
     }finally{
       form.uploading=false
-      if(current(this,form))this.setData({changeForm:form})
+      if(current(this,form)){
+        form.reason=this.data.changeForm.reason
+        this.setData({changeForm:form})
+      }
     }
   },
   async confirmChange(){
@@ -2138,13 +2548,17 @@ module.exports=(request,upload)=>({
       form.payload=payload
       form.requestId=form.action+'-'+Date.now()+'-'+Math.random()
     }
+    const draft=block&&drafts.blockKey(this,point.id)
+    if(draft)persist(this,form)
     this.setData({submitting:true,changeForm:form})
     try{
       await request('/task-points/'+point.id+'/'+form.action,this.session,{...args,requestId:form.requestId})
+      if(draft)drafts.clearForm(draft,form.requestId)
       if(!current(this,form))return
+      if(block)drafts.clear(this,point)
       this.setData({changeForm:null,detail:null})
       await this.loadLive(detail.id)
-      if(this.data.detail?.id===detail.id)this.setData({expanded:point.id})
+      if(this.data.detail?.id===detail.id)this.revealStop(point.id)
       wx.showToast({title:block?'已登记，等待调度':form.action==='makeup'?'已安排补巡':'已交接',icon:'success'})
     }catch(err){
       if(!current(this,form))return
@@ -2209,7 +2623,7 @@ const names={admin:'区域管理员',inspector:'巡检员',worker:'整改员',st
 // Reuse the launch defaults so sign-out clears every live view in one render.
 function initialData(){
   return {
-    personal:null,avatar:'',initial:'',avatarHint:'',campusName:site.name,campusShort:site.campus,messageThrough:null,studentSession:false,studentForm:false,changingPassword:false,passwordHint:'',mapOpen:false,routeMapFailed:false,fixPoint:null,fixHint:'',
+    noticeTask:null,noticeSummary:null,noticeId:'',personal:null,avatar:'',initial:'',avatarHint:'',campusName:site.name,campusShort:site.campus,messageThrough:null,studentSession:false,studentForm:false,changingPassword:false,passwordHint:'',mapOpen:false,mapChoices:[],routeMapFailed:false,fixPoint:null,fixHint:'',
     signedOut:false,signingOut:false,logoutHint:'',activeRole:'',roleLabel:'',roleOptions:[],
     workKind:'',workScope:'',workTarget:'',workNested:false,fading:false,messageWriting:false,
     searchActive:false,searchOpen:false,inboxSearch:{},inboxCriteria:{},meter:null,stats:null,inboxOpen:false,liveTab:0,messageBusy:false,messageMore:false,messageError:'',messagePage:0,
@@ -2382,178 +2796,114 @@ const actions={
 module.exports={initialData,profileState,actions,avatarFor}
 
 return module.exports})({});
-modules["./drafts"]=(function(module){// Draft storage never contains camera paths, session credentials or preview URLs.
-// Only generated names inside the app's private file area may be read or removed.
-function localPath(id){
-  if(!wx.env?.USER_DATA_PATH||typeof id!=='string'||!/^photo-[0-9]{10,16}-[0-9.]+(?:e-\d+)?$/.test(id)||id.length>80)return ''
-  return wx.env.USER_DATA_PATH+'/cg-pending-'+id+'.jpg'
+modules["./task-model"]=(function(module){const {place}=require('./campus')
+const {routeMap}=require('./geo')
+const drafts=require('./drafts')
+
+function issue(item){
+  if(!item.verdict)return '请选择正常或异常'
+  if(item.verdict==='normal')return ''
+  if(!item.note.trim())return '请说明异常位置和现场情况'
+  if(item.uploading)return '照片上传中，请稍候'
+  if(item.photos.some(p=>!p.fileId||Date.parse(p.expiresAt)<=Date.now()))return '请重试失败的照片或重新拍摄'
+  if(item.photos.length<item.minAbnormalPhotos)return '请至少拍摄 '+item.minAbnormalPhotos+' 张照片'
+  return ''
 }
-function release(id){
-  const filePath=localPath(id)
-  if(!filePath)return
-  try{wx.getFileSystemManager().unlink({filePath,fail:()=>{}})}catch{}
+function updateChecks(point){
+  point.missing=point.items.filter(i=>issue(i)).length
+  point.submitError=''
 }
-async function copy(photo){
-  const destPath=localPath(photo.requestId)
-  if(!destPath||!wx.getFileSystemManager)return false
-  try{
-    const fs=wx.getFileSystemManager()
-    await new Promise((resolve,reject)=>fs.copyFile({srcPath:photo.path,destPath,success:resolve,fail:reject}))
-    return true
-  }catch{return false}
-}
-async function keep(page,point,photo){
-  const owner=page.draftOwner,token=page.session,taskId=page.data.detail?.id
-  if(!owner||!await copy(photo))return false
-  try{
-    if(!page.unloaded&&owner===page.draftOwner&&token===page.session&&taskId===page.data.detail?.id&&
-      point.items.some(i=>i.photos.includes(photo))){
-      photo.localId=photo.requestId
-      if(save(page,point))return true
-      delete photo.localId
-    }
-    release(photo.requestId)
-  }catch{/* Upload the temporary file if private storage is full. */}
-  return false
-}
-function pendingFiles(data){
-  const ids=new Set()
-  for(const item of data?.items||[])for(const photo of item.photos||[]){
-    if(photo.localId&&localPath(photo.localId))ids.add(photo.localId)
-  }
-  return ids
-}
-function restoreFile(p,idx){
-  const path=localPath(p.localId)
-  if(!path)return null
-  try{wx.getFileSystemManager().accessSync(path)}catch{return null}
-  return {path,idx,localId:p.localId,requestId:p.localId,retryOnConnect:true,error:'待上传'}
-}
-function storageKey(page,point){
-  return page.draftOwner && page.draftOwner+':'+point.id
-}
-const unavailable='本机储存不可用，草稿仅在当前页面保留'
-function save(page,point){
-  const key=storageKey(page,point)
-  if(!key||!point.editable)return
-  try{
-    const items=point.items.map(i=>({
-      key:i.key,note:i.note,verdict:i.verdict,
-      photos:i.photos.filter(p=>p.fileId||p.localId).map(p=>p.fileId?
-        {fileId:p.fileId,expiresAt:p.expiresAt}:{localId:p.localId}),
-      interrupted:i.photos.some(p=>!p.fileId&&!p.localId)
-    }))
-    const attempt=page.attempts?.[point.id+':'+point.version]
-    const task=page.data.detail
-    const summary={taskId:task?.id,name:point.name||'巡检点位',place:task?.place||'',date:task?.serviceDate||'',saved:Date.now()}
-    const before=pendingFiles(wx.getStorageSync(key))
-    const after=pendingFiles({items})
-    wx.setStorageSync(key,{summary,version:point.version,provisional:!!point.provisional,items,attempt:attempt||null})
-    // Commit metadata first, so a storage error never invalidates the previous draft.
-    for(const id of before)if(!after.has(id))release(id)
-    point.draftHint=items.some(i=>i.interrupted)?'有照片仅在本次打开期间可用，请在退出前重试上传':
-      after.size?'草稿已存到本机 · '+after.size+' 张照片待上传':'草稿已存到本机 · 照片暂存 24 小时'
-    return true
-  }catch{
-    point.draftHint=unavailable
+function presentRecord(point,{receipt,items}){
+  const pending=receipt.reports.filter(r=>!r.orderId).length
+  const orders=receipt.reports.length-pending
+  const summary=[orders?orders+' 张工单已创建':'',pending?pending+' 项上报已收到，待核实':''].filter(Boolean)
+  return {
+    summary:summary.join(' · ')||'全部正常',
+    remaining:receipt.remaining,
+    entries:items.map(i=>{
+      const definition=point.items.find(d=>d.key===i.key)
+      const report=receipt.reports.find(r=>r.itemKey===i.key)
+      return {key:i.key,name:definition?.name||i.key,note:i.note||'',
+        result:i.verdict==='abnormal'?'异常':'正常',
+        fileIds:i.fileIds||[],
+        evidence:report?'上报 #'+report.reportId+' · '+i.fileIds.length+' 张照片':''}
+    })
   }
 }
-function clear(page,point){
-  const key=storageKey(page,point)
-  if(!key)return
-  try{
-    const files=pendingFiles(wx.getStorageSync(key))
-    wx.removeStorageSync(key)
-    for(const id of files)release(id)
-    return true
-  }catch{point.draftHint='本机草稿清理失败';return false}
-}
-function restore(page,point){
-  const key=storageKey(page,point)
-  if(!key)return
-  try{
-    const data=wx.getStorageSync(key)
-    if(!data)return
-    if(point.status==='inspected'){
-      clear(page,point)
-      return
-    }
-    const justVerified=data.provisional&&point.status==='verified'&&point.editable&&point.version===data.version+1
-    if(data.version!==point.version&&!justVerified){
-      if(point.editable||point.actions?.includes('verify'))point.draftHint='任务已变化，请重新核对并填写'
-      clear(page,point)
-      return
-    }
-    if(data.provisional&&point.actions?.includes('verify')){
-      point.editable=true
-      point.provisional=true
-    }
-    if(!point.editable)return
-    const cacheKey=point.id+':'+point.version
-    if(page.checks[cacheKey]){
-      const count=pendingFiles(data).size
-      point.draftHint=count?'草稿已存到本机 · '+count+' 张照片待上传':'本机草稿 · 照片暂存 24 小时'
-      return
-    }
-    if(data.items.length!==point.items.length||!data.items.every((i,n)=>i.key===point.items[n].key))return
-    let missing=false,pending=0
-    const restored=point.items.map((definition,idx)=>{
-      const i=data.items[idx]
-      if(typeof i.note!=='string'||!['','normal','abnormal'].includes(i.verdict))throw Error('Invalid draft')
-      const photos=[]
-      for(const p of i.photos){
-        if(p.localId){
-          const local=restoreFile(p,idx)
-          if(local){photos.push(local);pending++}
-        }else if(/^[1-9]\d*$/.test(p.fileId)&&Date.parse(p.expiresAt)>Date.now()){
-          photos.push({fileId:p.fileId,expiresAt:p.expiresAt,idx,requestId:'restored-'+p.fileId,error:''})
+function preparePoint(p,page){
+  const cache=page.checks
+  p.editable=(p.actions||[]).includes('fill')
+  drafts.restore(page,p)
+  if(['inspected','blocked'].includes(p.status))drafts.clearForm(drafts.blockKey(page,p.id))
+  const editable=p.editable
+  const key=p.id+':'+p.version
+  const items=p.items.map((item,index)=>{
+    const old=editable&&cache[key]?.[index]
+    if(old&&old.key===item.key){
+      old.photos=old.photos.filter(photo=>{
+        if(!photo.path&&photo.fileId&&Date.parse(photo.expiresAt)<=Date.now()){
+          old.error='照片暂存已过期，请重新拍摄'
+          return false
+        }
+        return true
+      })
+      for(const photo of old.photos){
+        if(photo.fileId&&Date.parse(photo.expiresAt)<=Date.now()){
+          delete photo.fileId
+          photo.requestId='photo-'+Date.now()+'-'+index+'-'+Math.random()
+          photo.error='暂存已过期'
         }
       }
-      const retry=i.interrupted||photos.length!==i.photos.length
-      if(retry)missing=true
-      return {...definition,editable:true,note:i.note,verdict:i.verdict,photos,
-        error:retry?'部分照片已过期或未上传，请重新拍摄':''}
-    })
-    page.checks[cacheKey]=restored
-    if(data.attempt&&!missing&&!pending){
-      page.attempts=page.attempts||{}
-      page.attempts[cacheKey]=data.attempt
+      return old
     }
-    point.draftHint=missing?'已恢复本机草稿，请检查照片':pending?'已恢复本机草稿 · '+pending+' 张照片待上传':'已恢复本机草稿'
-  }catch{
-    point.draftHint='无法读取本机草稿，请检查填写内容'
-  }
+    return {...item,editable,photos:[],note:'',verdict:'',error:''}
+  })
+  if(editable)cache[key]=items
+  const operation=(p.actions||[]).find(a=>['block','transfer','makeup'].includes(a))||''
+  const point={...p,operation,editable,items,label:labels[p.status],canScan:(p.actions||[]).includes('verify')}
+  if(editable)updateChecks(point)
+  return point
 }
-function list(page){
-  if(!page.draftOwner||!page.data.inspector)return {rows:[],error:''}
-  const prefix=page.draftOwner+':'
-  const rows=[]
-  try{
-    for(const key of wx.getStorageInfoSync().keys){
-      if(!key.startsWith(prefix))continue
-      const stop=key.slice(prefix.length)
-      if(!/^[1-9]\d*$/.test(stop))continue
-      const saved=wx.getStorageSync(key)
-      const meta=saved?.summary
-      if(!meta||!/^\d+$/.test(meta.taskId)||!Array.isArray(saved.items))continue
-      const interrupted=saved.items.some(i=>i.interrupted||i.photos?.some(p=>Date.parse(p.expiresAt)<=Date.now()))
-      const pending=pendingFiles(saved).size
-      const label=saved.provisional?'待核验':interrupted?'检查照片':pending?pending+' 张待上传':saved.attempt?'待确认':'继续填写'
-      rows.push({stop,rowKey:stop,id:meta.taskId,name:meta.name,place:meta.place,date:meta.date,saved:meta.saved,label,
-        done:saved.items.filter(i=>i.verdict).length,total:saved.items.length})
-    }
-    return {rows:rows.sort((a,b)=>b.saved-a.saved),error:''}
-  }catch{return {rows:[],error:'无法读取本机草稿，请检查存储空间后重试'}}
+const labels={pending:'待执行',in_progress:'进行中',completed:'已完成',cancelled:'已取消',
+  inspected:'已实查',verified:'已核验',blocked:'无法进入',makeup:'待补巡'}
+const shanghaiTime=value=>new Date(Date.parse(value)+8*3600000).toISOString()
+function decorate(t){
+  const start=shanghaiTime(t.startAt), end=shanghaiTime(t.dueAt)
+  const tomorrow=start.slice(0,10)!==end.slice(0,10)
+  const buildings=(t.buildingNames||[]).map(place)
+  const coverage=buildings.length>3?buildings.slice(0,3).join('、')+' 等 '+buildings.length+' 栋':buildings.join('、')
+  return {...t,buildingNames:buildings,...(t.points?routeMap(t):{}),coverage,routeName:place(t.routeName||''),label:t.overdue?'已逾期':labels[t.status],
+    shift:({AM:'早班',PM:'晚班',NIGHT:'夜班'})[t.shiftKey]||t.shiftKey,
+    place:place(t.areaName)||'区域 '+t.areaId,progress:t.total?100*t.checked/t.total:0,
+    hours:start.slice(11,16)+' – '+(tomorrow?'次日 ':'')+end.slice(11,16)}
 }
-module.exports={save,clear,restore,list,keep,copy,release,restoreFile}
+
+module.exports={issue,updateChecks,presentRecord,preparePoint,labels,decorate}
 
 return module.exports})({});
 modules["./inbox"]=(function(module){const {place}=require('./campus')
 const {fadeOut,finishListFade}=require('../utils/list-fade')
 const labels={task:'巡检班次',order:'隐患工单',report:'现场上报'}
 const time=value=>new Date(Date.parse(value.replace(/(\.\d{3})\d+Z$/,'$1Z'))+28800000).toISOString().slice(0,16).replace('T',' ')
+const {decorate}=require('./task-model')
+const orderStates={unassigned:'待派单',assigned:'待整改',review:'待复查',closed:'已关闭',void:'已作废'}
+const reportStates={received:'已收到',accepted:'已受理',handling:'处理中',resolved:'已处理',rejected:'未受理',withdrawn:'已撤回'}
+const types={light:'照明故障',passage:'通道占用',other:'其他隐患'}
+function summarize(type,row){
+  if(type==='task'){
+    const task=decorate(row)
+    return {title:[task.routeName,task.coverage||task.place].filter(Boolean).join(' · '),
+      when:time(task.startAt).slice(5,10)+' '+task.shift+' · '+task.hours,
+      progress:task.label+' · 已查 '+task.checked+' / '+task.total+' 站'}
+  }
+  const order=type==='order'
+  const status=order?orderStates[row.status]:reportStates[row.progress]
+  return {title:place(row.pointName),when:[row.code,types[row.category],status].filter(Boolean).join(' · '),
+    progress:order?[row.assigneeName&&'负责人 '+row.assigneeName,row.dueAt&&(row.overdue?'已逾期 ':'截止 ')+time(row.dueAt)].filter(Boolean).join(' · '):
+      '上报时间 '+time(row.createdAt)}
+}
 const searchDefaults={keyword:'',type:'',from:'',to:'',readOnly:false}
-const empty={searchOpen:false,inboxSearch:searchDefaults,inboxCriteria:searchDefaults,searchActive:false,messages:[],messageThrough:null,messagePage:0,messageMore:false,messageError:'',messageBusy:false,messageWriting:false,fading:false}
+const empty={noticeSummary:null,noticeId:'',noticeTask:null,searchOpen:false,inboxSearch:searchDefaults,inboxCriteria:searchDefaults,searchActive:false,messages:[],messageThrough:null,messagePage:0,messageMore:false,messageError:'',messageBusy:false,messageWriting:false,fading:false}
 
 module.exports=request=>({
   openInbox(){
@@ -2625,7 +2975,7 @@ module.exports=request=>({
       if(!visible())return
       const rows=result.items.map(n=>({...n,title:place(n.title),label:labels[n.targetType]||'站内消息',time:time(n.createdAt)}))
       if(delta)wx.pageScrollTo?.({scrollTop:0,duration:0})
-      this.setData({messages:rows,messageThrough:page===1?rows[0]?.createdAt||null:messageThrough,shownUnreadOnly:unreadOnly,fading:false,messageError:'',messagePage:page,unreadCount:result.unreadCount,
+      this.setData({noticeId:'',noticeSummary:null,messages:rows,messageThrough:page===1?rows[0]?.createdAt||null:messageThrough,shownUnreadOnly:unreadOnly,fading:false,messageError:'',messagePage:page,unreadCount:result.unreadCount,
         messageBusy:false,messageMore:result.items.length>0&&page*20<result.total})
     }catch(err){
       if(fade)await fade
@@ -2659,16 +3009,50 @@ module.exports=request=>({
     if(this.data.messageBusy||!this.session)return
     const item=this.data.messages.find(n=>n.id===e.currentTarget.dataset.id)
     if(!item)return
-    if(!item.read){
-      if(!await this.markMessages({ids:[item.id]}))return
-      const messages=this.data.messages.map(n=>n.id===item.id?{...n,read:true}:n)
-      this.setData({messages:messages.filter(n=>!this.data.unreadOnly||!n.read),
-        unreadCount:Math.max(0,this.data.unreadCount-1)})
+    const closing=this.data.noticeId===item.id
+    if(!item.read&&!await this.markMessages({ids:[item.id]}))return
+    const messages=this.data.messages.map(n=>n.id===item.id?{...n,read:true}:n)
+    this.setData({noticeSummary:null,noticeId:closing?'':item.id,
+      messages:messages.filter(n=>!this.data.unreadOnly||!n.read||(!closing&&n.id===item.id)),
+      unreadCount:Math.max(0,this.data.unreadCount-(item.read?0:1))})
+    if(closing)return this.data.unreadOnly?this.loadInbox():undefined
+    const path={task:'/tasks/',report:'/reports/',order:'/orders/'}[item.targetType]
+    if(!path)return this.setData({noticeSummary:{error:'暂无关联记录'}})
+    const token=this.session,seq=this.messageSeq
+    const attempt=this.summaryAttempt={}
+    const current=()=>this.summaryAttempt===attempt&&this.session===token&&seq===this.messageSeq&&this.data.noticeId===item.id
+    try{
+      const scope=item.targetType==='task'&&item.scope==='managed'?'?scope=managed':''
+      const row=await request(path+item.targetId+scope,token)
+      if(current())this.setData({noticeSummary:summarize(item.targetType,row)})
+    }catch(err){
+      if(!current())return
+      if(err.statusCode===401)return this.inboxFailure(err)
+      const denied=[403,404].includes(err.statusCode)
+      this.setData({noticeSummary:{error:denied?'记录已变更或无权查看':'暂时无法读取进度，可收起后重试'}})
     }
+  },
+  returnToInbox(messageError=''){
+    const {scroll,...previous}=this.data.noticeTask
+    if(messageError)this.summaryAttempt=null
+    this.liveTaskId=null
+    this.workDirty=true
+    this.setData({...previous,...(messageError?{noticeSummary:{error:messageError}}:{}),noticeTask:null,detail:null,expanded:null,mapOpen:false,liveError:'',messageError,
+      liveTab:2,inboxOpen:true},()=>wx.pageScrollTo?.({scrollTop:scroll,duration:0}))
+  },
+  async followMessage(e){
+    if(this.data.messageBusy||!this.session)return
+    const item=this.data.messages.find(n=>n.id===this.data.noticeId&&n.id===e.currentTarget.dataset.id)
+    if(!item)return
     const managed=item.scope==='managed'
     if(item.targetType==='task'){
-      this.setData({...empty,liveTab:0,inboxOpen:false,managed,activeRole:'',tasks:[]})
-      return this.loadLive(item.targetId)
+      const {activeRole,managed:previous,roleLabel,student,worker,inspector,dualRole,binding}=this.data
+      const noticeTask={activeRole,managed:previous,roleLabel,student,worker,inspector,dualRole,binding,scroll:this.scrollTop||0}
+      this.setData({noticeTask,liveTab:0,inboxOpen:false,managed,activeRole:''})
+      wx.pageScrollTo?.({scrollTop:0,duration:0})
+      await this.loadLive(item.targetId)
+      if(this.data.noticeTask&&!this.data.detail)this.returnToInbox(this.data.liveError||'该班次已不可查看')
+      return
     }
     const page=item.targetType==='report'?'intake':item.targetType==='order'?'dispatch':''
     if(!page)return this.setData({messageError:'该消息暂无可打开的详情'})
@@ -2805,93 +3189,81 @@ module.exports=request=>({
 })
 
 return module.exports})({});
-modules["./task-model"]=(function(module){const {place}=require('./campus')
-const {routeMap}=require('./geo')
-const drafts=require('./drafts')
+modules["./route-layout"]=(function(module){const {place}=require('./campus')
 
-function issue(item){
-  if(!item.verdict)return '请选择正常或异常'
-  if(item.verdict==='normal')return ''
-  if(!item.note.trim())return '请说明异常位置和现场情况'
-  if(item.uploading)return '照片上传中，请稍候'
-  if(item.photos.some(p=>!p.fileId||Date.parse(p.expiresAt)<=Date.now()))return '请重试失败的照片或重新拍摄'
-  if(item.photos.length<item.minAbnormalPhotos)return '请至少拍摄 '+item.minAbnormalPhotos+' 张照片'
-  return ''
+// The route number stays fixed when the list is grouped by building and floor.
+function floorLevel(label){
+  if(!label)return -Infinity
+  const match=label.match(/(地下|B|-)?\s*(\d+|[一二三四五六七八九十两]+)/i)
+  if(!match)return Infinity
+  const digits='零一二三四五六七八九'
+  const raw=match[2].replace('两','二')
+  const [tens,ones]=raw.split('十')
+  const n=/^\d+$/.test(raw)?Number(raw):(ones===undefined?digits.indexOf(tens):
+    (tens?digits.indexOf(tens):1)*10+(ones?digits.indexOf(ones):0))
+  return match[1]?-n:n
 }
-function updateChecks(point){
-  point.missing=point.items.filter(i=>issue(i)).length
-  point.submitError=''
+function available(p){
+  return p.status!=='inspected'&&p.status!=='blocked'&&(p.canScan||p.editable)
 }
-function presentRecord(point,{receipt,items}){
-  const pending=receipt.reports.filter(r=>!r.orderId).length
-  const orders=receipt.reports.length-pending
-  const summary=[orders?orders+' 张工单已创建':'',pending?pending+' 项上报已收到，待核实':''].filter(Boolean)
-  return {
-    summary:summary.join(' · ')||'全部正常',
-    remaining:receipt.remaining,
-    entries:items.map(i=>{
-      const definition=point.items.find(d=>d.key===i.key)
-      const report=receipt.reports.find(r=>r.itemKey===i.key)
-      return {key:i.key,name:definition?.name||i.key,note:i.note||'',
-        result:i.verdict==='abnormal'?'异常':'正常',
-        fileIds:i.fileIds||[],
-        evidence:report?'上报 #'+report.reportId+' · '+i.fileIds.length+' 张照片':''}
+function nextStop(points,after=0){
+  const candidates=points.filter(available).sort((a,b)=>a.routeNo-b.routeNo)
+  const next=candidates.find(p=>p.routeNo>after)||candidates[0]
+  if(!next)return null
+  const names=[next.building,next.floorName,next.name].filter(Boolean)
+  return {id:next.id,number:next.routeNo,name:names.filter((name,i)=>!names.slice(i+1).some(n=>n.startsWith(name))).join(' · ')}
+}
+function arrange(detail,managed){
+  const groups=new Map()
+  detail.points.forEach((p,i)=>{
+    const building=place(p.buildingName||'')
+    const key='b'+(p.buildingId||'other')
+    if(!groups.has(key))groups.set(key,[])
+    Object.assign(p,{routeNo:i+1,building,groupKey:key})
+    groups.get(key).push(p)
+  })
+  detail.nextStop=managed?null:nextStop(detail.points)
+  detail.grouped=groups.size>1
+  const first=detail.points.find(p=>p.id===detail.nextStop?.id)||
+    detail.points.find(p=>p.status!=='inspected')||detail.points[0]
+  detail.folded={}
+  const ordered=[]
+  for(const [key,rows] of groups){
+    detail.folded[key]=detail.grouped&&first?.groupKey!==key
+    rows.sort((a,b)=>floorLevel(a.floorName)-floorLevel(b.floorName)||a.routeNo-b.routeNo)
+    const done=rows.filter(p=>p.status==='inspected').length
+    rows.forEach((p,i)=>{
+      p.groupStart=i===0&&detail.grouped
+      if(p.groupStart)p.groupProgress=done+' / '+rows.length
+      p.floorStart=!!p.floorName&&p.floorName!==rows[i-1]?.floorName
+      ordered.push(p)
     })
   }
+  detail.points=ordered
 }
-function preparePoint(p,page){
-  const cache=page.checks
-  p.editable=(p.actions||[]).includes('fill')
-  drafts.restore(page,p)
-  const editable=p.editable
-  const key=p.id+':'+p.version
-  const items=p.items.map((item,index)=>{
-    const old=editable&&cache[key]?.[index]
-    if(old&&old.key===item.key){
-      old.photos=old.photos.filter(photo=>{
-        if(!photo.path&&photo.fileId&&Date.parse(photo.expiresAt)<=Date.now()){
-          old.error='照片暂存已过期，请重新拍摄'
-          return false
-        }
-        return true
-      })
-      for(const photo of old.photos){
-        if(photo.fileId&&Date.parse(photo.expiresAt)<=Date.now()){
-          delete photo.fileId
-          photo.requestId='photo-'+Date.now()+'-'+index+'-'+Math.random()
-          photo.error='暂存已过期'
-        }
-      }
-      return old
-    }
-    return {...item,editable,photos:[],note:'',verdict:'',error:''}
-  })
-  if(editable)cache[key]=items
-  const operation=(p.actions||[]).find(a=>['block','transfer','makeup'].includes(a))||''
-  const point={...p,operation,editable,items,label:labels[p.status],canScan:(p.actions||[]).includes('verify')}
-  if(editable)updateChecks(point)
+function selectBuilding(detail,key){
+  for(const group of Object.keys(detail.folded))detail.folded[group]=group!==key
+}
+function reveal(detail,id){
+  const point=detail?.points.find(p=>p.id===id)
+  if(point&&detail.folded)selectBuilding(detail,point.groupKey)
   return point
 }
-const labels={pending:'待执行',in_progress:'进行中',completed:'已完成',cancelled:'已取消',
-  inspected:'已实查',verified:'已核验',blocked:'无法进入',makeup:'待补巡'}
-const shanghaiTime=value=>new Date(Date.parse(value)+8*3600000).toISOString()
-function decorate(t){
-  const start=shanghaiTime(t.startAt), end=shanghaiTime(t.dueAt)
-  const tomorrow=start.slice(0,10)!==end.slice(0,10)
-  return {...t,...routeMap(t),label:t.overdue?'已逾期':labels[t.status],
-    shift:({AM:'早班',PM:'晚班',NIGHT:'夜班'})[t.shiftKey]||t.shiftKey,
-    place:place(t.areaName)||'区域 '+t.areaId,progress:t.total?100*t.checked/t.total:0,
-    hours:start.slice(11,16)+' – '+(tomorrow?'次日 ':'')+end.slice(11,16)}
-}
-
-module.exports={issue,updateChecks,presentRecord,preparePoint,labels,decorate}
-
+module.exports={arrange,reveal,nextStop,selectBuilding}
 return module.exports})({});
 modules["./personal"]=(function(module){const drafts=require('./drafts')
 const {decorate}=require('./task-model')
 const {request}=require('./transport')
 const dateOf=ms=>new Date(ms+28800000).toISOString().slice(0,10)
 const shift=(date,n)=>dateOf(Date.parse(date+'T00:00:00Z')+n*86400000)
+function submissionState(row,task){
+  const point=task?.points?.find(p=>p.id===row.stop)
+  if(!point)return '无法核对'
+  if(point.status==='inspected')return '已实查'
+  if(point.status==='blocked')return '已登记无法进入'
+  if(point.version!==row.version)return '点位已变化'
+  return '暂未查到'
+}
 const top=()=>wx.pageScrollTo({scrollTop:0,duration:0})
 
 module.exports={
@@ -2929,7 +3301,7 @@ module.exports={
     const active=()=>this.personalSeq===seq&&this.session===token&&this.data.personal&&!this.unloaded
     if(panel.tab==='drafts'){
       const {rows,error}=drafts.list(this)
-      return this.setData({personal:{...panel,rows,total:rows.length,error,loading:false,editing:!!panel.editing&&rows.length>0}})
+      return this.setData({personal:{...panel,rows,total:rows.length,error,loading:false,hasPending:rows.some(r=>r.awaiting),editing:!!panel.editing&&rows.length>0}})
     }
     this.setData({personal:{...panel,rows:[],total:0,loading:true,error:''}})
     try{
@@ -2948,19 +3320,46 @@ module.exports={
       this.setData({personal:{...panel,loading:false,rows:[],total:0,error:err.message}})
     }
   },
+  async checkSubmissions(){
+    const panel=this.data.personal
+    if(panel?.tab!=='drafts'||panel.loading||panel.editing||this.data.busy||!this.session||!this.data.inspector)return
+    const tasks=[...new Set(panel.rows.filter(r=>r.awaiting).map(r=>r.id))]
+    if(!tasks.length)return
+    const seq=this.personalSeq=(this.personalSeq||0)+1,token=this.session,owner=this.draftOwner
+    const active=()=>this.personalSeq===seq&&this.session===token&&this.draftOwner===owner&&
+      this.data.personal?.tab==='drafts'&&!this.unloaded
+    this.setData({personal:{...panel,loading:true}})
+    const results=new Map()
+    // Read each shift once. Keep local evidence until the user opens the point.
+    while(tasks.length&&active()){
+      await Promise.all(tasks.splice(0,3).map(async id=>{
+        try{
+          const task=await request('/tasks/'+id,token)
+          if(task.id===id)results.set(id,task)
+        }catch{/* A failed read must never be treated as a missing submission. */}
+      }))
+    }
+    if(!active())return
+    const rows=panel.rows.map(row=>row.awaiting?{...row,label:submissionState(row,results.get(row.id))}:row)
+    this.setData({personal:{...panel,rows,loading:false}})
+  },
   manageDrafts(){
     const panel=this.data.personal
-    if(!this.data.busy&&panel?.tab==='drafts')this.setData({personal:{...panel,editing:!panel.editing}})
+    if(!this.data.busy&&panel?.tab==='drafts'&&!panel.loading)this.setData({personal:{...panel,editing:!panel.editing}})
   },
   discardDraft(row,panel){
     const owner=this.draftOwner
     if(!owner||!this.session||!row.stop)return
-    wx.showModal({title:'删除本机草稿？',content:row.name+' 的填写内容和未上传照片将从本机移除，已提交记录不受影响。',
+    wx.showModal({title:'删除本机草稿？',content:row.name+(row.block?'「无法进入」':'「巡检检查项」')+' 的填写内容和未上传照片将从本机移除，已提交记录不受影响。',
       confirmText:'删除',confirmColor:'#b42318',success:result=>{
         if(!result.confirm||this.unloaded||this.draftOwner!==owner||this.data.personal?.tab!=='drafts'||!this.data.personal.editing)return
-        const latest=drafts.list(this).rows.find(r=>r.stop===row.stop)
+        const latest=drafts.list(this).rows.find(r=>r.rowKey===row.rowKey)
         if(!latest||latest.saved!==row.saved){
           wx.showToast({title:'草稿已变化，请重新核对',icon:'none'})
+          return this.loadPersonal()
+        }
+        if(row.block){
+          if(!drafts.clearForm(drafts.blockKey(this,row.stop)))return wx.showToast({title:'清理失败，请重试',icon:'none'})
           return this.loadPersonal()
         }
         if(!drafts.clear(this,{id:row.stop}))return wx.showToast({title:'清理失败，请重试',icon:'none'})
@@ -2986,10 +3385,18 @@ module.exports={
       this.setData({managed:panel.previousManaged,personal:{...panel,error:this.data.liveError||'当前岗位无法查看这条记录'}})
       return
     }
-    const stop=detail.points.find(p=>p.id===row.stop)
-    this.setData({liveTab:0,expanded:stop?.id||null,scanError:'',mapOpen:false},
+    const stop=require('./route-layout').reveal(detail,row.stop)
+    this.setData({detail,liveTab:0,expanded:stop?.id||null,scanError:'',mapOpen:false},
       ()=>stop?wx.pageScrollTo({selector:'#route-'+stop.id,duration:0}):top())
     if(stop?.inspectionId)return this.readRecord()
+    if(stop&&!row.block)this.locateExpanded()
+    if(row.block&&stop){
+      if(stop.operation==='block'){
+        await this.beginChange()
+        if(this.data.changeForm?.photos.some(p=>p.localId))return this.resumeConnection()
+      }else if(stop.status!=='blocked')wx.showToast({title:'当前点位无法登记',icon:'none'})
+      return
+    }
     if(stop?.editable&&!stop.provisional&&stop.items.some(i=>i.photos.some(p=>p.localId&&p.retryOnConnect)))
       return this.resumeConnection()
     if(row.stop&&!stop)wx.showToast({title:'点位已不在本人任务中',icon:'none'})
@@ -2999,7 +3406,7 @@ module.exports={
     this.liveTaskId=null
     this.seq++
     this.workDirty=true
-    this.setData({liveTab:3,managed:panel.previousManaged,detail:null,expanded:null,liveError:'',busy:false})
+    this.setData({liveTab:3,managed:panel.previousManaged,detail:null,expanded:null,changeForm:null,liveError:'',busy:false})
     await this.loadPersonal()
     if(this.data.personal)wx.pageScrollTo({scrollTop:this.personalScroll||0,duration:0})
   }
@@ -3013,6 +3420,7 @@ const inbox=require('./inbox')
 const geo=require('./geo')
 const drafts=require('./drafts')
 const changes=require('./point-changes')
+const layout=require('./route-layout')
 const transport=require('./transport')
 const {request,upload,login,previewPhoto}=transport
 const {issue,updateChecks,presentRecord,preparePoint,labels,decorate}=require('./task-model')
@@ -3096,38 +3504,56 @@ module.exports={
       this.setData({detail},()=>wx.pageScrollTo({selector:'#check-'+point.id+'-'+index,duration:200}))
       return
     }
-    const items=point.items.map(i=>i.verdict==='normal'?{key:i.key,verdict:'normal'}:
-      {key:i.key,verdict:'abnormal',note:i.note.trim(),fileIds:i.photos.map(p=>p.fileId)})
+    const items=drafts.submissionItems(point.items)
     const key=point.id+':'+point.version
     const payload=JSON.stringify(items)
     this.attempts=this.attempts||{}
-    if(this.attempts[key]?.payload!==payload)
-      this.attempts[key]={payload,requestId:'submit-'+Date.now()+'-'+Math.random()}
+    const location=point.accuracy?{}:geo.evidence(this,point)
+    const prior=this.attempts[key]
+    if(prior?.payload!==payload||(location.accuracy&&JSON.stringify(location)!==JSON.stringify(prior.location)))
+      this.attempts[key]={payload,location,requestId:'submit-'+Date.now()+'-'+Math.random()}
+    const attempt=this.attempts[key]
+    const {accuracy,distance}=attempt.location||{}
+    const evidence=Number.isInteger(accuracy)?{accuracy,...(Number.isInteger(distance)?{distance}:{})}:{}
+    this.fixRequest=null
     const seq=this.seq
     drafts.save(this,point)
     point.pendingSync=false
     this.setData({submitting:true,detail})
     try{
       const receipt=await request('/task-points/'+point.id+'/submit',this.session,
-        {requestId:this.attempts[key].requestId,version:point.version,items})
+        {requestId:attempt.requestId,version:point.version,items,...evidence})
       if(seq!==this.seq)return
       drafts.clear(this,point)
+      drafts.clearForm(drafts.blockKey(this,point.id))
       delete this.checks[key]
       delete this.attempts[key]
       const record=presentRecord(point,{receipt,items})
       // Keep a confirmed receipt visible even if refreshing the task fails.
+      Object.assign(point,evidence)
       point.status='inspected'
+      point.abnormal=items.some(i=>i.verdict==='abnormal')
+      detail.nextStop=layout.nextStop(detail.points,point.routeNo)
       point.label=labels.inspected
       point.inspectionId=receipt.inspectionId
       point.editable=false
+      point.canScan=false
+      point.operation=''
       point.items=point.items.map(i=>({...i,editable:false,photos:[],note:'',verdict:''}))
       point.record=record
+      detail.checked=detail.points.filter(p=>p.status==='inspected').length
+      detail.progress=100*detail.checked/detail.points.length
+      const group=detail.points.filter(p=>p.groupKey===point.groupKey)
+      if(group[0]?.groupStart)group[0].groupProgress=group.filter(p=>p.status==='inspected').length+' / '+group.length
+      Object.assign(detail,geo.routeMap({...detail,points:detail.points.slice().sort((a,b)=>a.routeNo-b.routeNo)}))
       this.setData({detail})
       await this.loadLive(detail.id)
       const current=this.data.detail
       const updated=current?.points.find(p=>p.id===point.id&&p.inspectionId===receipt.inspectionId)
       if(updated){
         updated.record=record
+        layout.reveal(current,point.id)
+        current.nextStop=layout.nextStop(current.points,updated.routeNo)
         this.setData({detail:current,expanded:point.id})
       }
     }catch(err){
@@ -3140,7 +3566,7 @@ module.exports={
       }else if(err.statusCode===409){
         await this.loadLive(detail.id)
         if(this.data.detail?.id===detail.id){
-          this.setData({expanded:point.id})
+          this.revealStop(point.id)
           await this.readRecord()
         }
         wx.showToast({title:err.message,icon:'none'})
@@ -3259,10 +3685,23 @@ module.exports={
   },
   async resumeConnection(){
     const {busy,expanded,detail,submitting,scanning,changeForm}=this.data
-    if(this.unloaded||!this.session||busy||scanning||submitting||changeForm||!detail)return
+    if(this.unloaded||!this.session||busy||scanning||submitting||!detail)return
     const point=detail.points.find(p=>p.id===expanded)
     if(!point||this.data.managed||point.items.some(i=>i.uploading))return
     const token=this.session,seq=this.seq
+    if(changeForm){
+      if(changeForm.action!=='block'||point.operation!=='block'||changeForm.version!==point.version||
+        changeForm.id!==expanded||changeForm.uploading)return
+      const pending=changeForm.photos.filter(p=>p.retryOnConnect&&p.path&&!p.fileId)
+      for(const {requestId} of pending){
+        const form=this.data.changeForm
+        if(this.unloaded||this.session!==token||this.seq!==seq||form?.key!==changeForm.key||
+          this.data.submitting||form.uploading||this.data.expanded!==expanded)return
+        if(form.photos.some(p=>p.requestId===requestId&&p.retryOnConnect&&!p.fileId))
+          await this.changePhoto({currentTarget:{dataset:{photoid:requestId}}})
+      }
+      return
+    }
     if(point.provisional&&this.pendingScan?.id===point.id&&this.pendingScan.body.version===point.version)
       await this.scanLive({currentTarget:{dataset:{id:point.id}}},true)
     const active=()=>!this.unloaded&&this.session===token&&this.seq===seq&&this.data.detail===detail&&
@@ -3279,15 +3718,17 @@ module.exports={
       }
     }
   },
-  locateOnce(e){geo.capture(this,e)},
+  locateExpanded(){
+    this.setData({fixPoint:null,fixHint:''})
+    geo.capture(this,this.data.expanded)
+  },
   async scanLive(e,reconnect=false){
     if(this.data.busy||this.data.scanning||this.data.submitting||!this.data.detail)return
     const task=this.data.detail.id
     const point=this.data.detail.points.find(p=>p.id===e.currentTarget.dataset.id)
     if(!point||!point.canScan||point.items.some(i=>i.uploading))return
     const seq=this.seq
-    this.setData({scanning:true,scanError:'',fixHint:''})
-    this.fixRequest=null
+    this.setData({scanning:true,scanError:''})
     let attempted=false
     try {
       const qrContent=reconnect===true?this.pendingScan.body.qrContent:await new Promise((resolve,reject)=>wx.scanCode({
@@ -3313,13 +3754,17 @@ module.exports={
           delete this.checks[oldKey]
         }
         const updated=preparePoint(verified,this)
+        for(const k of ['routeNo','groupKey','groupStart','groupProgress','floorStart','building','floorName']){
+          if(point[k]!==undefined)updated[k]=point[k]
+        }
         detail.points[detail.points.indexOf(point)]=updated
         if(point.provisional)drafts.save(this,updated)
         if(detail.status==='pending'){detail.status='in_progress';detail.label=labels.in_progress}
-        this.setData({detail,expanded:point.id,fixPoint:null,fixHint:''})
+        geo.verified(this,updated)
+        this.setData({detail,expanded:point.id,...(updated.accuracy?{fixPoint:null,fixHint:''}:{})})
       }else{
         await this.loadLive(task)
-        if(this.data.detail?.id===task&&!this.data.liveError)this.setData({expanded:point.id})
+        if(this.data.detail?.id===task&&!this.data.liveError)this.revealStop(point.id)
       }
     }catch(err){
       if(seq!==this.seq)return
@@ -3342,11 +3787,35 @@ module.exports={
       }
     }finally{this.setData({scanning:false})}
   },
+  revealStop(id){
+    const detail=this.data.detail
+    if(layout.reveal(detail,id))this.setData({detail,expanded:id})
+  },
+  toggleBuilding(e){
+    const {detail,submitting,scanning,changeForm,expanded}=this.data
+    if(!detail?.grouped||submitting||scanning||changeForm)return
+    const key=e.currentTarget.dataset.key
+    if(!Object.prototype.hasOwnProperty.call(detail.folded,key))return
+    layout.selectBuilding(detail,detail.folded[key]?key:null)
+    const close=detail.points.some(p=>p.id===expanded&&detail.folded[p.groupKey])
+    if(close)geo.reset(this)
+    this.setData({detail,...(close?{expanded:null,fixPoint:null,fixHint:'',scanError:''}:{})})
+  },
+  jumpStop(id){
+    const {detail,submitting,scanning,changeForm,busy}=this.data
+    if(!detail||busy||submitting||scanning||changeForm||!layout.reveal(detail,id))return
+    const changed=this.data.expanded!==id
+    this.setData({detail,expanded:id,scanError:'',mapChoices:[]},()=>wx.pageScrollTo({selector:'#route-'+id,duration:180}))
+    if(changed)this.locateExpanded()
+    return this.readRecord()
+  },
+  goNext(){return this.jumpStop(this.data.detail?.nextStop?.id)},
   toggleStop(e){
     if(this.data.submitting||this.data.scanning)return
     const id=e.currentTarget.dataset.id
     const expanded=this.data.expanded===id?null:id
     this.setData({scanError:'',expanded,changeForm:null})
+    this.locateExpanded()
     if(expanded)return this.readRecord()
   },
   previewEvidence(e){
@@ -3404,14 +3873,23 @@ module.exports={
       if(seq===this.seq&&this.data.detail)this.setData({detail})
     }
   },
-  toggleMap(){this.setData({mapOpen:!this.data.mapOpen,routeMapFailed:false})},
+  toggleMap(){this.setData({mapChoices:[],mapOpen:!this.data.mapOpen,routeMapFailed:false})},
   routeMapError(){this.setData({routeMapFailed:true})},
   selectStop(e){
     const id=e.detail?.markerId??e.markerId
     const detail=this.data.detail
-    if(!detail||!geo.coordinate(detail.points[id-1])||this.data.submitting||this.data.scanning||this.data.changeForm)return
-    const p=detail.points[id-1]
-    this.setData({expanded:p.id},()=>wx.pageScrollTo({selector:'#route-'+p.id,duration:180}))
+    if(this.data.changeForm||this.data.busy||this.data.submitting||this.data.scanning)return
+    const ids=detail?.markerStops?.[id]
+    if(!ids?.length)return
+    if(ids.length===1)return this.jumpStop(ids[0])
+    this.setData({mapChoices:detail.points.filter(p=>ids.includes(p.id)).map(p=>({
+      id:p.id,text:p.routeNo+' · '+[p.building,p.floorName,p.name].filter(Boolean).join(' · ')
+    }))})
+  },
+  chooseMapStop(e){
+    const id=e.currentTarget.dataset.id
+    this.setData({mapChoices:[]})
+    return this.jumpStop(id)
   },
   openLocation(){
     const ref=this.data.detail?.reference
@@ -3420,6 +3898,10 @@ module.exports={
   openTask(e){return this.loadLive(e.currentTarget.dataset.id)},
   backToTasks(){
     if(this.data.submitting||this.data.scanning||this.data.changeForm?.uploading)return
+    if(this.data.noticeTask){
+      geo.reset(this)
+      return this.returnToInbox()
+    }
     if(this.data.personal)return this.returnPersonal()
     const stats=this.statsReturn
     this.statsReturn=null
@@ -3434,9 +3916,10 @@ module.exports={
     if(this.unloaded||(this.data.signedOut&&!explicit))return
     if(!taskId)this.statsReturn=null
     if(this.data.mapOpen&&taskId!==this.liveTaskId)this.setData({mapOpen:false})
+    geo.reset(this)
     this.liveTaskId=taskId
     const seq=this.seq=(this.seq||0)+1
-    this.setData({busy:true,liveError:'',scanError:'',changeForm:null,fixPoint:null,fixHint:''})
+    this.setData({mapChoices:[],busy:true,liveError:'',scanError:'',changeForm:null,fixPoint:null,fixHint:''})
     try {
       const fresh=!this.session || this.expiresAt<=Date.now()+30000
       if(fresh&&this.data.studentSession)return this.expireStudent()
@@ -3479,10 +3962,22 @@ module.exports={
       const date=this.data.liveDate
       let update
       if(taskId){
-        const detail=decorate(await request('/tasks/'+taskId+(managed?'?scope=managed':''),token))
+        let task
+        try{
+          task=await request('/tasks/'+taskId+(managed?'?scope=managed':''),token)
+        }catch(err){
+          if(seq!==this.seq)return
+          if(this.data.noticeTask&&[403,404].includes(err.statusCode)){
+            this.setData({busy:false})
+            return this.returnToInbox('该班次已变更或已无查看权限')
+          }
+          throw err
+        }
+        const detail=decorate(task)
         if(seq!==this.seq)return
         this.checks=this.checks||{}
         detail.points=detail.points.map(p=>preparePoint(p,this))
+        layout.arrange(detail,managed)
         update={detail,expanded:null}
       } else {
         const tasks=[]
@@ -3504,6 +3999,7 @@ module.exports={
     }
   },
   onUnload(){
+    geo.reset(this)
     if(this.networkListener)wx.offNetworkStatusChange?.(this.networkListener)
     this.networkListener=null
     this.pendingScan=null
@@ -3515,58 +4011,27 @@ modules["../../api/evidence"]=(function(module){const {upload}=require('./transp
 const key=()=>Date.now()+'-'+Math.random()
 
 const files=require('./drafts')
-const unavailable='无法保存本机草稿，请在离开前提交'
-function release(old,next=[]){
-  for(const p of old?.photos||[])if(p.localId&&!next.some(n=>n.localId===p.localId))files.release(p.localId)
-}
-function clear(id,requestId){
-  if(!id)return
-  try{
-    const old=wx.getStorageSync(id)
-    if(requestId&&old?.pending?.requestId!==requestId)return false
-    wx.removeStorageSync(id)
-    release(old)
-    return true
-  }catch{return false}
-}
+const {clearForm:clear}=files
 function save(page){
   const id=page.formKey
   if(!id||page.gone||!page.session)return
   const {photos,compose,note,category,pointId,reason,detail}=page.data
   const fields=compose?{note,category,pointId}:{reason,version:detail.version}
-  const stored=photos.filter(p=>p.fileId||p.localId).map(p=>p.fileId?
-    {fileId:p.fileId,expiresAt:p.expiresAt}:{localId:p.localId})
-  try{
-    const old=wx.getStorageSync(id)
-    wx.setStorageSync(id,{...fields,photos:stored,pending:page.pending||null})
-    release(old,stored)
-    page.setData({formHint:stored.length<photos.length?'有照片仅在本页可用，请重试上传':'草稿已存到本机'})
-    return true
-  }catch{page.setData({formHint:unavailable});return false}
+  const formHint=files.saveForm(id,fields,photos,page.pending)
+  page.setData({formHint})
+  return formHint!==files.formUnavailable
 }
 function restore(page,id,locations){
   page.formKey=id
   page.pending=null
   page.setData({formHint:''})
   if(!id)return
-  try{
-    const old=wx.getStorageSync(id)
-    if(!old)return
-    if(!locations&&old.version!==page.data.detail.version){clear(id);return}
-    const photos=[]
-    for(const p of old.photos){
-      if(p.fileId){
-        if(Date.parse(p.expiresAt)<=Date.now())continue
-        photos.push({...p,requestId:'uploaded-'+p.fileId})
-      }else{
-        const local=files.restoreFile(p,photos.length)
-        if(local)photos.push({...local,failed:true})
-      }
-    }
-    const fields=locations?{note:old.note,category:old.category,pointId:locations.some(p=>p.id===old.pointId)?old.pointId:''}:{reason:old.reason}
-    page.pending=old.pending
-    page.setData({...fields,photos,formHint:photos.length<old.photos.length?'部分照片已过期或丢失，请补拍':'已恢复本机草稿'})
-  }catch{page.setData({formHint:unavailable})}
+  const old=files.readForm(id,locations?undefined:page.data.detail.version)
+  if(!old)return
+  if(old.error)return page.setData({formHint:old.error})
+  const fields=locations?{note:old.note,category:old.category,pointId:locations.some(p=>p.id===old.pointId)?old.pointId:''}:{reason:old.reason}
+  page.pending=old.pending
+  page.setData({...fields,photos:old.photos,formHint:old.formHint})
 }
 function previewLocal(e){
   const photo=this.data.photos.find(p=>p.requestId===e.currentTarget.dataset.id)
@@ -4219,7 +4684,7 @@ module.exports=()=>({
       return this.data.detail?this.read(this.data.detail.id):this.list()
     }
   },
-  onUnload(){this.finishListFade();this.seq++;this.gone=true;this.session=null},
+  onUnload(){clearTimeout(this.queryTimer);this.finishListFade();this.seq++;this.gone=true;this.session=null},
   async start(){
     const seq=++this.seq
     this.setData({loading:true,error:''})
@@ -4287,22 +4752,32 @@ module.exports=()=>({
     return this.list()
   },
   toggleQuery(){
-    this.setData({queryOpen:!this.data.queryOpen,queryDraft:{...this.data.criteria},queryError:''})
+    this.setData({queryOpen:!this.data.queryOpen})
+  },
+  clearKeyword(){
+    this.setData({queryDraft:{...this.data.queryDraft,keyword:''}})
+    return this.applyQuery()
   },
   editQuery(e){
     const field=e.currentTarget.dataset.field
     const value=field==='late'?!this.data.queryDraft.late:e.detail.value
     this.setData({queryDraft:{...this.data.queryDraft,[field]:value},queryError:''})
+    clearTimeout(this.queryTimer)
+    if(field==='keyword'){
+      this.queryTimer=setTimeout(()=>this.applyQuery(),220)
+    }else return this.applyQuery()
   },
   applyQuery(e){
-    if(!this.session||this.data.loading)return
-    const criteria=e.currentTarget.dataset.reset?emptyQuery():{...this.data.queryDraft}
+    clearTimeout(this.queryTimer)
+    if(!this.session||this.data.detail||this.data.opening||this.data.mapView)return
+    const reset=e?.currentTarget?.dataset.reset
+    const criteria=reset?emptyQuery():{...this.data.queryDraft}
     criteria.keyword=criteria.keyword.trim()
     const {keyword,from,to,late}=criteria
     if(keyword&&!searchPlace(keyword))return this.setData({queryError:'请输入工单号或地点'})
     if(from&&to&&from>to)return this.setData({queryError:'开始日期不能晚于结束日期'})
     const queryLabel=[keyword,from&&from+' 起',to&&to+' 止',late&&'已逾期'].filter(Boolean).join(' · ')
-    this.setData({criteria,queryLabel,queryOpen:false,queryError:'',error:''})
+    this.setData({criteria,queryLabel,...(reset?{queryDraft:criteria,queryOpen:false}:{}),queryError:'',error:''})
     return this.list(false,{filter:queryLabel?'':this.data.filters[0].id})
   },
   filterBy(e){
