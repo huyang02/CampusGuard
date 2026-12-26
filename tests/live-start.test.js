@@ -43,6 +43,23 @@ function runtime(t){
   return {home,calls,storage}
 }
 
+test('有效期最后 30 秒首页和子页继续复用微信或学号会话',async t=>{
+  const {home,calls}=runtime(t)
+  await home.startLive()
+  const token=home.session
+  const profile={id:'5',name:'测试',binding:'approved',grants:[{role:'admin',areaId:'2'}]}
+  for(const student of [false,true]){
+    home.data.studentSession=student
+    home.expiresAt=Date.now()+15000
+    assert.equal((await transport.childSession()).sessionToken,token)
+    await home.loadLive(null,false,profile)
+    assert.equal(home.session,token)
+    assert.equal(home.data.liveError,'')
+    assert.equal(calls.at(-1),'/api/v1/tasks')
+  }
+  assert.equal(calls.filter(path=>path.endsWith('/sessions/wechat')).length,1)
+})
+
 test('首页一次换码即取身份与未读数，子页面只复用同源有效会话',async t=>{
   const {home,calls}=runtime(t)
   await home.startLive()

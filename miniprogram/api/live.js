@@ -510,7 +510,8 @@ module.exports={
     const seq=this.seq=(this.seq||0)+1
     this.setData({mapChoices:[],busy:true,liveError:'',scanError:'',changeForm:null,fixPoint:null,fixHint:''})
     try {
-      const fresh=!this.session || this.expiresAt<=Date.now()+30000
+      // 提前换码会触发单会话接管，使用现有会话直到到期或服务端拒绝。
+      const fresh=!this.session || this.expiresAt<=Date.now()
       if(fresh&&this.data.studentSession)return this.expireStudent()
       const auth=fresh?await login(explicit,()=>!this.unloaded&&seq===this.seq):{sessionToken:this.session}
       if(seq!==this.seq)return

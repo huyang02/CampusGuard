@@ -1922,7 +1922,7 @@ async function childSession(forceLogin=false,embedded=false) {
   const pages=typeof getCurrentPages==='function'?getCurrentPages():[]
   const home=pages[pages.length-(embedded?1:2)]
   if(home?.data?.signedOut)throw new Error('请先在首页登录')
-  if(!forceLogin && home?.data?.live && home.session && home.sessionBase===base() && home.expiresAt>Date.now()+30000)
+  if(!forceLogin && home?.data?.live && home.session && home.sessionBase===base() && home.expiresAt>Date.now())
     return {sessionToken:home.session,draftOwner:home.draftOwner}
   if(home?.data?.studentSession){
     home.expireStudent?.()
@@ -4509,7 +4509,8 @@ module.exports={
     const seq=this.seq=(this.seq||0)+1
     this.setData({mapChoices:[],busy:true,liveError:'',scanError:'',changeForm:null,fixPoint:null,fixHint:''})
     try {
-      const fresh=!this.session || this.expiresAt<=Date.now()+30000
+      // 提前换码会触发单会话接管，使用现有会话直到到期或服务端拒绝。
+      const fresh=!this.session || this.expiresAt<=Date.now()
       if(fresh&&this.data.studentSession)return this.expireStudent()
       const auth=fresh?await login(explicit,()=>!this.unloaded&&seq===this.seq):{sessionToken:this.session}
       if(seq!==this.seq)return

@@ -139,7 +139,7 @@ async function childSession(forceLogin=false,embedded=false) {
   const pages=typeof getCurrentPages==='function'?getCurrentPages():[]
   const home=pages[pages.length-(embedded?1:2)]
   if(home?.data?.signedOut)throw new Error('请先在首页登录')
-  if(!forceLogin && home?.data?.live && home.session && home.sessionBase===base() && home.expiresAt>Date.now()+30000)
+  if(!forceLogin && home?.data?.live && home.session && home.sessionBase===base() && home.expiresAt>Date.now())
     return {sessionToken:home.session,draftOwner:home.draftOwner}
   if(home?.data?.studentSession){
     home.expireStudent?.()
