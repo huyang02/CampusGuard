@@ -2,7 +2,7 @@ const http=require('node:http')
 const {timingSafeEqual}=require('node:crypto')
 
 const read=/^\/api\/v1\/(?:me(?:\/security)?|sessions\/status|areas|points|assignees|bindings\/organizations|tasks(?:\/\d+)?|inspections\/\d+|notices|statistics\/(?:overview|details)|orders(?:\/(?:map|\d+))?|reports(?:\/\d+)?|attachments\/\d+(?:\/image\/[a-f0-9-]{36})?)$/
-const write=/^\/api\/v1\/(?:sessions\/(?:wechat|student|logout|confirm|cancel|revoke-others)|me\/password|bindings|notices\/read|task-points\/\d+\/(?:verify|submit|block|transfer|makeup)|attachments|orders\/\d+\/(?:assign|transfer|merge|void|rounds)|rounds\/\d+\/review|reports(?:\/\d+\/(?:accept|link|reject|withdraw))?)$/
+const write=/^\/api\/v1\/(?:sessions\/(?:wechat|student|resume|logout|confirm|cancel|revoke-others)|me\/password|bindings|notices\/read|task-points\/\d+\/(?:verify|submit|block|transfer|makeup)|attachments|orders\/\d+\/(?:assign|transfer|merge|void|rounds)|rounds\/\d+\/review|reports(?:\/\d+\/(?:accept|link|reject|withdraw))?)$/
 
 function gateway(config,port=8080){
   const local='http://127.0.0.1:'+port

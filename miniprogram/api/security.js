@@ -36,6 +36,7 @@ module.exports=(clearAccount,initialData)=>({
       if(this.session!==token||this.unloaded||err.statusCode!==401)return
       if(err.code==='SESSION_REPLACED')return this.sessionReplaced(token,err.message)
       if(this.data.studentSession)return this.expireStudent()
+      transport.markSignedOut()
       clearAccount(this)
       this.setData({...initialData(),signedOut:true,liveError:'登录已过期，请重新登录'})
     }finally{if(this.checkingToken===token)this.checkingToken=null}

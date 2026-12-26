@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "CampusGuard 校园安全巡检业务接口",
-    "version": "2.17.0",
+    "version": "2.18.0",
     "description": "设计评审用，未部署。以服务端当前账号判定权限。ID 为字符串，日期范围两端含当日，时间戳携带时区偏移。写操作重试复用 requestId。"
   },
   "servers": [
@@ -45,12 +45,18 @@
                     },
                     "profile": {
                       "$ref": "#/components/schemas/Profile"
+                    },
+                    "resumeTicket": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "一次性恢复凭据，仅存于微信加密缓存，与原会话同时失效"
                     }
                   },
                   "required": [
                     "sessionToken",
                     "expiresAt",
-                    "profile"
+                    "profile",
+                    "resumeTicket"
                   ]
                 }
               }
@@ -140,7 +146,8 @@
                     "sessionToken",
                     "expiresAt",
                     "profile",
-                    "passwordChangeRecommended"
+                    "passwordChangeRecommended",
+                    "resumeTicket"
                   ],
                   "properties": {
                     "sessionToken": {
@@ -155,6 +162,11 @@
                     },
                     "passwordChangeRecommended": {
                       "type": "boolean"
+                    },
+                    "resumeTicket": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "一次性恢复凭据，仅存于微信加密缓存，与原会话同时失效"
                     }
                   }
                 }
@@ -239,7 +251,8 @@
                     "sessionToken",
                     "expiresAt",
                     "profile",
-                    "passwordChangeRecommended"
+                    "passwordChangeRecommended",
+                    "resumeTicket"
                   ],
                   "properties": {
                     "sessionToken": {
@@ -254,6 +267,11 @@
                     },
                     "passwordChangeRecommended": {
                       "type": "boolean"
+                    },
+                    "resumeTicket": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "一次性恢复凭据，仅存于微信加密缓存，与原会话同时失效"
                     }
                   }
                 }
@@ -4844,12 +4862,18 @@
                     },
                     "passwordChangeRecommended": {
                       "type": "boolean"
+                    },
+                    "resumeTicket": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "一次性恢复凭据，仅存于微信加密缓存，与原会话同时失效"
                     }
                   },
                   "required": [
                     "sessionToken",
                     "expiresAt",
-                    "profile"
+                    "profile",
+                    "resumeTicket"
                   ]
                 }
               }
@@ -5135,6 +5159,90 @@
                 ],
                 "properties": {
                   "challenge": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9-]{36}$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/sessions/resume": {
+      "post": {
+        "tags": [
+          "身份与区域"
+        ],
+        "operationId": "resumeLogin",
+        "summary": "一次性恢复原登录并换发恢复凭据，保留原到期时间，仅允许 HTTPS 或本机回环",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "sessionToken": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4096,
+                      "pattern": "\\S"
+                    },
+                    "expiresAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "profile": {
+                      "$ref": "#/components/schemas/Profile"
+                    },
+                    "passwordChangeRecommended": {
+                      "type": "boolean"
+                    },
+                    "resumeTicket": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "一次性恢复凭据，仅存于微信加密缓存，与原会话同时失效"
+                    }
+                  },
+                  "required": [
+                    "sessionToken",
+                    "expiresAt",
+                    "profile",
+                    "resumeTicket"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "ticket"
+                ],
+                "properties": {
+                  "ticket": {
                     "type": "string",
                     "pattern": "^[a-f0-9-]{36}$"
                   }

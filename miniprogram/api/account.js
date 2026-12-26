@@ -120,6 +120,7 @@ const actions={
   },
   expireStudent(){
     if(this.unloaded||!this.data.studentSession)return
+    transport.markSignedOut()
     clearAccount(this)
     this.setData({...initialData(),studentForm:true,signedOut:true,liveError:'学号登录已过期，请重新登录'})
   },
@@ -146,6 +147,8 @@ const actions={
     try{
       const auth=changing?await transport.request('/me/password',this.session,{currentPassword,newPassword}):
         await transport.authenticate('/sessions/student',{personNo:personNo.trim(),password},()=>!this.unloaded&&this.data.signedOut)
+      if(this.unloaded)return
+      await transport.saveLogin(transport.base,auth)
       if(this.unloaded)return
       clearAccount(this)
       this.session=auth.sessionToken

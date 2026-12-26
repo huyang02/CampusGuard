@@ -34,7 +34,8 @@ module.exports={
       wx.onNetworkStatusChange(this.networkListener)
     }
     this.setData({live:true,liveDate:new Date(Date.now()+28800000).toISOString().slice(0,10)})
-    if(transport.signedOut())return this.setData({signedOut:true})
+    this.savedLogin=transport.savedLogin()
+    if(!this.savedLogin&&transport.signedOut())return this.setData({signedOut:true})
     return this.loadLive()
   },
   pickOrganization(e){
@@ -513,8 +514,18 @@ module.exports={
       // 提前换码会触发单会话接管，使用现有会话直到到期或服务端拒绝。
       const fresh=!this.session || this.expiresAt<=Date.now()
       if(fresh&&this.data.studentSession)return this.expireStudent()
-      const auth=fresh?await login(explicit,()=>!this.unloaded&&seq===this.seq):{sessionToken:this.session}
-      if(seq!==this.seq)return
+      const active=()=>!this.unloaded&&seq===this.seq
+      let auth={sessionToken:this.session}
+      if(fresh){
+        auth=this.savedLogin?await transport.resume(this.savedLogin,active):await login(explicit,active)
+        if(!active())return
+        await transport.saveLogin(transport.base,auth)
+        if(!active())return
+        if(this.savedLogin){
+          this.savedLogin=null
+          this.setData({studentSession:typeof auth.passwordChangeRecommended==='boolean'})
+        }
+      }
       const token=auth.sessionToken
       this.session=token
       if(fresh){
@@ -583,6 +594,12 @@ module.exports={
       if(seq===this.seq)this.setData({...update,busy:false})
     }catch(e){
       if(seq!==this.seq)return
+      if(this.savedLogin&&[401,403,404,422].includes(e.statusCode)){
+        const studentForm=this.savedLogin.student
+        this.savedLogin=null
+        transport.markSignedOut()
+        return this.setData({...account.initialData(),studentForm,signedOut:true,liveError:e.message})
+      }
       if(['LOGIN_CANCELLED','CONFIRMATION_EXPIRED'].includes(e.code)){
         transport.markSignedOut()
         return this.setData({...account.initialData(),signedOut:true,liveError:e.message})

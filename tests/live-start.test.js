@@ -345,3 +345,132 @@ test('被接管后选择改密，须重新验证同一学号才进入改密页�
   assert.equal(home.data.changingPassword,true)
   assert.equal(home.data.liveTab,3)
 })
+
+function restartable(t,student=false){
+  const {home,storage}=runtime(t)
+  const encrypted=new Map(),routes=[]
+  wx.canIUse=name=>['setStorage.object.encrypt','getStorage.object.encrypt'].includes(name)
+  wx.setStorage=({key,data,encrypt,success})=>{
+    assert.equal(encrypt,true)
+    encrypted.set(key,data)
+    success()
+  }
+  wx.getStorage=({key,encrypt,success})=>{
+    assert.equal(encrypt,true)
+    success({data:encrypted.get(key)})
+  }
+  wx.removeStorageSync=key=>encrypted.delete(key)
+  const expiresAt=new Date(Date.now()+3600000).toISOString()
+  let n=0
+  wx.request=({url,header,data,success})=>{
+    const route=url.split('/').pop()
+    routes.push(route)
+    if(route==='logout')return success({statusCode:200,data:{signedOut:true}})
+    if(route==='resume'){
+      assert.equal(header.Authorization,undefined)
+      assert.deepEqual(data,{ticket:'one-use-'+n})
+    }
+    n++
+    success({statusCode:200,data:{sessionToken:'business-only',expiresAt,resumeTicket:'one-use-'+n,
+      ...(student?{passwordChangeRecommended:false}:{}),
+      profile:{id:'90',name:'成员'+n,binding:'approved',grants:[{role:'student'}]}}})
+  }
+  Object.assign(home.data,live.initialData())
+  const reopen=()=>({...live,data:live.initialData(),setData:home.setData})
+  async function start(){
+    if(student)storage.clear()
+    await home.startLive()
+    if(student){
+      home.toggleLogin()
+      await home.submitStudent({detail:{value:{personNo:'900090',password:'password-only'}}})
+    }
+  }
+  return {home,storage,encrypted,routes,start,reopen}
+}
+
+for(const student of [false,true])test((student?'学号':'微信')+'冷启动只用加密一次性凭据，恢复最新资料，退出后不再恢复',async t=>{
+  const {home,storage,encrypted,routes,start,reopen}=restartable(t,student)
+  await start()
+  assert.equal(home.data.liveName,'成员1')
+  assert.doesNotMatch(JSON.stringify([...storage]),/business-only|one-use-|password-only|成员/)
+  assert.deepEqual(Object.keys([...encrypted.values()][0]).sort(),['base','expiresAt','ticket'])
+  const second=reopen()
+  await second.startLive()
+  assert.equal(second.data.studentSession,student)
+  assert.equal(second.data.liveName,'成员2')
+  assert.equal(second.expiresAt,home.expiresAt)
+  const third=reopen()
+  await third.startLive()
+  assert.equal(third.data.liveName,'成员3')
+  assert.equal(encrypted.size,1)
+  await third.logout()
+  assert.equal(encrypted.size,0)
+  const fourth=reopen()
+  await fourth.startLive()
+  assert.equal(fourth.data.signedOut,true)
+  assert.deepEqual(routes,[student?'student':'wechat','resume','resume','logout'])
+})
+test('切换地址不发恢复凭据，网络故障不展示旧资料，重试后可恢复',async t=>{
+  const {start,reopen,routes}=restartable(t,true)
+  await start()
+  const other=reopen()
+  await other.startLive('http://192.168.1.2:8080')
+  assert.equal(other.data.signedOut,true)
+  assert.deepEqual(routes,['student'])
+  const request=wx.request
+  wx.request=o=>o.fail({errMsg:'timeout'})
+  const second=reopen()
+  await second.startLive()
+  assert.equal(second.data.liveName,'')
+  assert.equal(second.session,undefined)
+  wx.request=request
+  await second.retryLive()
+  assert.equal(second.data.liveName,'成员2')
+  assert.deepEqual(routes,['student','resume'])
+})
+test('接管后不尝试自动换码或回切微信，清除已撤销的恢复凭据',async t=>{
+  const {start,reopen,encrypted}=restartable(t,true)
+  await start()
+  wx.request=o=>o.success({statusCode:401,data:{code:'SESSION_REPLACED',message:'账号在其他设备登录'}})
+  const second=reopen()
+  await second.startLive()
+  assert.equal(second.data.signedOut,true)
+  assert.equal(second.data.studentForm,true)
+  assert.match(second.data.liveError,/其他设备/)
+  assert.equal(encrypted.size,0)
+  wx.request=()=>assert.fail('不允许自动登录')
+  await reopen().startLive()
+})
+test('不支持加密存储时不持久化任何凭据',async t=>{
+  const {start,home,storage,encrypted}=restartable(t,true)
+  wx.canIUse=()=>false
+  await start()
+  assert.equal(home.data.liveName,'成员1')
+  assert.equal(encrypted.size,0)
+  assert.deepEqual([...storage.values()],[false])
+})
+
+test('恢复凭据过期后不联网，保留学号入口，清除密文',async t=>{
+  const {start,reopen,encrypted,routes}=restartable(t,true)
+  await start()
+  const [saved]=encrypted.values()
+  saved.expiresAt=new Date(0).toISOString()
+  const next=reopen()
+  await next.startLive()
+  assert.deepEqual(routes,['student'])
+  assert.equal(next.data.signedOut,true)
+  assert.equal(next.data.studentForm,true)
+  assert.equal(encrypted.size,0)
+})
+test('延迟的缓存写入不能撤销退出操作',async t=>{
+  const {encrypted,storage}=restartable(t)
+  let finish
+  const save=wx.setStorage
+  wx.setStorage=opts=>{finish=()=>save(opts)}
+  const saving=transport.saveLogin(transport.base,{resumeTicket:'old',expiresAt:new Date(Date.now()+30000).toISOString()})
+  transport.markSignedOut()
+  finish()
+  await saving
+  assert.equal(encrypted.size,0)
+  assert.equal(storage.get('campus:wechat:remembered'),false)
+})

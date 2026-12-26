@@ -154,6 +154,14 @@ public class MobileApi {
 
     record Confirmation(@NotBlank @Pattern(regexp="[a-f0-9-]{36}") String challenge) {}
 
+    record Resume(@NotBlank @Pattern(regexp="[a-f0-9-]{36}") String ticket) {}
+
+    @PostMapping("/sessions/resume")
+    public Object resume(@Valid @RequestBody Resume body,HttpServletRequest request){
+        requirePrivateTransport(request);
+        return logins.resume(body.ticket(),this::profile);
+    }
+
     @PostMapping("/sessions/confirm")
     public Object confirm(@Valid @RequestBody Confirmation body,HttpServletRequest request){
         return logins.confirm(body.challenge(),secure(request),this::profile);

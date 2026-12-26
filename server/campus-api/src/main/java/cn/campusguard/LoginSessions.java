@@ -144,9 +144,35 @@ class LoginSessions {
         long event=db.queryForObject("SELECT LAST_INSERT_ID()",Long.class);
         String token=UUID.randomUUID().toString();
         redis.opsForValue().set("cg:login:"+token,user+"|"+event+"|"+identity+"|"+device,LIFE);
-        Map<String,Object> result=new HashMap<>(Map.of("sessionToken",token,"expiresAt",end,"profile",me));
+        return credentials(token,end,me,recommend);
+    }
+
+    private Map<String,Object> credentials(String token,Instant end,Map<String,Object> me,Boolean recommend){
+        Duration remaining=Duration.between(Instant.now(),end);
+        if(remaining.toMillis()<=0)throw expired();
+        String ticket=UUID.randomUUID().toString();
+        redis.opsForValue().set("cg:resume:"+ticket,token+"|"+end.toEpochMilli()+"|"+recommend,remaining);
+        Map<String,Object> result=new HashMap<>(Map.of("sessionToken",token,"expiresAt",end,"profile",me,"resumeTicket",ticket));
         if(recommend!=null)result.put("passwordChangeRecommended",recommend);
         return result;
+    }
+
+    // Serialize ticket consumption with logout, takeover and password changes.
+    @Transactional
+    public Map<String,Object> resume(String ticket,LongFunction<Map<String,Object>> profile){
+        String key="cg:resume:"+ticket;
+        String value=redis.opsForValue().get(key);
+        if(value==null)throw expired();
+        String[] parts=value.split("[|]",3);
+        String header="Bearer "+parts[0];
+        lock(cached(header).user());
+        if(!value.equals(redis.opsForValue().get(key)))throw expired();
+        Session s=current(header);
+        var me=profile.apply(s.user());
+        Instant end=Instant.ofEpochMilli(Long.parseLong(parts[1]));
+        Boolean recommend="wechat".equals(s.identity())?null:Boolean.valueOf(parts[2]);
+        if(!Boolean.TRUE.equals(redis.delete(key)))throw expired();
+        return credentials(parts[0],end,me,recommend);
     }
 
     @Transactional

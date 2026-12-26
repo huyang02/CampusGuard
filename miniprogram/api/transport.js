@@ -52,6 +52,8 @@ function sessionProblem(token,data){
   if(home)home.sessionReplaced(token,data.message)
 }
 function request(route, token, data) {
+  if(route==='/sessions/resume'&&origin!==simulator&&!preview)
+    return Promise.reject(Object.assign(new Error('请使用加密连接重新登录'),{statusCode:403}))
   if((route==='/sessions/student'||route==='/me/password')&&origin!==simulator&&!preview)
     return Promise.reject(new Error('学号登录请使用 HTTPS 手机联调或本机模拟器'))
   const target=origin
@@ -94,13 +96,15 @@ function upload(token,photo){
     fail:()=>reject(new Error('网络异常，请重试'))
   }))
 }
-// Store only the user's choice. It also applies when switching simulator/LAN addresses.
-const loginKey='campus:wechat:remembered'
-function signedOut(){
-  try{return wx.getStorageSync?.(loginKey)!==true}catch{return true}
-}
-function markSignedOut(){
-  try{wx.setStorageSync(loginKey,false);return true}catch{return false}
+const cache=require('./session-cache')
+function signedOut(){return !cache.wechatEnabled(base())}
+function markSignedOut(){return cache.reset()}
+function savedLogin(){return cache.selected(base())}
+async function resume(selection,active){
+  const ticket=await cache.read(selection,base())
+  if(!active()||!ticket||savedLogin()?.slot!==selection.slot)
+    throw Object.assign(new Error('登录已过期，请重新登录'),{statusCode:401})
+  return request('/sessions/resume',null,{ticket})
 }
 async function authenticate(route,input,active=()=>true){
   const platform=wx.getDeviceInfo?.()?.platform
@@ -128,9 +132,7 @@ async function login(explicit=false,active) {
     fail:()=>reject(new Error('微信登录失败'))
   }))
   const auth=await authenticate('/sessions/wechat',{code,requestId:'wx-'+Date.now()},active)
-  if(explicit){
-    try{wx.setStorageSync(loginKey,true)}catch{/* Storage unavailable. Require sign-in again on next launch. */}
-  }
+  if(explicit&&(!active||active()))cache.reset(true)
   return auth
 }
 
@@ -149,6 +151,7 @@ async function childSession(forceLogin=false,embedded=false) {
   const auth=await login()
   if(home?.data?.signedOut||signedOut())throw new Error('请先在首页登录')
   if(embedded && home?.data?.live && !home.unloaded && prior===home.session && home.sessionBase===base()){
+    cache.save(base(),auth)
     home.session=auth.sessionToken
     home.expiresAt=Date.parse(auth.expiresAt)
   }
@@ -173,4 +176,4 @@ function storageOwner(id){
   const deployment=preview&&/^[a-f0-9]{32}$/.test(preview.deployment)?'preview-'+preview.deployment:base()
   return id?'campus:live:v1:'+deployment+':'+id:null
 }
-module.exports={authenticate,storageOwner,get base(){return base()},configurePreview,request,upload,login,childSession,previewPhoto,signedOut,markSignedOut}
+module.exports={savedLogin,resume,saveLogin:cache.save,authenticate,storageOwner,get base(){return base()},configurePreview,request,upload,login,childSession,previewPhoto,signedOut,markSignedOut}

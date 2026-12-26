@@ -1781,6 +1781,68 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
 <script>
 const assets={"/assets/before.svg":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI3MjAiIGhlaWdodD0iMzYwIiB2aWV3Qm94PSIwIDAgNzIwIDM2MCI+CjxyZWN0IHdpZHRoPSI3MjAiIGhlaWdodD0iMzYwIiBmaWxsPSIjZTJlNmViIi8+PHBhdGggZmlsbD0iI2I2YzFjYiIgZD0iTTAgMjEwSDcyMFYzNjBIMFoiLz4KPHBhdGggZmlsbD0iI2Y3ZjhmYSIgZD0iTTAgNTBIMTUwVjEwMEgyMjBWMTUwSDI5MFYyMDBIMzYwVjI1MEg0MzBWMzAwSDBaIi8+CjxwYXRoIGQ9Ik0wIDUwSDE1MFYxMDBIMjIwVjE1MEgyOTBWMjAwSDM2MFYyNTBINDMwIiBmaWxsPSJub25lIiBzdHJva2U9IiM3MTdiODUiIHN0cm9rZS13aWR0aD0iNiIvPgo8cGF0aCBkPSJNMTc3IDEwMFYyMkw0NTcgMjIyVjMwMCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNTY2NDcyIiBzdHJva2Utd2lkdGg9IjkiLz4KPHJlY3QgeD0iNTQwIiB5PSI0NCIgd2lkdGg9IjExNSIgaGVpZ2h0PSI2MiIgZmlsbD0iIzQ1NTY2MyIgcng9IjkiLz48cGF0aCBzdHJva2U9IiNmZmYiIGZpbGw9Im5vbmUiIHN0cm9rZS13aWR0aD0iNyIgZD0iTTYzMCA3NUg1NjdMNTg2IDU4TTU2NyA3NUw1ODYgOTIiLz4KPHBhdGggZmlsbD0iIzljYTRhYSIgZD0iTTI3OCAzMTRINjE2TDY2NSAyNjhIMzAwWiIvPjxwYXRoIGZpbGw9IiNiMjdmNGEiIGQ9Ik0yOTcgMTY0SDQ2M1YzMDdIMjk3WiIvPjxwYXRoIGZpbGw9IiNlMGI3N2YiIGQ9Ik0zNjMgMTY0SDM5N1YzMDdIMzYzWiIvPjxwYXRoIGZpbGw9IiNjZDk5NjQiIGQ9Ik00NjIgMjA0SDU4NVYzMDdINDYyWiIvPjxwYXRoIGZpbGw9IiNmMWNmOWIiIGQ9Ik01MTIgMjA0SDUzNVYzMDdINTEyWiIvPgo8L3N2Zz4K","/assets/after.svg":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI3MjAiIGhlaWdodD0iMzYwIiB2aWV3Qm94PSIwIDAgNzIwIDM2MCI+CjxyZWN0IHdpZHRoPSI3MjAiIGhlaWdodD0iMzYwIiBmaWxsPSIjZTJlNmViIi8+PHBhdGggZmlsbD0iI2I2YzFjYiIgZD0iTTAgMjEwSDcyMFYzNjBIMFoiLz4KPHBhdGggZmlsbD0iI2Y3ZjhmYSIgZD0iTTAgNTBIMTUwVjEwMEgyMjBWMTUwSDI5MFYyMDBIMzYwVjI1MEg0MzBWMzAwSDBaIi8+CjxwYXRoIGQ9Ik0wIDUwSDE1MFYxMDBIMjIwVjE1MEgyOTBWMjAwSDM2MFYyNTBINDMwIiBmaWxsPSJub25lIiBzdHJva2U9IiM3MTdiODUiIHN0cm9rZS13aWR0aD0iNiIvPgo8cGF0aCBkPSJNMTc3IDEwMFYyMkw0NTcgMjIyVjMwMCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNTY2NDcyIiBzdHJva2Utd2lkdGg9IjkiLz4KPHJlY3QgeD0iNTQwIiB5PSI0NCIgd2lkdGg9IjExNSIgaGVpZ2h0PSI2MiIgZmlsbD0iIzQ1NTY2MyIgcng9IjkiLz48cGF0aCBzdHJva2U9IiNmZmYiIGZpbGw9Im5vbmUiIHN0cm9rZS13aWR0aD0iNyIgZD0iTTYzMCA3NUg1NjdMNTg2IDU4TTU2NyA3NUw1ODYgOTIiLz4KCjwvc3ZnPgo="}
 const modules={}, require=k=>modules[k==='../../api/transport'?'./transport':k]
+modules["./session-cache"]=(function(module){// The synchronous marker never contains a credential. Older clients stored a WeChat opt-in boolean.
+const key='campus:wechat:remembered'
+const slotPrefix='campus:resume:v1:'
+let generation=0
+function marker(){
+  try{return wx.getStorageSync?.(key)}catch{return false}
+}
+function remove(slot){
+  if(typeof slot!=='string'||!slot.startsWith(slotPrefix))return
+  try{wx.removeStorageSync(slot)}catch{}
+}
+function reset(wechat=false){
+  generation++
+  const old=marker()
+  let saved=false
+  try{wx.setStorageSync(key,wechat);saved=true}catch{}
+  remove(old?.slot)
+  return saved
+}
+function supported(){
+  try{return wx.canIUse?.('setStorage.object.encrypt')&&wx.canIUse('getStorage.object.encrypt')}
+  catch{return false}
+}
+function selected(base){
+  const value=marker()
+  return value?.base===base&&value.slot?.startsWith?.(slotPrefix)?value:null
+}
+function wechatEnabled(base){
+  return marker()===true||selected(base)?.student===false
+}
+async function save(base,auth){
+  if(!auth.resumeTicket)return
+  const student=typeof auth.passwordChangeRecommended==='boolean'
+  const secure=base.startsWith('https://')||base==='http://127.0.0.1:8080/api/v1'
+  if(!secure||!supported())return
+  reset()
+  const id=generation
+  const slot=slotPrefix+Date.now()+'-'+id
+  try{
+    // Never save a password, business token, confirmation challenge or profile.
+    await new Promise((resolve,reject)=>wx.setStorage({
+      key:slot,encrypt:true,data:{base,ticket:auth.resumeTicket,expiresAt:auth.expiresAt},
+      success:resolve,fail:reject
+    }))
+    if(id!==generation)return remove(slot)
+    wx.setStorageSync(key,{slot,base,student})
+  }catch{remove(slot)}
+}
+async function read(selection,base){
+  if(!supported()||selection.base!==base)return null
+  try{
+    const data=await new Promise((resolve,reject)=>wx.getStorage({
+      key:selection.slot,encrypt:true,success:r=>resolve(r.data),fail:reject
+    }))
+    if(data?.base===base&&selected(base)?.slot===selection.slot&&Date.parse(data.expiresAt)>Date.now())
+      return data.ticket
+  }catch{}
+  return null
+}
+module.exports={selected,wechatEnabled,reset,save,read}
+
+return module.exports})({});
 modules["./transport"]=(function(module){const simulator = 'http://127.0.0.1:8080'
 let origin = simulator
 let preview=null
@@ -1835,6 +1897,8 @@ function sessionProblem(token,data){
   if(home)home.sessionReplaced(token,data.message)
 }
 function request(route, token, data) {
+  if(route==='/sessions/resume'&&origin!==simulator&&!preview)
+    return Promise.reject(Object.assign(new Error('请使用加密连接重新登录'),{statusCode:403}))
   if((route==='/sessions/student'||route==='/me/password')&&origin!==simulator&&!preview)
     return Promise.reject(new Error('学号登录请使用 HTTPS 手机联调或本机模拟器'))
   const target=origin
@@ -1877,13 +1941,15 @@ function upload(token,photo){
     fail:()=>reject(new Error('网络异常，请重试'))
   }))
 }
-// Store only the user's choice. It also applies when switching simulator/LAN addresses.
-const loginKey='campus:wechat:remembered'
-function signedOut(){
-  try{return wx.getStorageSync?.(loginKey)!==true}catch{return true}
-}
-function markSignedOut(){
-  try{wx.setStorageSync(loginKey,false);return true}catch{return false}
+const cache=require('./session-cache')
+function signedOut(){return !cache.wechatEnabled(base())}
+function markSignedOut(){return cache.reset()}
+function savedLogin(){return cache.selected(base())}
+async function resume(selection,active){
+  const ticket=await cache.read(selection,base())
+  if(!active()||!ticket||savedLogin()?.slot!==selection.slot)
+    throw Object.assign(new Error('登录已过期，请重新登录'),{statusCode:401})
+  return request('/sessions/resume',null,{ticket})
 }
 async function authenticate(route,input,active=()=>true){
   const platform=wx.getDeviceInfo?.()?.platform
@@ -1911,9 +1977,7 @@ async function login(explicit=false,active) {
     fail:()=>reject(new Error('微信登录失败'))
   }))
   const auth=await authenticate('/sessions/wechat',{code,requestId:'wx-'+Date.now()},active)
-  if(explicit){
-    try{wx.setStorageSync(loginKey,true)}catch{/* Storage unavailable. Require sign-in again on next launch. */}
-  }
+  if(explicit&&(!active||active()))cache.reset(true)
   return auth
 }
 
@@ -1932,6 +1996,7 @@ async function childSession(forceLogin=false,embedded=false) {
   const auth=await login()
   if(home?.data?.signedOut||signedOut())throw new Error('请先在首页登录')
   if(embedded && home?.data?.live && !home.unloaded && prior===home.session && home.sessionBase===base()){
+    cache.save(base(),auth)
     home.session=auth.sessionToken
     home.expiresAt=Date.parse(auth.expiresAt)
   }
@@ -1956,7 +2021,7 @@ function storageOwner(id){
   const deployment=preview&&/^[a-f0-9]{32}$/.test(preview.deployment)?'preview-'+preview.deployment:base()
   return id?'campus:live:v1:'+deployment+':'+id:null
 }
-module.exports={authenticate,storageOwner,get base(){return base()},configurePreview,request,upload,login,childSession,previewPhoto,signedOut,markSignedOut}
+module.exports={savedLogin,resume,saveLogin:cache.save,authenticate,storageOwner,get base(){return base()},configurePreview,request,upload,login,childSession,previewPhoto,signedOut,markSignedOut}
 
 return module.exports})({});
 modules["../../utils/feedback"]=(function(module){// Only confirmed results reach this cue. The page retains the business record.
@@ -3074,6 +3139,7 @@ module.exports=(clearAccount,initialData)=>({
       if(this.session!==token||this.unloaded||err.statusCode!==401)return
       if(err.code==='SESSION_REPLACED')return this.sessionReplaced(token,err.message)
       if(this.data.studentSession)return this.expireStudent()
+      transport.markSignedOut()
       clearAccount(this)
       this.setData({...initialData(),signedOut:true,liveError:'登录已过期，请重新登录'})
     }finally{if(this.checkingToken===token)this.checkingToken=null}
@@ -3263,6 +3329,7 @@ const actions={
   },
   expireStudent(){
     if(this.unloaded||!this.data.studentSession)return
+    transport.markSignedOut()
     clearAccount(this)
     this.setData({...initialData(),studentForm:true,signedOut:true,liveError:'学号登录已过期，请重新登录'})
   },
@@ -3289,6 +3356,8 @@ const actions={
     try{
       const auth=changing?await transport.request('/me/password',this.session,{currentPassword,newPassword}):
         await transport.authenticate('/sessions/student',{personNo:personNo.trim(),password},()=>!this.unloaded&&this.data.signedOut)
+      if(this.unloaded)return
+      await transport.saveLogin(transport.base,auth)
       if(this.unloaded)return
       clearAccount(this)
       this.session=auth.sessionToken
@@ -4033,7 +4102,8 @@ module.exports={
       wx.onNetworkStatusChange(this.networkListener)
     }
     this.setData({live:true,liveDate:new Date(Date.now()+28800000).toISOString().slice(0,10)})
-    if(transport.signedOut())return this.setData({signedOut:true})
+    this.savedLogin=transport.savedLogin()
+    if(!this.savedLogin&&transport.signedOut())return this.setData({signedOut:true})
     return this.loadLive()
   },
   pickOrganization(e){
@@ -4512,8 +4582,18 @@ module.exports={
       // 提前换码会触发单会话接管，使用现有会话直到到期或服务端拒绝。
       const fresh=!this.session || this.expiresAt<=Date.now()
       if(fresh&&this.data.studentSession)return this.expireStudent()
-      const auth=fresh?await login(explicit,()=>!this.unloaded&&seq===this.seq):{sessionToken:this.session}
-      if(seq!==this.seq)return
+      const active=()=>!this.unloaded&&seq===this.seq
+      let auth={sessionToken:this.session}
+      if(fresh){
+        auth=this.savedLogin?await transport.resume(this.savedLogin,active):await login(explicit,active)
+        if(!active())return
+        await transport.saveLogin(transport.base,auth)
+        if(!active())return
+        if(this.savedLogin){
+          this.savedLogin=null
+          this.setData({studentSession:typeof auth.passwordChangeRecommended==='boolean'})
+        }
+      }
       const token=auth.sessionToken
       this.session=token
       if(fresh){
@@ -4582,6 +4662,12 @@ module.exports={
       if(seq===this.seq)this.setData({...update,busy:false})
     }catch(e){
       if(seq!==this.seq)return
+      if(this.savedLogin&&[401,403,404,422].includes(e.statusCode)){
+        const studentForm=this.savedLogin.student
+        this.savedLogin=null
+        transport.markSignedOut()
+        return this.setData({...account.initialData(),studentForm,signedOut:true,liveError:e.message})
+      }
       if(['LOGIN_CANCELLED','CONFIRMATION_EXPIRED'].includes(e.code)){
         transport.markSignedOut()
         return this.setData({...account.initialData(),signedOut:true,liveError:e.message})

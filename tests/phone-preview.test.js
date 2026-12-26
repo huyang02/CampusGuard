@@ -9,7 +9,10 @@ const ticket='23ace089-92f1-4a56-903b-9f1f3517c977'
 
 test('开发版仅使用本机生成的隧道，上传下载同步带校验，切回模拟器后清除',async()=>{
   const wx={getDeviceInfo:()=>({platform:'ios'}),getAccountInfoSync:()=>({miniProgram:{envVersion:'develop'}})}
-  const ctx={wx,module:{},require:id=>{assert.equal(id,'./phone-local');return preview}}
+  const ctx={wx,module:{},require:id=>{
+    if(id==='./session-cache')return require('../miniprogram/api/session-cache')
+    assert.equal(id,'./phone-local');return preview
+  }}
   vm.runInNewContext(fs.readFileSync(require.resolve('../miniprogram/api/transport'),'utf8'),ctx)
   const transport=ctx.module.exports
   assert.throws(()=>transport.configurePreview('https://other.run.pinggy-free.link'))
@@ -76,6 +79,8 @@ test('网关只转发获准操作，照片只改写同源票据，管理接口�
   assert.equal((await check('/api/v1/sessions/wechat',{},'POST')).status,200)
   assert.equal(calls[0].headers['x-campus-preview'],undefined)
   assert.equal(calls[0].headers.authorization,'Bearer test')
+  assert.equal((await check('/api/v1/sessions/resume',{},'POST')).status,200)
+  assert.equal((await check('/api/v1/sessions/resume')).status,404)
   const result=await check('/api/v1/attachments/7')
   assert.equal(JSON.parse(result.text).url,preview.origin+'/api/v1/attachments/7/image/'+ticket)
   assert.equal((await check('/api/v1/attachments/8')).status,502)

@@ -64,7 +64,7 @@ Read-Host 'WeChat AppSecret' -AsSecureString | Export-Clixml -LiteralPath (Join-
 
 ## 接口范围
 
-[契约](../docs/openapi.json) 中已接入 POST /sessions/wechat、POST /sessions/logout、GET /me、GET /tasks、GET /tasks/{id} 和下节 4 个绑定操作，共同前缀 /api/v1。会话令牌有效期一小时，客户端只在页面内存中保存。退出时使用当前 Authorization 调用 POST /sessions/logout，按当前会话删除 Redis 记录，重复请求返回同一结果。保留校园绑定。单账号只允许一个有效会话，过期会话的退出请求不会影响新登录。见[接管流程](../docs/09-关键业务时序与接口.md)。未绑定及待审核用户也可退出。登录失败重新获取微信 code。任务按班次开始日筛选，mine 按实际点位负责人过滤，managed 需管理员授权。详情 actions 包含 verify 时可核验，含 fill 时可填写并提交。另已实现区域、点位、模板、计划、调度及取消。
+[契约](../docs/openapi.json) 中已接入 POST /sessions/wechat、POST /sessions/logout、GET /me、GET /tasks、GET /tasks/{id} 和下节 4 个绑定操作，共同前缀 /api/v1。会话令牌有效期一小时，客户端只在页面内存中保存。支持微信加密缓存的本机模拟器和 HTTPS 联调客户端可用独立的一次性凭据调用 POST /sessions/resume 恢复原会话，不续期。普通局域网 HTTP 不支持恢复。退出时使用当前 Authorization 调用 POST /sessions/logout，按当前会话删除 Redis 记录，重复请求返回同一结果。保留校园绑定。单账号只允许一个有效会话，过期会话的退出请求不会影响新登录。见[接管流程](../docs/09-关键业务时序与接口.md)。未绑定及待审核用户也可退出。登录失败重新获取微信 code。任务按班次开始日筛选，mine 按实际点位负责人过滤，managed 需管理员授权。详情 actions 包含 verify 时可核验，含 fill 时可填写并提交。另已实现区域、点位、模板、计划、调度及取消。
 
 ## 微信绑定申请与审核
 
