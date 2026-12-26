@@ -564,6 +564,12 @@ button.circle{position:relative}
 .stat-tools{margin-top:calc(18 * var(--u))}
 .stat-tools button{background:#f3f4f6;font-size:calc(27 * var(--u));line-height:calc(76 * var(--u))}
 .stat-tools button:last-child{background:#252528;color:#fff}
+.reminder-row button{flex:none;width:auto;min-width:calc(146 * var(--u));line-height:calc(76 * var(--u));min-height:40px;margin:0;padding:0 calc(20 * var(--u));font-size:calc(26 * var(--u))}
+.reminder-panel .reminder-row{gap:calc(12 * var(--u));white-space:normal;min-height:calc(132 * var(--u));padding:calc(6 * var(--u)) 0}
+.reminder-row .muted{margin-top:calc(6 * var(--u));line-height:1.45}
+.reminder-row .reminder-action{background:#222226;color:#fff}
+.reminder-row .reserved{background:#edf3f1;color:#19584d}
+.reminder-panel>.hint{margin:calc(12 * var(--u)) 0}
 
 .app{min-height:100%;padding-bottom:118px}
 .screen .cue-host{top:62px}.screen .query-mask{top:50px}
@@ -629,7 +635,6 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
           <div class="pair stat-tools">
             <button data-days="1" data-tap="statsRange" disabled="{{stats.busy}}">今天</button>
             <button data-days="7" data-tap="statsRange" disabled="{{stats.busy}}">近 7 天</button>
-            <button data-tap="statsRefresh" disabled="{{stats.busy}}">刷新</button>
           </div>
         </div>
         <div data-if="{{stats.report}}" class="reveal">
@@ -681,7 +686,6 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
         <button class="{{unreadOnly?'warn':''}}" data-tap="filterInbox" data-filter="unread" disabled="{{messageWriting}}">未读 {{unreadCount}}</button>
       </div>
       <div class="flex inbox-tools enter step2">
-        <button data-tap="refreshInbox" disabled="{{messageBusy}}" loading="{{messageBusy && !fading}}">刷新</button>
         <button data-tap="toggleSearch" disabled="{{messageBusy}}">{{searchOpen?'收起':searchActive?'已筛选':'查历史'}}</button>
         <button data-if="{{!searchActive && !searchOpen}}" data-tap="readInbox" disabled="{{messageBusy || !unreadCount || !messages.length}}">全部已读</button>
       </div>
@@ -796,7 +800,7 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
       </div>
       <div data-if="{{binding==='pending' || (binding==='noTasks' && !student && !worker)}}" class="panel">
         <div class="section">{{binding==='pending'?'等待管理员审核':'身份已确认'}}</div>
-        <div class="hint">{{binding==='pending'?'审核通过后，刷新即可查看本人班次。':'当前账号没有巡检岗位，暂时无法查看班次。'}}</div>
+        <div class="hint">{{binding==='pending'?'下拉刷新查看审核结果。':'当前账号没有巡检岗位，暂时无法查看班次。'}}</div>
       </div>
       <div data-if="{{binding!=='pending' && binding!=='noTasks'}}" class="panel">
         <div class="hint">{{binding==='rejected'?'申请未通过，请核对所属区域和校内编号后重新提交。':'选择排班所属的校区或楼栋，填写学校登记的编号。'}}</div>
@@ -811,7 +815,6 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
       </div>
       <div data-if="{{liveError}}" class="hint gutter">{{liveError}}</div>
       <button data-if="{{liveError && binding==='noTasks' && (student || worker)}}" data-tap="retryLive" disabled="{{busy}}">重试</button>
-      <button data-if="{{(!student && !worker) || binding!=='noTasks'}}" data-tap="refreshBinding" disabled="{{busy}}">刷新审核状态</button>
     </div>
     <button data-if="{{binding && binding!=='approved' && binding!=='noTasks'}}" class="logout" data-tap="confirmLogout" disabled="{{busy}}">退出登录</button>
     <div data-if="{{binding==='approved'}}">
@@ -1029,7 +1032,7 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
       <button data-tap="closeArchive">收起副本</button>
     </div>
     <button data-if="{{personal.hasPending && !personal.editing}}" class="change-link" data-tap="checkSubmissions" disabled="{{busy || personal.loading}}" loading="{{personal.loading}}">核对提交结果</button>
-    <div data-if="{{personal.error}}" class="panel check-error">{{personal.error}}<button data-tap="loadPersonal">刷新列表</button></div>
+    <div data-if="{{personal.error}}" class="panel check-error">{{personal.error}}<button data-tap="loadPersonal">重试</button></div>
     <div data-if="{{busy || personal.loading}}" class="hint gutter">正在读取班次…</div>
     <div data-if="{{!personal.loading && !personal.error && !personal.rows.length}}" class="panel muted">{{personal.tab==='drafts'?'当前没有巡检草稿':'这七天没有本人班次'}}</div>
     <div data-if="{{personal.rows.length}}" class="panel list schedule-list enter step2">
@@ -1050,6 +1053,22 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
     </div>
   </div>
   <div data-if="{{liveTab===3 && !personal}}" class="live-profile">
+    <div data-if="{{reminders && !studentSession}}" class="help-page">
+      <button class="page-back" data-tap="closeReminders">‹　返回我的身份</button>
+      <div class="title enter">微信提醒</div>
+      <div class="account-heading enter step1">{{roleLabel}}</div>
+      <div class="panel reminder-panel enter step2">
+        <div class="hint">每项只提醒一次，24 小时内有效。切换岗位不会取消已订阅的提醒。</div>
+        <div data-if="{{reminders.error}}" class="hint error">{{reminders.error}}</div>
+        <div data-if="{{!reminders.error && !reminders.items.length}}" class="hint">{{reminders.busy?'正在读取…':'当前暂无可订阅事项'}}</div>
+        <div data-for="{{reminders.items}}" wx:key="scene" class="line reminder-row">
+          <div><div>{{item.label}}</div><div class="muted">{{item.tip}}</div></div>
+          <button class="reminder-action {{item.active?'reserved':''}}" disabled="{{reminders.busy || reminders.error}}" loading="{{reminders.busy && reminders.scene===item.scene}}" data-scene="{{item.scene}}" aria-label="{{item.label}}{{item.active?'，取消提醒':'，订阅一次'}}" data-tap="changeReminder">{{item.active?'取消提醒':'订阅一次'}}</button>
+        </div>
+        <div data-if="{{reminders.hint}}" class="hint">{{reminders.hint}}</div>
+        <button data-if="{{reminders.error}}" data-tap="loadReminders">重试</button>
+      </div>
+    </div>
     <div data-if="{{security}}" class="help-page security-page">
       <button class="page-back" data-tap="closeSecurity">‹　返回我的身份</button>
       <div class="title enter">账号与安全</div>
@@ -1124,7 +1143,7 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
         <button class="template-copy" data-tap="copySupport" data-kind="template">复制反馈模板</button>
       </div>
     </div>
-    <div data-if="{{!security && !help}}">
+    <div data-if="{{!security && !help && !reminders}}">
     <div class="title enter">{{changingPassword?'修改密码':'我的身份'}}</div>
     <div data-if="{{changingPassword}}" class="panel enter step1">
       <form bindsubmit="submitStudent">
@@ -1177,6 +1196,7 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
     </div>
     <div class="panel list account-roles">
       <button class="line role-choice" data-tap="openSecurity"><div class="well"><div class="glyph k-shield-check"></div></div><span class="name">账号与安全</span><div class="glyph k-chevron-right"></div></button>
+      <button data-if="{{!studentSession && roleOptions.length}}" class="line role-choice" data-tap="openReminders"><div class="well"><div class="glyph k-bell"></div></div><span class="name">微信提醒</span><div class="glyph k-chevron-right"></div></button>
       <button class="line role-choice" data-tap="openHelp"><div class="well"><div class="glyph k-message"></div></div><span class="name">帮助与反馈</span><div class="glyph k-chevron-right"></div></button>
     </div>
     <button data-if="{{studentSession}}" class="enter step3" data-tap="togglePassword">修改密码</button>
@@ -1184,7 +1204,7 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
     </div>
   </div>
   </div>
-  <div data-if="{{liveName && !security && !help && !personal && !detail && !workNested && !stats && (binding==='approved' || binding==='noTasks')}}" class="dock">
+  <div data-if="{{liveName && !security && !reminders && !help && !personal && !detail && !workNested && !stats && (binding==='approved' || binding==='noTasks')}}" class="dock">
     <div class="lens shift{{liveTab}}"></div>
     <button class="nav {{liveTab===0?'active':''}}" data-tab="0" data-tap="liveNavigate"><div class="nav-symbol"><div class="glyph k-home{{liveTab===0?'-fill':''}}"></div></div>首页</button>
     <button class="nav {{liveTab===1?'active':''}}" data-tab="1" data-tap="liveNavigate"><div class="nav-symbol"><div class="glyph k-clipboard-list{{liveTab===1?'-fill':''}}"></div></div>{{workKind==='intake'?'上报':managed||worker?'工单':student?'上报':'记录'}}</button>
@@ -1455,7 +1475,6 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
       <div id="intake-results" class="list-results {{fading?'leaving':''}} {{filtered?'filtered':''}}" bindtransitionend="finishListFade">
         <div data-if="{{(!loading || fading) && !error}}" class="intake-head flex enter step1">
           <span>{{inbox && shownWaiting?'待处理':'上报记录'}} · {{total}}</span>
-          <button data-tap="back" disabled="{{loading}}">刷新</button>
         </div>
         <div data-if="{{(!loading || fading) && !error && !rows.length}}" class="panel muted enter step2">{{inbox && shownWaiting?'暂时没有待受理的上报':'暂无上报记录'}}</div>
         <div data-if="{{rows.length}}" class="panel list work-list">
@@ -1579,7 +1598,6 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
       <div class="flex geo-metrics">
         <div><div class="muted">{{managed?'辖区未结':'本人未结'}}</div><div class="geo-count">{{orderMap.total}}<span> 单</span></div></div>
         <div><div class="muted">其中逾期</div><div class="geo-count {{orderMap.overdue?'danger':''}}">{{orderMap.overdue}}<span> 单</span></div></div>
-        <button data-tap="showOrderMap" class="geo-refresh">刷新</button>
       </div>
       <div data-if="{{orderMap.center && !planUnavailable}}" class="campus-map" catchtouchstart="backSwipeCancel" latitude="{{orderMap.center.latitude}}" longitude="{{orderMap.center.longitude}}" scale="17" markers="{{orderMap.markers}}" include-points="{{orderMap.bounds}}" bindmarkertap="choosePin" bindcallouttap="choosePin" binderror="planFailed">微信地图 · 请在小程序内查看</div>
       <div class="geo-key"><div class="geo-legend"></div>未结<div class="geo-legend late"></div>含逾期<span>数字为工单数</span></div>
@@ -1646,7 +1664,6 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
       <div id="dispatch-results" class="list-results {{fading?'leaving':''}} {{filtered?'filtered':''}}" bindtransitionend="finishListFade">
         <div data-if="{{(!loading || fading) && !error}}" class="intake-head flex enter step1">
           <span>{{mapPoint?'未结工单':managed?'辖区内':'本人负责'}} · {{total}} 张</span>
-          <button data-tap="refreshOrders" disabled="{{loading}}">刷新</button>
         </div>
         <div data-if="{{(!loading || fading) && !error && !rows.length}}" class="panel muted enter step2">暂无符合条件的工单</div>
         <div data-if="{{rows.length}}" class="panel list work-list">
@@ -1872,7 +1889,7 @@ function headers(token) {
   }
   return result
 }
-function configurePreview(value,phoneOrigin) {
+function configurePreview(value,phoneOrigin,reminder=false) {
   origin=simulator
   preview=null
   const phone=['ios','android','ohos'].includes(wx.getDeviceInfo?.()?.platform)
@@ -1881,6 +1898,17 @@ function configurePreview(value,phoneOrigin) {
   const invalid=new Error('预览地址无效，请检查启动参数后重新编译')
   if(wx.getAccountInfoSync?.().miniProgram?.envVersion!=='develop')throw invalid
   // Accept only the locally generated endpoint. A launch URL cannot supply an HTTPS host.
+  // A service notification has no preview parameters. Reuse only a recent developer selection.
+  if(!value&&phone&&reminder){
+    try{
+      const last=wx.getStorageSync('campus:preview:reminders')
+      if(last?.until>Date.now())value=last.origin
+    }catch{}
+  }
+  function remember(address){
+    if(!phone||reminder)return
+    try{wx.setStorageSync('campus:preview:reminders',{origin:address,until:Date.now()+86400000})}catch{}
+  }
   if(value==='tunnel'){
     let config
     try{config=require('./phone-local')}catch{}
@@ -1889,6 +1917,7 @@ function configurePreview(value,phoneOrigin) {
       throw new Error('手机联调已失效，请在电脑重新启动隧道并扫码')
     }
     origin=config.origin
+    remember(value)
     preview=config
     return
   }
@@ -1904,6 +1933,7 @@ function configurePreview(value,phoneOrigin) {
   const [a,b]=parts
   if(parts.some(n=>n>255)||parts.join('.')!==match[1]||
     !(a===10||a===192&&b===168||a===172&&b>=16&&b<=31))throw invalid
+  remember(address)
   origin=address
 }
 // Notify only the page that still owns this exact token, never a later signed-in user.
@@ -2347,7 +2377,6 @@ const actions={
     return this.showOrderMap()
   },
   planFailed(){this.setData({planUnavailable:true})},
-  refreshOrders(){return this.data.mapPoint?this.list():this.back()},
   async showOrderMap(){
     if(this.data.writing||this.data.uploading||!this.session)return
     const seq=++this.seq
@@ -3274,12 +3303,13 @@ return module.exports})({});
 modules["./account"]=(function(module){const {site,place}=require('./campus')
 const dashboard=require('./dashboard')
 const transport=require('./transport')
+const security=require('./security')
 const names={admin:'区域管理员',inspector:'巡检员',worker:'整改员',student:'师生'}
 
 // Reuse the launch defaults so sign-out clears every live view in one render.
 function initialData(){
   return {
-    recovering:false,campusAdmin:false,maskedPersonNo:'',security:null,help:null,cue:null,noticeTask:null,noticeSummary:null,noticeId:'',personal:null,avatar:'',initial:'',avatarHint:'',campusName:site.name,campusShort:site.campus,messageThrough:null,studentSession:false,studentForm:false,changingPassword:false,passwordHint:'',mapOpen:false,mapChoices:[],routeMapFailed:false,fixPoint:null,fixHint:'',
+    reminders:null,recovering:false,campusAdmin:false,maskedPersonNo:'',security:null,help:null,cue:null,noticeTask:null,noticeSummary:null,noticeId:'',personal:null,avatar:'',initial:'',avatarHint:'',campusName:site.name,campusShort:site.campus,messageThrough:null,studentSession:false,studentForm:false,changingPassword:false,passwordHint:'',mapOpen:false,mapChoices:[],routeMapFailed:false,fixPoint:null,fixHint:'',
     signedOut:false,signingOut:false,logoutHint:'',activeRole:'',roleLabel:'',roleOptions:[],
     workKind:'',workScope:'',workTarget:'',workNested:false,fading:false,messageWriting:false,
     searchActive:false,searchOpen:false,inboxSearch:{},inboxCriteria:{},meter:null,stats:null,inboxOpen:false,liveTab:0,messageBusy:false,messageMore:false,messageError:'',messagePage:0,
@@ -3315,6 +3345,7 @@ function clearAccount(page){
   page.statsSeq=(page.statsSeq||0)+1
   page.messageSeq=(page.messageSeq||0)+1
   page.finishListFade()
+  page.subscriptionPanel=null
   page.session=page.sessionBase=page.draftOwner=page.application=null
   page.statsReturn=page.liveTaskId=page.pendingScan=page.readAttempt=page.fix=page.fixRequest=null
   page.expiresAt=0
@@ -3330,7 +3361,7 @@ function avatarFor(owner){
 }
 
 const actions={
-  ...require('./security')(clearAccount,initialData),
+  ...security(clearAccount,initialData),
   async openHelp(){
     if(this.data.liveTab!==3||!this.session||this.data.help?.loading)return
     if(!this.data.help)this.helpScroll=this.scrollTop||0
@@ -3453,7 +3484,7 @@ const actions={
   switchRole(e){
     const role=e.currentTarget.dataset.role
     const {activeRole,roleOptions,busy,liveTab}=this.data
-    if(busy||!this.session||liveTab!==3||activeRole===role)return
+    if(busy||!this.session||liveTab!==3||activeRole===role||this.data.reminders)return
     if(roleOptions.length<2)return
     if(role!==''&&!roleOptions.some(r=>r.id===role))return
     this.checks={}
@@ -3584,6 +3615,103 @@ function decorate(t){
 }
 
 module.exports={issue,updateChecks,presentRecord,preparePoint,labels,decorate}
+
+return module.exports})({});
+modules["./subscriptions"]=(function(module){const tips={
+  report:'师生提交新隐患时',review:'整改提交待复查时',assign:'收到新工单或转派时',
+  returned:'复查要求补充整改时',security:'另一会话确认接管后'
+}
+const sceneRole={report:'admin',review:'admin',assign:'worker',returned:'worker'}
+function selectedRole(data){
+  const options=data.roleOptions||[]
+  if(data.activeRole)return options.some(row=>row.id===data.activeRole)?data.activeRole:null
+  return options.length>1?'all':options[0]?.id
+}
+function rows(items,panel){
+  return items.filter(item=>item.scene==='security'||panel.roles.includes(sceneRole[item.scene]))
+    .map(item=>({...item,tip:tips[item.scene]}))
+}
+const visible=(page,panel)=>page.data.liveTab===3&&!page.data.studentSession&&page.data.reminders&&
+  page.session===panel.token&&page.subscriptionPanel===panel&&selectedRole(page.data)===panel.role&&!page.unloaded
+
+module.exports=request=>({
+  openReminders(){
+    if(this.data.reminders||this.data.security||this.data.help||this.data.personal||this.data.changingPassword)return
+    this.reminderScroll=this.scrollTop||0
+    return this.loadReminders()
+  },
+  async loadReminders(){
+    const d=this.data,role=selectedRole(d)
+    if(!role||!this.session||d.liveTab!==3||d.studentSession||d.reminders?.busy||d.signedOut||this.unloaded)return
+    const panel=this.subscriptionPanel={token:this.session,role,route:'/subscriptions?role='+encodeURIComponent(role),
+      roles:role==='all'?d.roleOptions.map(r=>r.id):[role]}
+    if(!d.reminders)wx.pageScrollTo?.({scrollTop:0,duration:0})
+    this.setData({reminders:{busy:true,items:[]}})
+    try{
+      const result=await request(panel.route,panel.token)
+      if(visible(this,panel))this.setData({reminders:{items:rows(result.items,panel)}})
+    }catch(err){
+      if(visible(this,panel))this.setData({reminders:{error:err.message,items:[]}})
+    }
+  },
+  closeReminders(){
+    this.subscriptionPanel=null
+    this.setData({reminders:null},()=>wx.pageScrollTo?.({scrollTop:this.reminderScroll||0,duration:0}))
+  },
+  changeReminder(e){
+    const panel=this.subscriptionPanel,state=this.data.reminders
+    if(!panel||!visible(this,panel)||!state||state.busy||state.error)return
+    const item=state.items.find(i=>i.scene===e.currentTarget.dataset.scene)
+    if(!item)return
+    const {scene,templateId,active,version}=item
+    const done=update=>{
+      if(visible(this,panel))this.setData({reminders:{items:state.items,...update}})
+    }
+    const save=async()=>{
+      if(!visible(this,panel))return
+      try{
+        const result=await request(panel.route,panel.token,{scene,templateId,active:!active,version})
+        done({items:rows(result.items,panel),hint:active?'已取消本次提醒':'已订阅，下次发生时提醒你'})
+      }catch(err){
+        done({error:'未确认订阅状态，请下拉刷新核对。'+err.message})
+      }
+    }
+    done({busy:true,scene})
+    if(active)return save()
+    const fail=()=>done({hint:'未能打开授权，请在微信中检查订阅消息设置。'})
+    if(typeof wx.requestSubscribeMessage!=='function')return fail()
+    // WeChat requires the native prompt to run in the tap handler, before any network await.
+    try{
+      wx.requestSubscribeMessage({tmplIds:[templateId],fail,success:result=>{
+        if(result[templateId]==='accept')return save()
+        done({hint:result[templateId]==='reject'?'未订阅，站内消息照常接收。':'微信未授权，请检查订阅消息设置。'})
+      }})
+    }catch{fail()}
+  },
+  async followReminder(){
+    const id=this.reminderId,token=this.session
+    if(!id||!token||this.data.busy||this.data.signedOut)return
+    this.reminderId=null
+    const current=()=>!this.unloaded&&token===this.session&&this.reminderAttempt===id
+    this.reminderAttempt=id
+    try{
+      const target=await request('/subscriptions/'+id,token)
+      if(!current())return
+      if(this.data.reminders)this.closeReminders()
+      if(target.scene==='security'){
+        this.switchLiveTab(3)
+        return this.openSecurity()
+      }
+      this.openInbox()
+      const report=target.scene==='report'
+      this.openWorkDetail(report?'intake':'dispatch',report?'inbox':target.scene==='review'?'managed':'mine',target.targetId)
+    }catch(err){
+      if(!current())return
+      if(![401,403,404].includes(err.statusCode))this.reminderId=id
+      wx.showToast({title:err.message,icon:'none'})
+    }
+  }
+})
 
 return module.exports})({});
 modules["./inbox"]=(function(module){const {place}=require('./campus')
@@ -4135,6 +4263,7 @@ const {place}=require('./campus')
 // Only the WeChat runtime uses this transport. No local demo fallback.
 const statistics=require('./statistics')
 const inbox=require('./inbox')
+const subscriptions=require('./subscriptions')
 const geo=require('./geo')
 const drafts=require('./drafts')
 const changes=require('./point-changes')
@@ -4153,10 +4282,11 @@ module.exports={
   ...personal,
   ...changes(request,upload),
   ...inbox(request),
+  ...subscriptions(request),
   ...statistics(request),
   changeSequence:0,
-  startLive(apiOrigin,phoneOrigin){
-    try{transport.configurePreview(apiOrigin,phoneOrigin)}
+  startLive(apiOrigin,phoneOrigin,reminder=false){
+    try{transport.configurePreview(apiOrigin,phoneOrigin,reminder)}
     catch(error){
       this.setData({live:true,liveError:error.message,invalidPreview:true})
       return
@@ -4202,7 +4332,7 @@ module.exports={
       this.setData({busy:false,liveError:e.message})
     }
   },
-  refreshBinding(){this.session=null;return this.loadLive()},
+  refreshBinding(){return this.loadLive()},
   changeDate(e){
     this.setData({liveDate:e.detail.value,tasks:[],detail:null})
     return this.loadLive()
@@ -4689,7 +4819,7 @@ module.exports={
         this.checks={}
         this.attempts={}
         this.setData({...profile,tasks:[],detail:null,busy:false,meter:dashboard(profile,me.overview,[],this.data.meter)})
-        return
+        return this.followReminder?.()
       }
       const {managed}=profile
       this.setData(profile)
@@ -4723,7 +4853,10 @@ module.exports={
         }
         update={tasks,detail:null,meter:dashboard(profile,me.overview,tasks,this.data.meter)}
       }
-      if(seq===this.seq)this.setData({...update,busy:false})
+      if(seq===this.seq){
+        this.setData({...update,busy:false})
+        if(!taskId)return this.followReminder?.()
+      }
     }catch(e){
       if(seq!==this.seq)return
       if(this.savedLogin&&[401,403,404,422].includes(e.statusCode)){
@@ -4735,6 +4868,12 @@ module.exports={
       if(['LOGIN_CANCELLED','CONFIRMATION_EXPIRED'].includes(e.code)){
         transport.markSignedOut()
         return this.setData({...account.initialData(),signedOut:true,liveError:e.message})
+      }
+      // Approval moves the WeChat binding to the roster account. Only then exchange a new code.
+      if(this.data.binding==='pending'&&this.session&&e.code==='SESSION_REQUIRED'&&!this.rebinding){
+        this.session=null
+        this.rebinding=true
+        try{return await this.loadLive()}finally{this.rebinding=false}
       }
       const clear=[401,403,404].includes(e.statusCode)
       if(clear&&this.data.studentSession)return this.expireStudent()
@@ -4860,7 +4999,25 @@ function backSwipeEnd(event){
   if(Math.abs(dx)>=72&&Math.abs(dx)>Math.abs(dy)*1.4)return this.backPage()
 }
 function backSwipeCancel(){this.backTouch=null}
-module.exports={backPage,backSwipeStart,backSwipeEnd,backSwipeCancel}
+// Embedded panels delegate to the home page. Only the native page ends the gesture.
+async function onPullDownRefresh(){
+  if(this.pulling)return
+  this.pulling=true
+  try{
+    if(this.refreshCurrentView)await this.refreshCurrentView()
+    else await this.refreshWorkList()
+  }finally{
+    this.pulling=false
+    wx.stopPullDownRefresh?.()
+  }
+}
+function refreshWorkList(){
+  const d=this.data
+  if(this.gone||d.loading||d.writing||d.uploading||d.queryOpen||d.sheetClosing||d.compose||
+    d.direct||d.detail||d.opening||d.editing||d.operation||d.action||d.retiring||d.selecting)return
+  return this.retry()
+}
+module.exports={backPage,backSwipeStart,backSwipeEnd,backSwipeCancel,onPullDownRefresh,refreshWorkList}
 
 return module.exports})({});
 modules["./navigation"]=(function(module){const top=()=>wx.pageScrollTo({scrollTop:0,duration:0})
@@ -4875,6 +5032,25 @@ module.exports={
     top()
   },
   workChanged(){this.workDirty=true},
+  refreshCurrentView(){
+    const d=this.data
+    if(!d.live||this.unloaded||d.signedOut||d.signingOut||d.busy||d.submitting||d.scanning||
+      d.detail||d.changeForm||d.changingPassword||d.recovering||d.workTarget||d.mapOpen)return
+    if(d.workKind)return this.selectComponent('.work-panel')?.refreshWorkList()
+    if(d.inboxOpen){
+      if(!d.messageBusy&&!d.messageWriting&&!d.searchOpen)return this.refreshInbox()
+      return
+    }
+    if(d.reminders)return this.loadReminders()
+    if(d.stats)return d.stats.metric?this.loadStatsRows(d.stats.metric,1):this.loadStats()
+    if(d.personal){
+      if(!d.personal.loading&&!d.personal.editing)return this.loadPersonal()
+      return
+    }
+    if(d.security||d.help||d.binding==='unbound'||d.binding==='rejected'||!this.session)return
+    if(d.binding==='pending')return this.refreshBinding()
+    return this.loadLive()
+  },
   refreshDashboard(){
     if(this.workDirty&&!this.data.liveTab){
       this.workDirty=false
@@ -4898,6 +5074,7 @@ module.exports={
     }
     if(submitting||scanning||changeForm?.uploading)return
     if(this.data.recovering)return this.toggleRecovery()
+    if(this.data.reminders)return this.closeReminders()
     if(this.data.security)return this.closeSecurity()
     if(this.data.help)return this.closeHelp()
     if(this.data.changingPassword)return this.togglePassword()
@@ -4980,13 +5157,24 @@ Page({
     roles:api.roles,tab:0,filter:0,ticks:Array.from({length:48},(_,i)=>i),choosing:false,error:''
   },
   onLoad(q){
-    if(q.mode==='live')return this.startLive(q.apiOrigin,q.phoneOrigin)
+    if(q.mode==='live'){
+      if(/^[1-9][0-9]{0,18}$/.test(q.reminder||'')){
+        this.reminderId=q.reminder
+        this.lastReminder=q.reminder
+      }
+      return this.startLive(q.apiOrigin,q.phoneOrigin,!!this.reminderId)
+    }
     this.setData({tab:Number(q.tab)||0})
   },
   onHide(){this.stopSessionWatch()},
   onShow(){
     if(!this.data.live)return this.refresh()
     this.watchSession()
+    const entered=wx.getEnterOptionsSync?.().query?.reminder
+    if(entered&&entered!==this.lastReminder&&/^[1-9][0-9]{0,18}$/.test(entered)){
+      this.lastReminder=this.reminderId=entered
+      if(!this.data.detail&&!this.data.workNested&&!this.data.submitting&&!this.data.security)return this.followReminder()
+    }
     if(this.data.inboxOpen&&!this.data.workTarget)return this.refreshInbox()
   },
   refresh(enter=false){

@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "CampusGuard 校园安全巡检业务接口",
-    "version": "2.19.0",
+    "version": "2.20.1",
     "description": "设计评审用，未部署。以服务端当前账号判定权限。ID 为字符串，日期范围两端含当日，时间戳携带时区偏移。写操作重试复用 requestId。"
   },
   "servers": [
@@ -5416,6 +5416,317 @@
           }
         },
         "security": []
+      }
+    },
+    "/subscriptions": {
+      "get": {
+        "tags": [
+          "消息"
+        ],
+        "operationId": "subscriptionOptions",
+        "summary": "本人可订阅的一次性微信提醒",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "maxItems": 5,
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "scene",
+                          "templateId",
+                          "active",
+                          "version",
+                          "label"
+                        ],
+                        "properties": {
+                          "scene": {
+                            "type": "string",
+                            "enum": [
+                              "report",
+                              "review",
+                              "assign",
+                              "returned",
+                              "security"
+                            ]
+                          },
+                          "templateId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "active": {
+                            "type": "boolean"
+                          },
+                          "version": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "label": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "role",
+            "in": "query",
+            "description": "当前岗位，all 表示账号已授权岗位合集。指定未授权岗位时拒绝访问。",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "admin",
+                "worker",
+                "student",
+                "inspector",
+                "all"
+              ],
+              "default": "all"
+            }
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "消息"
+        ],
+        "operationId": "chooseSubscription",
+        "summary": "确认微信授权或停用本系统提醒",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "maxItems": 5,
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "scene",
+                          "templateId",
+                          "active",
+                          "version",
+                          "label"
+                        ],
+                        "properties": {
+                          "scene": {
+                            "type": "string",
+                            "enum": [
+                              "report",
+                              "review",
+                              "assign",
+                              "returned",
+                              "security"
+                            ]
+                          },
+                          "templateId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "active": {
+                            "type": "boolean"
+                          },
+                          "version": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "label": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "scene",
+                  "templateId",
+                  "active",
+                  "version"
+                ],
+                "properties": {
+                  "scene": {
+                    "type": "string",
+                    "enum": [
+                      "report",
+                      "review",
+                      "assign",
+                      "returned",
+                      "security"
+                    ]
+                  },
+                  "templateId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "active": {
+                    "type": "boolean"
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "role",
+            "in": "query",
+            "description": "当前岗位，all 表示账号已授权岗位合集。指定未授权岗位时拒绝访问。",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "admin",
+                "worker",
+                "student",
+                "inspector",
+                "all"
+              ],
+              "default": "all"
+            }
+          }
+        ]
+      }
+    },
+    "/subscriptions/{id}": {
+      "get": {
+        "tags": [
+          "消息"
+        ],
+        "operationId": "subscriptionTarget",
+        "summary": "按本人提醒重新校验业务状态与权限",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "scene",
+                    "targetId"
+                  ],
+                  "properties": {
+                    "scene": {
+                      "type": "string",
+                      "enum": [
+                        "report",
+                        "review",
+                        "assign",
+                        "returned",
+                        "security"
+                      ]
+                    },
+                    "targetId": {
+                      "type": "string",
+                      "pattern": "^[1-9][0-9]*$"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]*$"
+            }
+          }
+        ]
       }
     }
   },

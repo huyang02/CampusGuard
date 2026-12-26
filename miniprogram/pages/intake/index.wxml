@@ -15,7 +15,6 @@
       <view id="intake-results" class="list-results {{fading?'leaving':''}} {{filtered?'filtered':''}}" bindtransitionend="finishListFade">
         <view wx:if="{{(!loading || fading) && !error}}" class="intake-head flex enter step1">
           <text>{{inbox && shownWaiting?'待处理':'上报记录'}} · {{total}}</text>
-          <button bindtap="back" disabled="{{loading}}">刷新</button>
         </view>
         <view wx:if="{{(!loading || fading) && !error && !rows.length}}" class="panel muted enter step2">{{inbox && shownWaiting?'暂时没有待受理的上报':'暂无上报记录'}}</view>
         <view wx:if="{{rows.length}}" class="panel list work-list">

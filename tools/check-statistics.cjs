@@ -71,7 +71,7 @@ async function run(){
       await p.locator('[data-tap=closeStats]:visible').first().waitFor()
       assert.equal(await p.locator('.app').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(243, 244, 246)')
       assert.equal(await p.locator('.app').evaluate(el=>getComputedStyle(el).backgroundImage),'none')
-      await tap('statsRefresh')
+      await p.evaluate(()=>current.p.onPullDownRefresh())
       await wait('暂无数据')
       await tap('statsRange','[data-days="7"]')
       await wait('100.0%')

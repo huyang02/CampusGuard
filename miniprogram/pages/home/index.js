@@ -12,13 +12,24 @@ Page({
     roles:api.roles,tab:0,filter:0,ticks:Array.from({length:48},(_,i)=>i),choosing:false,error:''
   },
   onLoad(q){
-    if(q.mode==='live')return this.startLive(q.apiOrigin,q.phoneOrigin)
+    if(q.mode==='live'){
+      if(/^[1-9][0-9]{0,18}$/.test(q.reminder||'')){
+        this.reminderId=q.reminder
+        this.lastReminder=q.reminder
+      }
+      return this.startLive(q.apiOrigin,q.phoneOrigin,!!this.reminderId)
+    }
     this.setData({tab:Number(q.tab)||0})
   },
   onHide(){this.stopSessionWatch()},
   onShow(){
     if(!this.data.live)return this.refresh()
     this.watchSession()
+    const entered=wx.getEnterOptionsSync?.().query?.reminder
+    if(entered&&entered!==this.lastReminder&&/^[1-9][0-9]{0,18}$/.test(entered)){
+      this.lastReminder=this.reminderId=entered
+      if(!this.data.detail&&!this.data.workNested&&!this.data.submitting&&!this.data.security)return this.followReminder()
+    }
     if(this.data.inboxOpen&&!this.data.workTarget)return this.refreshInbox()
   },
   refresh(enter=false){

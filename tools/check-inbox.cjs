@@ -10,6 +10,8 @@ function simulate(){
   }))
   window.addTaskNotice=()=>messages.push({id:'4',title:'新班次已发布',targetId:'44',targetType:'task',scope:'managed',read:true,createdAt:messages[0].createdAt})
   window.attempts=[]
+  const items=['派单与转派','整改退回','登录接管'].map((label,i)=>({label,scene:['assign','returned','security'][i],templateId:'demo-'+i,active:false,version:0}))
+  wx.requestSubscribeMessage=o=>o.success({[o.tmplIds[0]]:window.rejectReminder?'reject':'accept'})
   wx.setStorageSync('campus:wechat:remembered',true)
   wx.login=o=>o.success({code:'test'})
   wx.request=o=>{
@@ -18,6 +20,14 @@ function simulate(){
     const unreadCount=messages.filter(n=>!n.read).length
     if(route==='/sessions/wechat')return ok({sessionToken:'test'})
     if(route==='/me')return ok({id:'5',name:'周宁',binding:'approved',unreadCount,grants:[{role:'worker'},{role:'student'},...(window.taskMode?[{role:'admin'}]:[])]})
+    if(route==='/subscriptions'){
+      if(o.method==='POST'){
+        const row=items.find(item=>item.scene===o.data.scene)
+        row.active=o.data.active
+        row.version++
+      }
+      return ok({items})
+    }
     if(route==='/notices'){
       const q=new URL(o.url).searchParams
       const items=messages.filter(n=>(!q.has('unread')||n.read===(q.get('unread')==='false'))&&
@@ -70,8 +80,34 @@ async function run(){
       await p.evaluate(simulate)
       await p.locator('.live-brand .unread:visible').waitFor()
       assert.deepEqual(await p.locator('.unread:visible').allTextContents(),['2','2'])
+      await tap('liveNavigate','[data-tab="3"]')
+      await tap('openReminders')
+      await wait('登录接管')
+      await tap('changeReminder')
+      await wait('取消提醒')
+      assert.equal(await p.getByText('当前暂无可订阅事项').count(),0)
+      await p.evaluate(()=>Promise.all(document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).map(a=>a.finished)))
+      assert.deepEqual(await p.locator('main').evaluate(m=>[m.clientWidth,m.scrollWidth]),[width,width])
+      await p.screenshot({path:'.vendor/reminders-'+width+'.png'})
+      await tap('changeReminder')
+      await wait('已取消本次提醒')
+      await p.evaluate(()=>window.rejectReminder=true)
+      await tap('changeReminder')
+      await wait('未订阅，站内消息照常接收。')
+      await back()
+      await tap('switchRole','[data-role="student"]')
+      await tap('liveNavigate','[data-tab="3"]')
+      await tap('openReminders')
+      await wait('登录接管')
+      assert.equal(await p.locator('[data-tap=changeReminder]:visible').count(),1)
+      await p.evaluate(()=>current.p.onPullDownRefresh())
+      assert.equal(await p.locator('[data-tap=changeReminder]:visible').count(),1)
+      await back()
+      await tap('switchRole','[data-role=""]')
       await tap('openInbox')
       await wait('未读 2')
+      assert.equal(await p.locator('[data-tap=openReminders]:visible,.reminder-panel:visible').count(),0)
+      await p.evaluate(()=>current.p.onPullDownRefresh())
       await p.evaluate(()=>Promise.all(document.getAnimations().filter(a=>a.effect.getTiming().iterations!==Infinity).map(a=>a.finished)))
       assert.deepEqual(await p.locator('main').evaluate(m=>[m.clientWidth,m.scrollWidth]),[width,width])
       await p.screenshot({path:'.vendor/inbox-'+width+'.png'})

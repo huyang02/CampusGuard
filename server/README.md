@@ -40,7 +40,7 @@ node tools/verify-mysql.cjs --campus
 
 ### 独立学号登录
 
-1. 在本机 `campus_guard` 开发库完成 04–15 授权后，以维护账号执行 [16_campus_login.sql](../sql/16_campus_login.sql)。旧库创建凭据表，新库补列级改密权限。不会创建初始用户或改动既有微信绑定。再在该库执行一次 [17_field_routes.sql](../sql/17_field_routes.sql) 增加坐标、核验参考与路线版本。再执行 [18_login_role.sql](../sql/18_login_role.sql)，旧凭据按 student 迁移，已存在字段时跳过。然后在所选开发库执行 [19_login_event.sql](../sql/19_login_event.sql) 创建登录记录并仅授权查询、必要列的插入和状态更新。新库同样要执行授权。升级前会话需重新登录。详见[管理端接入](../docs/20-巡检计划联调与验收.md)。
+1. 在本机 `campus_guard` 开发库完成 04–15 授权后，以维护账号执行 [16_campus_login.sql](../sql/16_campus_login.sql)。旧库创建凭据表，新库补列级改密权限。不会创建初始用户或改动既有微信绑定。再在该库执行一次 [17_field_routes.sql](../sql/17_field_routes.sql) 增加坐标、核验参考与路线版本。再执行 [18_login_role.sql](../sql/18_login_role.sql)，旧凭据按 student 迁移，已存在字段时跳过。然后在所选开发库执行 [19_login_event.sql](../sql/19_login_event.sql) 创建登录记录并仅授权查询、必要列的插入和状态更新。最后执行 [20_subscriptions.sql](../sql/20_subscriptions.sql) 建立订阅与发送记录。新库同样要执行授权。升级前会话需重新登录。详见[管理端接入](../docs/20-巡检计划联调与验收.md)。
 2. 如需额外的本地演示账号，在仓库根目录运行 `powershell.exe -NoProfile -File tools/add-student.ps1`，按提示录入专用测试学号和单人初始密码。脚本依赖 Node 和 MySQL 的 campus-admin 登录配置，事务只创建 MAIN 校区 student 身份。重复学号会失败，不能重置已有账号。不要使用学校统一认证密码。
 3. 自定义编译 `pages/home/index`，参数 `mode=live`。选择「学号登录」。微信会话已登录时先到「我的」退出。初始密码登录允许推迟改密。新密码 15–128 位，保存后换发本机会话，旧版本会话下次请求失效。五分钟内同一学号连续验证失败五次后暂时限制，正确验证会清除计数。服务端按随机盐和 60 万轮 PBKDF2-HMAC-SHA256 验证，客户端不持久化任何密码或令牌。
 4. 学号可用于 student、inspector、worker 或区域 admin，实际岗位须唯一且等于凭据 login_role。校区级管理员使用微信。原有 add-student 脚本仍只开通 student。其他岗位由维护人员单独核对范围并配发个人凭据。详见[人员与权限验收](../docs/25-人员与权限验收.md)。
@@ -72,7 +72,7 @@ Read-Host 'WeChat AppSecret' -AsSecureString | Export-Clixml -LiteralPath (Join-
 
 1. 未登记微信首次登录只创建无权限的临时身份。GET /bindings/organizations 返回可选校区和楼栋。小程序选择与人员档案授权相同的区域并提交校内编号。POST /bindings 保存申请，不自动授予岗位。
 2. 管理员以自己的会话调用 GET /bindings 获取辖区待审队列。必须通过校方渠道独立核验申请人身份。POST /bindings/{id}/review 传 requestId、version、decision 和 reason。审核界面尚未实现。驳回后可修正重提。
-3. 审核通过仅支持同一区域、已有岗位、未绑定微信的普通档案。管理员及跨区域岗位需由维护人员单独核验。通过后临时身份停用，原会话无效。小程序刷新审核状态重新登录，沿用目标档案原有岗位和班次。
+3. 审核通过仅支持同一区域、已有岗位、未绑定微信的普通档案。管理员及跨区域岗位需由维护人员单独核验。通过后临时身份停用，原会话无效。待审核时下拉刷新复用当前会话。审核通过后再次下拉，原临时身份失效，重新换码登录并沿用目标档案的岗位和班次。
 4. 申请与审核按操作者、操作和 requestId 保存回执。相同内容重试返回原结果，变更内容或版本过期返回 409。登录与申请接口仍需在试运行前增加频率限制，制定临时账号清理规则。
 
 ## M2 区域与点位管理（管理员接口）
@@ -207,3 +207,7 @@ OpenAPI 2.15.0 为已批准账号提供可选的 maskedPersonNo，只返回校�
 ### 学号密码找回
 
 按[分账号验收步骤](../docs/25-人员与权限验收.md)由微信校区管理员当面核验证件并签发一次性码。无需新增数据库权限。重置码只通过本机回环或 HTTPS 传输，请关闭相关请求及响应正文日志，保护 Redis 访问权限。详见[接口文档](../docs/09-关键业务时序与接口.md)。
+
+## 微信服务通知
+
+默认无配置时关闭。运行用户目录的 .campusguard/subscriptions.json 控制各场景模板和跳转版本，修改后重启。使用当前微信应用的服务端凭据获取接口令牌。授权入口、示例配置、发送状态、联调步骤见[微信订阅消息](../docs/26-微信订阅消息.md)。隔离脚本使用空微信凭据和本地模拟接口。

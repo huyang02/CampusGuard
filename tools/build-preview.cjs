@@ -23,7 +23,7 @@ const modules={
   '../../utils/work-panel':'utils/work-panel.js',
   './navigation':'pages/home/navigation.js','../../utils/page-navigation':'utils/page-navigation.js',
   '../../api/evidence':'api/evidence.js','../../api/live':'api/live.js','./personal':'api/personal.js','./route-layout':'api/route-layout.js',
-  './statistics':'api/statistics.js','./inbox':'api/inbox.js','./task-model':'api/task-model.js',
+  './statistics':'api/statistics.js','./inbox':'api/inbox.js','./subscriptions':'api/subscriptions.js','./task-model':'api/task-model.js',
   './account':'api/account.js','./security':'api/security.js','./dashboard':'api/dashboard.js','./point-changes':'api/point-changes.js','./drafts':'api/drafts.js',
   '../../api/inspection':'api/inspection.js','../../utils/ui':'utils/ui.js','../utils/util':'utils/util.js',
   '../utils/list-fade':'utils/list-fade.js','../../utils/list-fade':'utils/list-fade.js',

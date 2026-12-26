@@ -1,4 +1,7 @@
 {
+  "enablePullDownRefresh": true,
+  "backgroundColor": "#f3f4f6",
+  "backgroundTextStyle": "dark",
   "usingComponents": {
     "order-panel": "../dispatch/panel",
     "report-panel": "../intake/panel"

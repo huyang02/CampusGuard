@@ -45,7 +45,9 @@ public class MobileApi {
     private final StudentAccounts students;
     private final LoginSessions logins;
     @Value("${campus.support-file:${user.home}/.campusguard/support.json}") private String supportFile;
-    public MobileApi(LoginSessions logins,StudentAccounts students,Statistics statistics,Notices notices,Orders orders,Reports reports,ReportQueries reportQueries,PointChanges changes, Inspections inspections, Photos photos, Verification verification, PlanQueries queries, Planning planning, PointCatalog catalog, Bindings bindings, CampusMapper db, RedisCache sessions, ObjectMapper json) {
+    private final Subscriptions subscriptions;
+    public MobileApi(Subscriptions subscriptions,LoginSessions logins,StudentAccounts students,Statistics statistics,Notices notices,Orders orders,Reports reports,ReportQueries reportQueries,PointChanges changes, Inspections inspections, Photos photos, Verification verification, PlanQueries queries, Planning planning, PointCatalog catalog, Bindings bindings, CampusMapper db, RedisCache sessions, ObjectMapper json) {
+        this.subscriptions=subscriptions;
         this.students=students;
         this.logins=logins;
         this.statistics=statistics;
@@ -217,6 +219,25 @@ public class MobileApi {
     @GetMapping("/sessions/status")
     public Object status(@RequestHeader(value="Authorization",required=false) String header){
         return logins.status(session(header));
+    }
+
+    @GetMapping("/subscriptions")
+    public Object subscriptions(@RequestHeader(value="Authorization",required=false) String header,
+                                @RequestParam(name="role",defaultValue="all") String role){
+        return subscriptions.options(session(header),role);
+    }
+
+    @PostMapping("/subscriptions")
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public Object chooseSubscription(@RequestHeader(value="Authorization",required=false) String header,
+                                     @RequestParam(name="role",defaultValue="all") String role,
+                                     @Valid @RequestBody Subscriptions.Choice choice){
+        return subscriptions.choose(session(header),role,choice);
+    }
+
+    @GetMapping("/subscriptions/{id}")
+    public Object reminder(@RequestHeader(value="Authorization",required=false) String header,@PathVariable("id") long id){
+        return subscriptions.target(session(header),id);
     }
 
     @GetMapping("/me/security")

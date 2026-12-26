@@ -27,7 +27,9 @@ public class Reports {
     private final PointCatalog catalog;
     private final ObjectMapper json;
     private final ReportQueries queries;
-    public Reports(JdbcTemplate sql,Inspections inspections,PointCatalog catalog,ObjectMapper json,ReportQueries queries){
+    private final Subscriptions subscriptions;
+    public Reports(Subscriptions subscriptions,JdbcTemplate sql,Inspections inspections,PointCatalog catalog,ObjectMapper json,ReportQueries queries){
+        this.subscriptions=subscriptions;
         this.sql=sql;
         this.inspections=inspections;
         this.catalog=catalog;
@@ -59,7 +61,10 @@ public class Reports {
             "INSERT INTO ci_attachment_ref(file_id,owner_type,owner_id) VALUES(?,'report',?)",Long.valueOf(file),id);
         sql.update("INSERT INTO ci_report_event(report_id,actor_id,action,to_state) VALUES(?,?,'submit','pending')",id,actor);
         long event=lastId();
-        for(long admin:inspections.managers(point))notice(admin,id,event,"收到师生上报，待受理");
+        for(long admin:inspections.managers(point)){
+            notice(admin,id,event,"收到师生上报，待受理");
+            subscriptions.enqueue(admin,WeChatPush.Scene.report,"report-event:"+event,id,0);
+        }
         return save(actor,"createReport",body.requestId(),payload,id,queries.detail(actor,id));
     }
 

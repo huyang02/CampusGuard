@@ -50,7 +50,6 @@
           <view class="pair stat-tools">
             <button data-days="1" bindtap="statsRange" disabled="{{stats.busy}}">今天</button>
             <button data-days="7" bindtap="statsRange" disabled="{{stats.busy}}">近 7 天</button>
-            <button bindtap="statsRefresh" disabled="{{stats.busy}}">刷新</button>
           </view>
         </view>
         <view wx:if="{{stats.report}}" class="reveal">
@@ -102,7 +101,6 @@
         <button class="{{unreadOnly?'warn':''}}" bindtap="filterInbox" data-filter="unread" disabled="{{messageWriting}}">未读 {{unreadCount}}</button>
       </view>
       <view class="flex inbox-tools enter step2">
-        <button bindtap="refreshInbox" disabled="{{messageBusy}}" loading="{{messageBusy && !fading}}">刷新</button>
         <button bindtap="toggleSearch" disabled="{{messageBusy}}">{{searchOpen?'收起':searchActive?'已筛选':'查历史'}}</button>
         <button wx:if="{{!searchActive && !searchOpen}}" bindtap="readInbox" disabled="{{messageBusy || !unreadCount || !messages.length}}">全部已读</button>
       </view>
@@ -217,7 +215,7 @@
       </view>
       <view wx:if="{{binding==='pending' || (binding==='noTasks' && !student && !worker)}}" class="panel">
         <view class="section">{{binding==='pending'?'等待管理员审核':'身份已确认'}}</view>
-        <view class="hint">{{binding==='pending'?'审核通过后，刷新即可查看本人班次。':'当前账号没有巡检岗位，暂时无法查看班次。'}}</view>
+        <view class="hint">{{binding==='pending'?'下拉刷新查看审核结果。':'当前账号没有巡检岗位，暂时无法查看班次。'}}</view>
       </view>
       <view wx:if="{{binding!=='pending' && binding!=='noTasks'}}" class="panel">
         <view class="hint">{{binding==='rejected'?'申请未通过，请核对所属区域和校内编号后重新提交。':'选择排班所属的校区或楼栋，填写学校登记的编号。'}}</view>
@@ -232,7 +230,6 @@
       </view>
       <view wx:if="{{liveError}}" class="hint gutter">{{liveError}}</view>
       <button wx:if="{{liveError && binding==='noTasks' && (student || worker)}}" bindtap="retryLive" disabled="{{busy}}">重试</button>
-      <button wx:if="{{(!student && !worker) || binding!=='noTasks'}}" bindtap="refreshBinding" disabled="{{busy}}">刷新审核状态</button>
     </view>
     <button wx:if="{{binding && binding!=='approved' && binding!=='noTasks'}}" class="logout" bindtap="confirmLogout" disabled="{{busy}}">退出登录</button>
     <view wx:if="{{binding==='approved'}}">
@@ -450,7 +447,7 @@
       <button bindtap="closeArchive">收起副本</button>
     </view>
     <button wx:if="{{personal.hasPending && !personal.editing}}" class="change-link" bindtap="checkSubmissions" disabled="{{busy || personal.loading}}" loading="{{personal.loading}}">核对提交结果</button>
-    <view wx:if="{{personal.error}}" class="panel check-error">{{personal.error}}<button bindtap="loadPersonal">刷新列表</button></view>
+    <view wx:if="{{personal.error}}" class="panel check-error">{{personal.error}}<button bindtap="loadPersonal">重试</button></view>
     <view wx:if="{{busy || personal.loading}}" class="hint gutter">正在读取班次…</view>
     <view wx:if="{{!personal.loading && !personal.error && !personal.rows.length}}" class="panel muted">{{personal.tab==='drafts'?'当前没有巡检草稿':'这七天没有本人班次'}}</view>
     <view wx:if="{{personal.rows.length}}" class="panel list schedule-list enter step2">
@@ -471,6 +468,22 @@
     </view>
   </view>
   <view wx:if="{{liveTab===3 && !personal}}" class="live-profile">
+    <view wx:if="{{reminders && !studentSession}}" class="help-page">
+      <button class="page-back" bindtap="closeReminders">‹　返回我的身份</button>
+      <view class="title enter">微信提醒</view>
+      <view class="account-heading enter step1">{{roleLabel}}</view>
+      <view class="panel reminder-panel enter step2">
+        <view class="hint">每项只提醒一次，24 小时内有效。切换岗位不会取消已订阅的提醒。</view>
+        <view wx:if="{{reminders.error}}" class="hint error">{{reminders.error}}</view>
+        <view wx:if="{{!reminders.error && !reminders.items.length}}" class="hint">{{reminders.busy?'正在读取…':'当前暂无可订阅事项'}}</view>
+        <view wx:for="{{reminders.items}}" wx:key="scene" class="line reminder-row">
+          <view><view>{{item.label}}</view><view class="muted">{{item.tip}}</view></view>
+          <button class="reminder-action {{item.active?'reserved':''}}" disabled="{{reminders.busy || reminders.error}}" loading="{{reminders.busy && reminders.scene===item.scene}}" data-scene="{{item.scene}}" aria-label="{{item.label}}{{item.active?'，取消提醒':'，订阅一次'}}" bindtap="changeReminder">{{item.active?'取消提醒':'订阅一次'}}</button>
+        </view>
+        <view wx:if="{{reminders.hint}}" class="hint">{{reminders.hint}}</view>
+        <button wx:if="{{reminders.error}}" bindtap="loadReminders">重试</button>
+      </view>
+    </view>
     <view wx:if="{{security}}" class="help-page security-page">
       <button class="page-back" bindtap="closeSecurity">‹　返回我的身份</button>
       <view class="title enter">账号与安全</view>
@@ -545,7 +558,7 @@
         <button class="template-copy" bindtap="copySupport" data-kind="template">复制反馈模板</button>
       </view>
     </view>
-    <view wx:if="{{!security && !help}}">
+    <view wx:if="{{!security && !help && !reminders}}">
     <view class="title enter">{{changingPassword?'修改密码':'我的身份'}}</view>
     <view wx:if="{{changingPassword}}" class="panel enter step1">
       <form bindsubmit="submitStudent">
@@ -598,6 +611,7 @@
     </view>
     <view class="panel list account-roles">
       <button class="line role-choice" bindtap="openSecurity"><view class="well"><view class="glyph k-shield-check"></view></view><text class="name">账号与安全</text><view class="glyph k-chevron-right"></view></button>
+      <button wx:if="{{!studentSession && roleOptions.length}}" class="line role-choice" bindtap="openReminders"><view class="well"><view class="glyph k-bell"></view></view><text class="name">微信提醒</text><view class="glyph k-chevron-right"></view></button>
       <button class="line role-choice" bindtap="openHelp"><view class="well"><view class="glyph k-message"></view></view><text class="name">帮助与反馈</text><view class="glyph k-chevron-right"></view></button>
     </view>
     <button wx:if="{{studentSession}}" class="enter step3" bindtap="togglePassword">修改密码</button>
@@ -605,7 +619,7 @@
     </view>
   </view>
   </view>
-  <view wx:if="{{liveName && !security && !help && !personal && !detail && !workNested && !stats && (binding==='approved' || binding==='noTasks')}}" class="dock">
+  <view wx:if="{{liveName && !security && !reminders && !help && !personal && !detail && !workNested && !stats && (binding==='approved' || binding==='noTasks')}}" class="dock">
     <view class="lens shift{{liveTab}}"></view>
     <button class="nav {{liveTab===0?'active':''}}" data-tab="0" bindtap="liveNavigate"><view class="nav-symbol"><view class="glyph k-home{{liveTab===0?'-fill':''}}"></view></view>首页</button>
     <button class="nav {{liveTab===1?'active':''}}" data-tab="1" bindtap="liveNavigate"><view class="nav-symbol"><view class="glyph k-clipboard-list{{liveTab===1?'-fill':''}}"></view></view>{{workKind==='intake'?'上报':managed||worker?'工单':student?'上报':'记录'}}</button>

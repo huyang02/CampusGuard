@@ -20,7 +20,9 @@ class LoginSessions {
     private static final Duration LIFE=Duration.ofHours(1);
     private static final DateTimeFormatter TIME=DateTimeFormatter.ofPattern("MM-dd HH:mm").withZone(ZoneId.of("Asia/Shanghai"));
 
-    LoginSessions(JdbcTemplate db,StringRedisTemplate redis,StudentAccounts students){
+    private final Subscriptions subscriptions;
+    LoginSessions(Subscriptions subscriptions,JdbcTemplate db,StringRedisTemplate redis,StudentAccounts students){
+        this.subscriptions=subscriptions;
         this.db=db;
         this.redis=redis;
         this.students=students;
@@ -142,6 +144,8 @@ class LoginSessions {
             INSERT INTO ci_login_event(user_id,method,platform,started_at,expires_at) VALUES(?,?,?,?,?)
             """,user,recommend==null?"wechat":"student",device,LocalDateTime.ofInstant(now,ZoneOffset.UTC),LocalDateTime.ofInstant(end,ZoneOffset.UTC));
         long event=db.queryForObject("SELECT LAST_INSERT_ID()",Long.class);
+        if("wechat".equals(identity) && "replaced".equals(reason))
+            subscriptions.enqueue(user,WeChatPush.Scene.security,"login:"+event,event,0);
         String token=UUID.randomUUID().toString();
         redis.opsForValue().set("cg:login:"+token,user+"|"+event+"|"+identity+"|"+device,LIFE);
         return credentials(token,end,me,recommend);

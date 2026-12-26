@@ -236,3 +236,9 @@ button.circle{position:relative}
 .stat-tools{margin-top:18rpx}
 .stat-tools button{background:#f3f4f6;font-size:27rpx;line-height:76rpx}
 .stat-tools button:last-child{background:#252528;color:#fff}
+.reminder-row button{flex:none;width:auto;min-width:146rpx;line-height:76rpx;min-height:40px;margin:0;padding:0 20rpx;font-size:26rpx}
+.reminder-panel .reminder-row{gap:12rpx;white-space:normal;min-height:132rpx;padding:6rpx 0}
+.reminder-row .muted{margin-top:6rpx;line-height:1.45}
+.reminder-row .reminder-action{background:#222226;color:#fff}
+.reminder-row .reserved{background:#edf3f1;color:#19584d}
+.reminder-panel>.hint{margin:12rpx 0}

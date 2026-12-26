@@ -18,7 +18,6 @@
       <view class="flex geo-metrics">
         <view><view class="muted">{{managed?'辖区未结':'本人未结'}}</view><view class="geo-count">{{orderMap.total}}<text> 单</text></view></view>
         <view><view class="muted">其中逾期</view><view class="geo-count {{orderMap.overdue?'danger':''}}">{{orderMap.overdue}}<text> 单</text></view></view>
-        <button bindtap="showOrderMap" class="geo-refresh">刷新</button>
       </view>
       <map wx:if="{{orderMap.center && !planUnavailable}}" class="campus-map" catchtouchstart="backSwipeCancel" latitude="{{orderMap.center.latitude}}" longitude="{{orderMap.center.longitude}}" scale="17" markers="{{orderMap.markers}}" include-points="{{orderMap.bounds}}" bindmarkertap="choosePin" bindcallouttap="choosePin" binderror="planFailed"></map>
       <view class="geo-key"><view class="geo-legend"></view>未结<view class="geo-legend late"></view>含逾期<text>数字为工单数</text></view>
@@ -85,7 +84,6 @@
       <view id="dispatch-results" class="list-results {{fading?'leaving':''}} {{filtered?'filtered':''}}" bindtransitionend="finishListFade">
         <view wx:if="{{(!loading || fading) && !error}}" class="intake-head flex enter step1">
           <text>{{mapPoint?'未结工单':managed?'辖区内':'本人负责'}} · {{total}} 张</text>
-          <button bindtap="refreshOrders" disabled="{{loading}}">刷新</button>
         </view>
         <view wx:if="{{(!loading || fading) && !error && !rows.length}}" class="panel muted enter step2">暂无符合条件的工单</view>
         <view wx:if="{{rows.length}}" class="panel list work-list">

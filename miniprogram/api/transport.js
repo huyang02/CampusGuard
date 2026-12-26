@@ -10,7 +10,7 @@ function headers(token) {
   }
   return result
 }
-function configurePreview(value,phoneOrigin) {
+function configurePreview(value,phoneOrigin,reminder=false) {
   origin=simulator
   preview=null
   const phone=['ios','android','ohos'].includes(wx.getDeviceInfo?.()?.platform)
@@ -19,6 +19,17 @@ function configurePreview(value,phoneOrigin) {
   const invalid=new Error('预览地址无效，请检查启动参数后重新编译')
   if(wx.getAccountInfoSync?.().miniProgram?.envVersion!=='develop')throw invalid
   // Accept only the locally generated endpoint. A launch URL cannot supply an HTTPS host.
+  // A service notification has no preview parameters. Reuse only a recent developer selection.
+  if(!value&&phone&&reminder){
+    try{
+      const last=wx.getStorageSync('campus:preview:reminders')
+      if(last?.until>Date.now())value=last.origin
+    }catch{}
+  }
+  function remember(address){
+    if(!phone||reminder)return
+    try{wx.setStorageSync('campus:preview:reminders',{origin:address,until:Date.now()+86400000})}catch{}
+  }
   if(value==='tunnel'){
     let config
     try{config=require('./phone-local')}catch{}
@@ -27,6 +38,7 @@ function configurePreview(value,phoneOrigin) {
       throw new Error('手机联调已失效，请在电脑重新启动隧道并扫码')
     }
     origin=config.origin
+    remember(value)
     preview=config
     return
   }
@@ -42,6 +54,7 @@ function configurePreview(value,phoneOrigin) {
   const [a,b]=parts
   if(parts.some(n=>n>255)||parts.join('.')!==match[1]||
     !(a===10||a===192&&b===168||a===172&&b>=16&&b<=31))throw invalid
+  remember(address)
   origin=address
 }
 // Notify only the page that still owns this exact token, never a later signed-in user.

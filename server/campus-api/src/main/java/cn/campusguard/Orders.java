@@ -31,7 +31,9 @@ public class Orders {
     private final ObjectMapper json;
     private final PointCatalog catalog;
     private final ReportQueries queries;
-    public Orders(JdbcTemplate sql,ObjectMapper json,PointCatalog catalog,ReportQueries queries,Inspections inspections){
+    private final Subscriptions subscriptions;
+    public Orders(Subscriptions subscriptions,JdbcTemplate sql,ObjectMapper json,PointCatalog catalog,ReportQueries queries,Inspections inspections){
+        this.subscriptions=subscriptions;
         this.inspections=inspections;
         this.sql=sql;
         this.json=json;
@@ -94,6 +96,7 @@ public class Orders {
             """,id,actor,action,expected,reason,json.writeValueAsString(details));
         String event=sql.queryForObject("SELECT LAST_INSERT_ID()",String.class);
         notify(worker,id,event,"收到整改工单，请查看期限");
+        subscriptions.enqueue(worker,WeChatPush.Scene.assign,"order-event:"+event,id,version+1);
         if(old!=null)notify(old,id,event,"整改工单已转派给其他人");
         var result=Map.of("id",String.valueOf(id),"status","assigned","version",version+1,"eventId",event);
         return save(actor,op,request,payload,id,result);
@@ -236,7 +239,10 @@ public class Orders {
         sql.update("UPDATE ci_work_order SET status='review',version=version+1 WHERE id=?",id);
         String event=event(actor,id,round,"submit","assigned","review",null);
         for(long manager:inspections.managers(state.point()))
-            if(!involved(manager,id))notify(manager,id,event,"整改已提交，请复查");
+            if(!involved(manager,id)){
+                notify(manager,id,event,"整改已提交，请复查");
+                subscriptions.enqueue(manager,WeChatPush.Scene.review,"order-event:"+event,id,state.version()+1);
+            }
         return save(actor,op,input.requestId(),payload,id,Map.of("orderId",String.valueOf(id),
             "version",state.version()+1,"roundId",String.valueOf(round),"roundNo",number));
     }
@@ -270,6 +276,7 @@ public class Orders {
             status,approve,id);
         String event=event(actor,id,round,decision,"review",status,reason);
         notify(state.worker(),id,event,approve?"复查通过，工单已关闭":"复查退回，请补充整改");
+        if(!approve)subscriptions.enqueue(state.worker(),WeChatPush.Scene.returned,"order-event:"+event,id,state.version()+1);
         return save(actor,op,input.requestId(),payload,id,Map.of("id",String.valueOf(id),
             "version",state.version()+1,"status",status,"eventId",event));
     }

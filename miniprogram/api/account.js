@@ -1,12 +1,13 @@
 const {site,place}=require('./campus')
 const dashboard=require('./dashboard')
 const transport=require('./transport')
+const security=require('./security')
 const names={admin:'区域管理员',inspector:'巡检员',worker:'整改员',student:'师生'}
 
 // Reuse the launch defaults so sign-out clears every live view in one render.
 function initialData(){
   return {
-    recovering:false,campusAdmin:false,maskedPersonNo:'',security:null,help:null,cue:null,noticeTask:null,noticeSummary:null,noticeId:'',personal:null,avatar:'',initial:'',avatarHint:'',campusName:site.name,campusShort:site.campus,messageThrough:null,studentSession:false,studentForm:false,changingPassword:false,passwordHint:'',mapOpen:false,mapChoices:[],routeMapFailed:false,fixPoint:null,fixHint:'',
+    reminders:null,recovering:false,campusAdmin:false,maskedPersonNo:'',security:null,help:null,cue:null,noticeTask:null,noticeSummary:null,noticeId:'',personal:null,avatar:'',initial:'',avatarHint:'',campusName:site.name,campusShort:site.campus,messageThrough:null,studentSession:false,studentForm:false,changingPassword:false,passwordHint:'',mapOpen:false,mapChoices:[],routeMapFailed:false,fixPoint:null,fixHint:'',
     signedOut:false,signingOut:false,logoutHint:'',activeRole:'',roleLabel:'',roleOptions:[],
     workKind:'',workScope:'',workTarget:'',workNested:false,fading:false,messageWriting:false,
     searchActive:false,searchOpen:false,inboxSearch:{},inboxCriteria:{},meter:null,stats:null,inboxOpen:false,liveTab:0,messageBusy:false,messageMore:false,messageError:'',messagePage:0,
@@ -42,6 +43,7 @@ function clearAccount(page){
   page.statsSeq=(page.statsSeq||0)+1
   page.messageSeq=(page.messageSeq||0)+1
   page.finishListFade()
+  page.subscriptionPanel=null
   page.session=page.sessionBase=page.draftOwner=page.application=null
   page.statsReturn=page.liveTaskId=page.pendingScan=page.readAttempt=page.fix=page.fixRequest=null
   page.expiresAt=0
@@ -57,7 +59,7 @@ function avatarFor(owner){
 }
 
 const actions={
-  ...require('./security')(clearAccount,initialData),
+  ...security(clearAccount,initialData),
   async openHelp(){
     if(this.data.liveTab!==3||!this.session||this.data.help?.loading)return
     if(!this.data.help)this.helpScroll=this.scrollTop||0
@@ -180,7 +182,7 @@ const actions={
   switchRole(e){
     const role=e.currentTarget.dataset.role
     const {activeRole,roleOptions,busy,liveTab}=this.data
-    if(busy||!this.session||liveTab!==3||activeRole===role)return
+    if(busy||!this.session||liveTab!==3||activeRole===role||this.data.reminders)return
     if(roleOptions.length<2)return
     if(role!==''&&!roleOptions.some(r=>r.id===role))return
     this.checks={}

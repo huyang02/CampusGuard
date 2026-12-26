@@ -3,6 +3,7 @@ const {place}=require('./campus')
 // Only the WeChat runtime uses this transport. No local demo fallback.
 const statistics=require('./statistics')
 const inbox=require('./inbox')
+const subscriptions=require('./subscriptions')
 const geo=require('./geo')
 const drafts=require('./drafts')
 const changes=require('./point-changes')
@@ -21,10 +22,11 @@ module.exports={
   ...personal,
   ...changes(request,upload),
   ...inbox(request),
+  ...subscriptions(request),
   ...statistics(request),
   changeSequence:0,
-  startLive(apiOrigin,phoneOrigin){
-    try{transport.configurePreview(apiOrigin,phoneOrigin)}
+  startLive(apiOrigin,phoneOrigin,reminder=false){
+    try{transport.configurePreview(apiOrigin,phoneOrigin,reminder)}
     catch(error){
       this.setData({live:true,liveError:error.message,invalidPreview:true})
       return
@@ -70,7 +72,7 @@ module.exports={
       this.setData({busy:false,liveError:e.message})
     }
   },
-  refreshBinding(){this.session=null;return this.loadLive()},
+  refreshBinding(){return this.loadLive()},
   changeDate(e){
     this.setData({liveDate:e.detail.value,tasks:[],detail:null})
     return this.loadLive()
@@ -557,7 +559,7 @@ module.exports={
         this.checks={}
         this.attempts={}
         this.setData({...profile,tasks:[],detail:null,busy:false,meter:dashboard(profile,me.overview,[],this.data.meter)})
-        return
+        return this.followReminder?.()
       }
       const {managed}=profile
       this.setData(profile)
@@ -591,7 +593,10 @@ module.exports={
         }
         update={tasks,detail:null,meter:dashboard(profile,me.overview,tasks,this.data.meter)}
       }
-      if(seq===this.seq)this.setData({...update,busy:false})
+      if(seq===this.seq){
+        this.setData({...update,busy:false})
+        if(!taskId)return this.followReminder?.()
+      }
     }catch(e){
       if(seq!==this.seq)return
       if(this.savedLogin&&[401,403,404,422].includes(e.statusCode)){
@@ -603,6 +608,12 @@ module.exports={
       if(['LOGIN_CANCELLED','CONFIRMATION_EXPIRED'].includes(e.code)){
         transport.markSignedOut()
         return this.setData({...account.initialData(),signedOut:true,liveError:e.message})
+      }
+      // Approval moves the WeChat binding to the roster account. Only then exchange a new code.
+      if(this.data.binding==='pending'&&this.session&&e.code==='SESSION_REQUIRED'&&!this.rebinding){
+        this.session=null
+        this.rebinding=true
+        try{return await this.loadLive()}finally{this.rebinding=false}
       }
       const clear=[401,403,404].includes(e.statusCode)
       if(clear&&this.data.studentSession)return this.expireStudent()

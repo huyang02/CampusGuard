@@ -3,6 +3,29 @@ const assert=require('node:assert/strict')
 const live=require('../miniprogram/api/live')
 const transport=require('../miniprogram/api/transport')
 
+test('首页账号安全和微信提醒可由静态 require 找到，避免微信过滤无依赖文件时漏包',()=>{
+  const fs=require('node:fs')
+  const path=require('node:path')
+  const root=path.join(__dirname,'../miniprogram')
+  const seen=new Set()
+  function visit(file){
+    if(seen.has(file))return
+    seen.add(file)
+    const source=fs.readFileSync(file,'utf8')
+    // The IDE can miss ...require('./module') inside an object spread.
+    assert.doesNotMatch(source,/\.\.\.\s*require\s*\(/,path.relative(root,file))
+    for(const [,name] of source.matchAll(/^const .*?=\s*require\(['"](\.[^'"]+)['"]\)/gm)){
+      visit(require.resolve(path.resolve(path.dirname(file),name)))
+    }
+  }
+  visit(path.join(root,'pages/home/index.js'))
+  for(const name of ['security','subscriptions']){
+    assert.ok(seen.has(path.join(root,'api',name+'.js')),name)
+  }
+  assert.equal(typeof live.openSecurity,'function')
+  assert.equal(typeof live.openReminders,'function')
+})
+
 test('真机调试 80058：定位用途说明非空且不超过 30 字',()=>{
   const app=require('../miniprogram/app.json')
   const desc=app.permission['scope.userLocation'].desc
@@ -42,6 +65,32 @@ function runtime(t){
   })
   return {home,calls,storage}
 }
+
+test('审核页下拉复用临时身份，审核通过停用临时身份后只换一次微信会话',async t=>{
+  const {home,calls}=runtime(t)
+  const request=wx.request
+  let approved=false
+  home.session='applicant'
+  home.expiresAt=Date.now()+60000
+  home.data={...live.initialData(),live:true,binding:'pending'}
+  wx.request=o=>{
+    if(!o.url.endsWith('/me'))return request(o)
+    assert.equal(o.header.Authorization,'Bearer applicant')
+    o.success(approved?{statusCode:401,data:{code:'SESSION_REQUIRED'}}:
+      {statusCode:200,data:{id:'90',binding:'pending',grants:[]}})
+  }
+  await home.refreshBinding()
+  assert.equal(home.data.binding,'pending')
+  assert.equal(home.session,'applicant')
+  assert.deepEqual(calls,[])
+  approved=true
+  await home.refreshBinding()
+  assert.equal(home.data.binding,'approved')
+  assert.equal(home.data.liveName,'测试')
+  assert.notEqual(home.session,'applicant')
+  assert.equal(calls.filter(path=>path.endsWith('/sessions/wechat')).length,1)
+  home.onUnload()
+})
 
 test('有效期最后 30 秒首页和子页继续复用微信或学号会话',async t=>{
   const {home,calls}=runtime(t)

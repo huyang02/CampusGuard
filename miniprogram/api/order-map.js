@@ -34,7 +34,6 @@ const actions={
     return this.showOrderMap()
   },
   planFailed(){this.setData({planUnavailable:true})},
-  refreshOrders(){return this.data.mapPoint?this.list():this.back()},
   async showOrderMap(){
     if(this.data.writing||this.data.uploading||!this.session)return
     const seq=++this.seq

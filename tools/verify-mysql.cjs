@@ -41,8 +41,8 @@ async function main(){
   query('CREATE DATABASE campuscheck CHARACTER SET utf8mb4')
   const run=sql=>query("SET time_zone = '+00:00';\n"+sql,db)
   run(read('sql/01_schema.sql'))
-  assert.equal(run("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()"),'28')
-  console.log('PASS 28 tables')
+  assert.equal(run("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE()"),'30')
+  console.log('PASS 30 tables')
   if(process.argv.includes('--boot')) await boot({root,work,password,port,start,run,read,delay,query})
   run(read('sql/02_demo.sql'))
   const scopes = run("SELECT GROUP_CONCAT(CONCAT(r.role_code, ':', a.area_id) ORDER BY a.area_id) FROM ci_account_role r JOIN ci_account_area a ON a.account_role_id=r.id WHERE r.user_id=5")
@@ -129,6 +129,76 @@ async function boot({root,work,password,port,start,run,read,delay,query}){
   throw Error('RuoYi failed: '+fs.readFileSync(path.join(work,'java.log'),'utf8').split('\n').filter(l=>/ERROR|Caused by:/.test(l)).slice(-4).join('\n'))
 }
 
+const sends=[]
+let simulate=''
+async function waitUntil(check){
+  for(let k=0;k<70;k++){
+    if(await check())return
+    await delay(120)
+  }
+  throw Error('WeChat fixture timeout: '+sends.length)
+}
+async function subscribe(request,token,scene){
+  const route='/subscriptions'
+  const options=await request(route,token)
+  const item=options.items.find(row=>row.scene===scene)
+  assert.ok(item&&!item.active)
+  const choice={scene,version:item.version,templateId:item.templateId,active:true}
+  const results=await Promise.all([1,2].map(()=>request(route,token,[200,409],choice)))
+  assert.equal(results.filter(r=>r.items?.some(row=>row.scene===scene&&row.active)).length,1)
+  assert.equal(results.filter(r=>r.code==='VERSION_CONFLICT').length,1)
+}
+async function sent(request,token,scene,person,id){
+  const match=()=>sends.find(m=>m.template_id==='fixture-'+scene&&m.touser==='fixture-'+person)
+  await waitUntil(match)
+  const msg=match()
+  assert.equal(msg.miniprogram_state,'developer')
+  assert.match(msg.page,/^pages\/home\/index\?mode=live&reminder=\d+$/)
+  assert.deepEqual(Object.keys(msg.data).sort(),['phrase2','thing1','time3'])
+  const path='/subscriptions/'+msg.page.split('=').at(-1)
+  const target=await request(path,token)
+  assert.equal(target.scene,scene)
+  if(id)assert.equal(target.targetId,id)
+  assert.equal((await request('/subscriptions',token)).items.find(i=>i.scene===scene).active,false)
+  return path
+}
+async function timeoutTest(request,run,admin,student,upload){
+  const create=async()=>request('/reports',student,200,{requestId:randomUUID(),pointId:'102',category:'other',
+    note:'仅测试提醒',fileIds:[await upload(student)]})
+  await subscribe(request,admin,'report')
+  const item=(await request('/subscriptions',admin)).items.find(i=>i.scene==='report')
+  const {version,scene,templateId}=item
+  await request('/subscriptions',admin,200,{scene,version,templateId,active:false})
+  const count=sends.length
+  await create()
+  assert.equal(sends.length,count)
+  await subscribe(request,admin,'report')
+  simulate='timeout'
+  await create()
+  await waitUntil(()=>run("SELECT COUNT(*) FROM ci_push_job WHERE state='unknown'")==='1')
+  simulate=''
+  await delay(400)
+  assert.equal(sends.length,count+1)
+  // Exercise a delayed worker after withdrawal, expiry and a change of binding.
+  await subscribe(request,admin,'report')
+  const pending=run("SELECT MAX(id) FROM ci_report WHERE source='student' AND status='pending' AND point_id=102")
+  assert.ok(Number(pending)>0)
+  const job=(name,target=pending,seconds=0)=>"INSERT INTO ci_push_job(user_id,scene,event_key,target_id,target_version,grant_version,binding_hash,created_at) "+
+    "SELECT user_id,scene,'test-"+name+"',"+target+",0,version,binding_hash,UTC_TIMESTAMP(3)-INTERVAL "+seconds+" SECOND "+
+    "FROM ci_subscription WHERE user_id=5 AND scene='report'"
+  const stale=run("SELECT MAX(id) FROM ci_report WHERE status='withdrawn'")
+  assert.ok(Number(stale)>0)
+  run(job('withdrawn',stale)+';'+job('expired',pending,601))
+  await waitUntil(()=>run("SELECT COUNT(*) FROM ci_push_job WHERE event_key LIKE 'test-%' AND state='skipped'")==='2')
+  assert.ok((await request('/subscriptions',admin)).items.find(i=>i.scene==='report').active)
+  run("UPDATE ci_subscription SET valid_until=UTC_TIMESTAMP(3)-INTERVAL 1 SECOND WHERE user_id=5 AND scene='report';"+job('consent'))
+  await waitUntil(()=>run("SELECT state FROM ci_push_job WHERE event_key='test-consent'")==='skipped')
+  await subscribe(request,admin,'report')
+  run("START TRANSACTION;"+job('binding')+"; UPDATE ci_push_job SET binding_hash=REPEAT('0',64) WHERE event_key='test-binding'; COMMIT")
+  await waitUntil(()=>run("SELECT state FROM ci_push_job WHERE event_key='test-binding'")==='skipped')
+  assert.equal(sends.length,count+1)
+  console.log('PASS unsubscribe, expired grant, stale job, withdrawal, binding change, 43101 and timeout without duplicate send')
+}
 async function checkCampus({work,password,port,start,run,delay}) {
   const http=require('node:http')
   run("UPDATE ci_account SET binding_key=CONCAT('fixture-',person_no)")
@@ -153,7 +223,20 @@ async function checkCampus({work,password,port,start,run,delay}) {
   run(read('sql/16_campus_login.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
   run(read('sql/17_field_routes.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
   for(let n=0;n<2;n++)run(read('sql/19_login_event.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
-  const stub=http.createServer((req,res)=>{
+  for(let n=0;n<2;n++)run(read('sql/20_subscriptions.sql').replaceAll('campus_guard.ci_', 'campuscheck.ci_'))
+  const templates=Object.fromEntries(['report','review','assign','returned','security'].map(scene=>[scene,
+    {id:'fixture-'+scene,fields:{thing1:'title',phrase2:'status',time3:'time'}}]))
+  fs.writeFileSync(path.join(work,'subscriptions.json'),JSON.stringify({enabled:true,state:'developer',templates}))
+  const stub=http.createServer(async(req,res)=>{
+    if(req.url==='/cgi-bin/stable_token')return res.end(JSON.stringify({access_token:'test',expires_in:7200}))
+    if(req.url==='/cgi-bin/message/subscribe/send?access_token=test'){
+      let text=''
+      for await(const part of req)text+=part
+      const msg=JSON.parse(text)
+      sends.push(msg)
+      if(simulate==='timeout')return
+      return res.end(JSON.stringify({errcode:simulate==='denied'?43101:0}))
+    }
     const code=new URL(req.url,'http://localhost').searchParams.get('js_code')
     res.end(JSON.stringify({openid:'fixture-'+code}))
   })
@@ -164,7 +247,7 @@ async function checkCampus({work,password,port,start,run,delay}) {
     assert.equal(redis.exitCode,null)
     const url='http://127.0.0.1:38197'
     const app=start('java',['-Dfile.encoding=UTF-8','-jar',path.join(root,'server/campus-api/target/campus-api.jar'),
-      '--server.port=38197','--campus.support-file=./support.json','--spring.data.redis.port=36379','--spring.datasource.username=campus_guard',
+      '--server.port=38197','--campus.subscription-file=./subscriptions.json','--campus.push.delay-ms=130','--campus.support-file=./support.json','--spring.data.redis.port=36379','--spring.datasource.username=campus_guard',
       '--spring.datasource.url=jdbc:mysql://127.0.0.1:'+port+'/campuscheck?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true',
       '--campus.public-origin='+url,'--campus.preview-seconds=4','--campus.photos=./photos','--campus.photos-cleanup-ms=500','--campus.missed.delay-ms=700','--campus.missed.initial-ms=500','--campus.dispatch.delay-ms=700','--campus.dispatch.initial-ms=500','--campus.integration-port='+stub.address().port,'--campus.wechat.appid=','--campus.wechat.secret='],
       {CAMPUS_QR_KEY:randomUUID(),CAMPUS_DB_PASSWORD:apiPassword,SPRING_DATASOURCE_PASSWORD:apiPassword})
@@ -285,6 +368,8 @@ async function checkCampus({work,password,port,start,run,delay}) {
       await request('/me/password',original.sessionToken,401,{currentPassword:initial,newPassword})
       assert.equal((await resume(original.resumeTicket,401)).code,'SESSION_REPLACED')
       await request('/sessions/logout',original.sessionToken,200,{})
+      assert.deepEqual((await request('/subscriptions',first.sessionToken)).items,[])
+      await request('/subscriptions',first.sessionToken,403,{scene:'security',active:true,templateId:'fixture-security',version:0})
       const history=await request('/me/security',first.sessionToken)
       assert.deepEqual(history.items.map(r=>[r.current,r.state]),[[true,'active'],[false,'replaced']])
       assert.ok(history.items.every(r=>r.method==='student'&&Math.abs(Date.parse(r.startedAt)-Date.now())<120000))
@@ -368,10 +453,33 @@ async function checkCampus({work,password,port,start,run,delay}) {
       await studentLogin('wrong',429)
       console.log('PASS student isolation, password rotation and revocation')
     }
+    await request('/subscriptions',null,401)
+    await request('/subscriptions',admin,403,{scene:'assign',active:true,version:0,templateId:'fixture-assign'})
+    const scenes=async(token,role)=>(await request('/subscriptions?role='+role,token)).items.map(i=>i.scene)
+    assert.deepEqual(await scenes(admin,'admin'),['report','review','security'])
+    assert.deepEqual(await scenes(admin,'inspector'),['security'])
+    assert.deepEqual(await scenes(await login('W1'),'worker'),['assign','returned','security'])
+    assert.deepEqual(await scenes(await login('S1'),'student'),['security'])
+    const combined=await login('M2')
+    assert.deepEqual(await scenes(combined,'all'),['report','review','assign','returned','security'])
+    assert.deepEqual(await scenes(combined,'worker'),['assign','returned','security'])
+    const reportOpt={scene:'report',active:true,version:0,templateId:'fixture-report'}
+    await request('/subscriptions?role=worker',combined,403,reportOpt)
+    await request('/subscriptions?role=inspector',admin,403,reportOpt)
+    await request('/subscriptions?role=worker',admin,403)
+    const opt={scene:'security',active:true,version:0,templateId:'fixture-security'}
+    const saved=await request('/subscriptions?role=inspector',admin,200,opt)
+    assert.deepEqual(saved.items.map(i=>i.scene),['security'])
+    assert.equal(saved.items[0].active,true)
+    await request('/subscriptions?role=admin',admin,200,{...opt,version:saved.items[0].version,active:false})
+    console.log('PASS subscription GET and POST limited to authorized jobs and selected role')
+    await subscribe(request,admin,'security')
     const device=await wxLogin('M1',409)
     await request('/sessions/logout',null,401,{})
     assert.equal((await request('/me',admin)).binding,'approved')
+    assert.equal(sends.length,0)
     const takeover=await confirm(device.challenge)
+    await sent(request,takeover.sessionToken,'security','M1')
     assert.equal((await request('/me',admin,401)).code,'SESSION_REPLACED')
     assert.equal((await request('/notices/read',admin,401,{requestId:randomUUID(),selection:{ids:['1']}})).code,'SESSION_REPLACED')
     await request('/sessions/logout',admin,200,{})
@@ -654,7 +762,9 @@ async function testMobile(url) {
     first.editNumber({detail:{value:' I1 '}})
     await first.submitBinding()
     assert.equal(first.data.binding,'pending')
+    const pendingSession=first.session
     await first.refreshBinding()
+    assert.equal(first.session,pendingSession)
     assert.equal(first.data.binding,'pending')
     first.onUnload()
     console.log('PASS mobile transport: login, date switch, points, offline, retry, empty')
@@ -1064,8 +1174,12 @@ async function testReports(url,request,run,s1,s2,admin,outside,inspector,upload,
   await request('/reports',s2,422,a)
   await request('/reports',inspector,403,a)
   await request('/reports',s1,422,{...a,fileIds:a.fileIds.concat(a.fileIds)})
+  await subscribe(request,admin,'report')
   const reports=await Promise.all([request('/reports',s1,200,a),request('/reports',s1,200,a)])
   assert.deepEqual(reports[0],reports[1])
+  const reportLink=await sent(request,admin,'report','M1',reports[0].id)
+  await request(reportLink,outside,403)
+  assert.equal(run("SELECT COUNT(*) FROM ci_push_job WHERE scene='report'"),'1')
   const first=reports[0],second=await request('/reports',s2,200,b)
   assert.equal(first.progress,'received')
   assert.deepEqual(first.actions,['withdraw'])
@@ -1352,6 +1466,7 @@ async function testDispatch(request,run,login,image,admin,outside,upload){
   await request(path+'/assign',outside,403,assign)
   await request(path+'/assign',admin,422,{...assign,assigneeId:'1'})
   await request(path+'/assign',admin,422,{...assign,dueAt:'2000-01-01T00:00:00Z'})
+  await subscribe(request,first,'assign')
   const contenders=[admin,dual].map(token=>({token,body:{...assign,requestId:randomUUID()}}))
   const outcomes=await Promise.all(contenders.map(c=>request(path+'/assign',c.token,[200,409],c.body)))
   assert.equal(outcomes.filter(o=>o.status==='assigned').length,1)
@@ -1361,6 +1476,7 @@ async function testDispatch(request,run,login,image,admin,outside,upload){
   await request(path+'/assign',loser.token,409,loser.body)
   assert.deepEqual(await request(path+'/assign',winner.token,200,winner.body),outcomes[win])
   await request(path+'/assign',winner.token,409,{...winner.body,priority:'regular'})
+  const original=await sent(request,first,'assign','W1',target.id)
   const assigned=await request(path,first)
   assert.equal(assigned.priority,'priority')
   assert.equal(Date.parse(assigned.dueAt),Date.parse(dueAt))
@@ -1377,7 +1493,10 @@ async function testDispatch(request,run,login,image,admin,outside,upload){
   await request('/orders/621/transfer',admin,409,{...transfer,version:3})
   const link=(await request(photo,first)).url
   await image(link,first,200)
+  await subscribe(request,second,'assign')
   const result=await request(path+'/transfer',admin,200,transfer)
+  await sent(request,second,'assign','W2',target.id)
+  await request(original,first,403)
   await image(link,first,403)
   assert.deepEqual(await request(path+'/transfer',admin,200,transfer),result)
   await request(path,first,403)
@@ -1404,7 +1523,9 @@ async function testDispatch(request,run,login,image,admin,outside,upload){
   await request(submit,first,403,body)
   await request(submit,second,422,{...body,fileIds:body.fileIds.concat(body.fileIds)})
   await request(submit,second,422,{...body,fileIds:body.fileIds.concat(await upload(first))})
+  await subscribe(request,admin,'review')
   const r1=await request(submit,second,200,body)
+  const reviewLink=await sent(request,admin,'review','M1',target.id)
   assert.equal(r1.roundNo,1)
   assert.deepEqual(await request(submit,second,200,body),r1)
   await request(submit,second,409,{...body,note:'不同内容'})
@@ -1415,12 +1536,21 @@ async function testDispatch(request,run,login,image,admin,outside,upload){
   await request(review(r1),outside,403,decision(r1.version,'approve'))
   await image((await request('/attachments/'+body.fileIds[0],admin)).url,admin,200)
   const reject=decision(r1.version,'return','补拍远景')
+  await subscribe(request,second,'returned')
   const returned=await request(review(r1),admin,200,reject)
+  await sent(request,second,'returned','W2',target.id)
+  await request(reviewLink,admin,403)
+  assert.equal(sends.length,6)
+  console.log('PASS WeChat push: takeover, report, assignment, transfer, review, return, owner and version checks')
   assert.equal(returned.status,'assigned')
   assert.deepEqual(await request(review(r1),admin,200,reject),returned)
   const again={...body,version:returned.version,requestId:randomUUID()}
   await request(submit,second,422,again)
+  await subscribe(request,admin,'review')
+  simulate='denied'
   const r2=await request(submit,second,200,{...again,fileIds:[await upload(second)]})
+  await waitUntil(()=>run("SELECT COUNT(*) FROM ci_push_job WHERE state='failed' AND result_code=43101")==='1')
+  simulate=''
   assert.equal(r2.roundNo,2)
   await request(review(r1),admin,409,decision(r2.version,'approve'))
   const votes=await Promise.all([request(review(r2),admin,[200,409],decision(r2.version,'approve')),
@@ -1435,6 +1565,7 @@ async function testDispatch(request,run,login,image,admin,outside,upload){
   const student=await login('S1')
   const report=await request('/reports',student,200,{requestId:randomUUID(),pointId:'102',category:'other',
     note:'独立复查验证',fileIds:[await upload(student)]})
+  await timeoutTest(request,run,admin,student,upload)
   const other=await request('/reports/'+report.id+'/accept',admin,200,{requestId:randomUUID(),version:report.version})
   const otherPath='/orders/'+other.id
   await request(otherPath+'/assign',admin,200,{...assign,assigneeId:'6',version:other.version,requestId:randomUUID()})

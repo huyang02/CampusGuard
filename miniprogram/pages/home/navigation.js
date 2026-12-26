@@ -10,6 +10,25 @@ module.exports={
     top()
   },
   workChanged(){this.workDirty=true},
+  refreshCurrentView(){
+    const d=this.data
+    if(!d.live||this.unloaded||d.signedOut||d.signingOut||d.busy||d.submitting||d.scanning||
+      d.detail||d.changeForm||d.changingPassword||d.recovering||d.workTarget||d.mapOpen)return
+    if(d.workKind)return this.selectComponent('.work-panel')?.refreshWorkList()
+    if(d.inboxOpen){
+      if(!d.messageBusy&&!d.messageWriting&&!d.searchOpen)return this.refreshInbox()
+      return
+    }
+    if(d.reminders)return this.loadReminders()
+    if(d.stats)return d.stats.metric?this.loadStatsRows(d.stats.metric,1):this.loadStats()
+    if(d.personal){
+      if(!d.personal.loading&&!d.personal.editing)return this.loadPersonal()
+      return
+    }
+    if(d.security||d.help||d.binding==='unbound'||d.binding==='rejected'||!this.session)return
+    if(d.binding==='pending')return this.refreshBinding()
+    return this.loadLive()
+  },
   refreshDashboard(){
     if(this.workDirty&&!this.data.liveTab){
       this.workDirty=false
@@ -33,6 +52,7 @@ module.exports={
     }
     if(submitting||scanning||changeForm?.uploading)return
     if(this.data.recovering)return this.toggleRecovery()
+    if(this.data.reminders)return this.closeReminders()
     if(this.data.security)return this.closeSecurity()
     if(this.data.help)return this.closeHelp()
     if(this.data.changingPassword)return this.togglePassword()
