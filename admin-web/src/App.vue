@@ -1,0 +1,86 @@
+<script setup lang="ts">
+import {ref,onMounted,onUnmounted} from 'vue'
+import { ElButton,ElInput,ElIcon,ElConfigProvider } from 'element-plus'
+import 'element-plus/es/components/button/style/css'
+import 'element-plus/es/components/input/style/css'
+import 'element-plus/es/components/icon/style/css'
+import zhCn from 'element-plus/es/locale/lang/zh-cn'
+import {CircleCheckFilled, User as Person, Lock, SwitchButton} from '@element-plus/icons-vue'
+import {api,HttpError,type User} from './api'
+import Schedule from './Schedule.vue'
+
+const user=ref<User>()
+const username=ref('')
+const password=ref('')
+const loading=ref(true)
+const message=ref('')
+const retry=ref(false)
+
+function invalidate(msg:string){
+  user.value=undefined
+  password.value=''
+  message.value=msg
+}
+
+async function authenticate(action:'resume'|'login'|'logout'){
+  loading.value=true
+  message.value=''
+  retry.value=false
+  try {
+    if(action==='logout'){
+      invalidate('')
+      username.value=''
+      await api.logout()
+      channel.postMessage('logout')
+      return
+    }
+    if(action==='login'){
+      await api.login(username.value.trim(),password.value)
+      channel.postMessage('login')
+    }
+    user.value=await api.me()
+  } catch(e){
+    if(action==='logout'){
+      message.value='退出尚未确认，请重试退出'
+      retry.value=true
+    }else if(e instanceof HttpError && e.status===401){
+      message.value=action==='login'?'账号、密码或管理权限无效':''
+    }else message.value=e instanceof HttpError?e.message:'无法连接管理服务，请稍后重试'
+  } finally {
+    loading.value=false
+    password.value=''
+  }
+}
+const channel=new BroadcastChannel('campus-admin-session')
+channel.onmessage=()=>{ if(user.value) invalidate('管理端登录已在其他标签页变化，请刷新') }
+onUnmounted(()=>channel.close())
+onMounted(()=>authenticate('resume'))
+</script>
+
+<template>
+<ElConfigProvider :locale="zhCn">
+  <header>
+    <div class="brand"><ElIcon><CircleCheckFilled/></ElIcon>校安巡检<span>管理端</span></div>
+    <div v-if="user" class="account">
+      <b>{{user.name}}</b>
+      <ElButton :icon="SwitchButton" text @click="authenticate('logout')">退出登录</ElButton>
+    </div>
+  </header>
+  <Schedule v-if="user" :user="user" @expired="invalidate"/>
+  <main v-else class="login">
+    <form class="panel" @submit.prevent="!loading && authenticate(retry?'logout':'login')">
+      <div class="caption">CampusGuard</div>
+      <h1>管理端登录</h1>
+      <p>使用已关联校园身份的后台账号</p>
+      <template v-if="!retry">
+        <label for="username">后台账号</label>
+        <ElInput id="username" v-model="username" :prefix-icon="Person" size="large" autocomplete="username" maxlength="30" required/>
+        <label for="password">密码</label>
+        <ElInput id="password" v-model="password" :prefix-icon="Lock" size="large" type="password" show-password autocomplete="current-password" required/>
+      </template>
+      <p v-if="message" class="error" role="alert">{{message}}</p>
+      <ElButton type="primary" native-type="submit" size="large" :loading="loading">{{retry?'重试退出':'登录'}}</ElButton>
+    </form>
+  </main>
+</ElConfigProvider>
+</template>

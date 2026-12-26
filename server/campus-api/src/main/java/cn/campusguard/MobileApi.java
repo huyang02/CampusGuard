@@ -16,12 +16,13 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.util.UriComponentsBuilder;
-import cn.campusguard.CampusMapper.Filter;
+
 
 @RestController
 @RequestMapping("/api/v1")
 public class MobileApi {
     private final CampusMapper db;
+    private final TaskQueries tasks;
     private final RedisCache sessions;
     private final ObjectMapper json;
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4)).build();
@@ -46,7 +47,7 @@ public class MobileApi {
     private final LoginSessions logins;
     @Value("${campus.support-file:${user.home}/.campusguard/support.json}") private String supportFile;
     private final Subscriptions subscriptions;
-    public MobileApi(Subscriptions subscriptions,LoginSessions logins,StudentAccounts students,Statistics statistics,Notices notices,Orders orders,Reports reports,ReportQueries reportQueries,PointChanges changes, Inspections inspections, Photos photos, Verification verification, PlanQueries queries, Planning planning, PointCatalog catalog, Bindings bindings, CampusMapper db, RedisCache sessions, ObjectMapper json) {
+    public MobileApi(TaskQueries tasks,Subscriptions subscriptions,LoginSessions logins,StudentAccounts students,Statistics statistics,Notices notices,Orders orders,Reports reports,ReportQueries reportQueries,PointChanges changes, Inspections inspections, Photos photos, Verification verification, PlanQueries queries, Planning planning, PointCatalog catalog, Bindings bindings, CampusMapper db, RedisCache sessions, ObjectMapper json) {
         this.subscriptions=subscriptions;
         this.students=students;
         this.logins=logins;
@@ -64,6 +65,7 @@ public class MobileApi {
         this.catalog=catalog;
         this.bindings=bindings;
         this.db=db;
+        this.tasks=tasks;
         this.sessions=sessions;
         this.json=json;
     }
@@ -724,27 +726,6 @@ public class MobileApi {
         return value;
     }
 
-    private List<Map<String,Object>> rows(Filter f) {
-        var rows=db.tasks(f);
-        for(var row:rows){
-            flags(row);
-            // Use only visible stops, preserving first visit order even for partial assignments.
-            var ordered=new TreeMap<Integer,String>();
-            try {
-                var stops=json.readTree(row.remove("buildingStops").toString());
-                stops.fields().forEachRemaining(entry->{
-                    if(entry.getValue().isTextual())ordered.put(Integer.valueOf(entry.getKey()),entry.getValue().asText());
-                });
-            } catch(java.io.IOException e){throw new IllegalStateException(e);}
-            row.put("buildingNames",new LinkedHashSet<>(ordered.values()));
-        }
-        return rows;
-    }
-
-    private static void flags(Map<String,Object> row) {
-        row.put("overdue", ((Number)row.get("overdue")).intValue()!=0);
-    }
-
     @GetMapping("/tasks")
     @Transactional(readOnly=true)
     public Object list(@RequestHeader(value="Authorization",required=false) String header,
@@ -754,12 +735,7 @@ public class MobileApi {
         @RequestParam(required=false) String status, @RequestParam(required=false) Long areaId,
         @RequestParam(required=false) Boolean overdue) {
         long id=user(header);
-        if(page<1 || size<1 || size>100 || (areaId!=null && areaId<1)
-            || (from!=null && to!=null && from.isAfter(to))
-            || (status!=null && !Set.of("pending","in_progress","completed","cancelled").contains(status)))
-            throw new Problem(422,"INVALID_INPUT","日期、状态或分页参数有误");
-        var f=new Filter(id,role(id,scope),from,to,status,areaId,overdue,null,(page-1L)*size,size);
-        return Map.of("page",page,"items",rows(f),"total",db.count(f));
+        return tasks.list(id,role(id,scope),page,size,from,to,status,areaId,overdue);
     }
 
     @GetMapping("/tasks/{taskId}")
@@ -767,15 +743,6 @@ public class MobileApi {
     public Object detail(@RequestHeader(value="Authorization",required=false) String header,
         @PathVariable long taskId, @RequestParam(defaultValue="mine") String scope) throws Exception {
         long id=user(header);
-        var f=new Filter(id,role(id,scope),null,null,null,null,null,taskId,0,1);
-        var rows=rows(f);
-        if(rows.isEmpty()) {
-            if(db.exists(taskId)) throw denied();
-            throw new Problem(404,"RESOURCE_MISSING","任务不存在");
-        }
-        var points=db.points(f);
-        for(var point:points) verification.present(point,"mine".equals(scope));
-        rows.get(0).put("points",points);
-        return rows.get(0);
+        return tasks.detail(id,role(id,scope),taskId);
     }
 }

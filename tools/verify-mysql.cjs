@@ -588,6 +588,12 @@ async function checkCampus({work,password,port,start,run,delay}) {
         SELECT 600,201,5,1,snapshot_json FROM ci_task_point WHERE id=5001;
       INSERT INTO ci_task_point(task_id,point_id,assignee_id,seq,snapshot_json)
         SELECT 600,202,2,2,snapshot_json FROM ci_task_point WHERE id=5002;`)
+    if(process.argv.includes('--web')) {
+      const schema=read('sql/21_web_access.sql').replaceAll('campus_guard.sys_', 'campuscheck.sys_')
+      run(schema)
+      run(schema)
+      await require('./verify-web.cjs')({url,run,request,m})
+    }
     assert.equal((await request('/tasks/600',m)).total,1)
     await request('/tasks/600?scope=managed',m,403)
     assert.equal((await request(day+'&scope=managed',m)).total,1)

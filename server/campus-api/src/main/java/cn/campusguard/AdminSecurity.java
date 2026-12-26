@@ -1,0 +1,50 @@
+package cn.campusguard;
+
+import java.io.IOException;
+import java.util.Set;
+import jakarta.servlet.*;
+import jakarta.servlet.http.*;
+import org.springframework.context.annotation.*;
+import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.authentication.LockedException;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.csrf.CsrfFilter;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+@Configuration
+class AdminSecurity {
+    static final String ROOT="/api/admin/v1";
+
+    @Bean @Order(1)
+    SecurityFilterChain console(HttpSecurity http,AdminAccounts accounts) throws Exception {
+        return http.securityMatcher("/admin/**","/api/admin/**")
+            .addFilterBefore(new OncePerRequestFilter() {
+                @Override protected void doFilterInternal(HttpServletRequest req,HttpServletResponse res,FilterChain chain)
+                        throws ServletException,IOException {
+                    // Only the local console is enabled in this release. Never trust forwarded IP headers.
+                    if(!"127.0.0.1".equals(req.getLocalAddr()) || !"127.0.0.1".equals(req.getRemoteAddr())
+                        || !Set.of("127.0.0.1","localhost").contains(req.getServerName())) {
+                        res.setStatus(403);
+                        return;
+                    }
+                    chain.doFilter(req,res);
+                }
+            },CsrfFilter.class)
+            .authenticationManager(new org.springframework.security.authentication.ProviderManager(accounts))
+            .requestCache(c->c.disable())
+            .authorizeHttpRequests(c->c
+                .requestMatchers(HttpMethod.GET,"/admin/**",ROOT+"/csrf").permitAll()
+                .requestMatchers(HttpMethod.GET,ROOT+"/me",ROOT+"/areas",ROOT+"/tasks",ROOT+"/tasks/*")
+                    .hasAuthority("campus:task:read")
+                .anyRequest().denyAll())
+            .exceptionHandling(c->c.authenticationEntryPoint((req,res,e)->res.setStatus(401))
+                .accessDeniedHandler((req,res,e)->res.setStatus(403)))
+            .formLogin(c->c.loginPage("/admin/index.html").loginProcessingUrl(ROOT+"/sessions")
+                .successHandler((req,res,a)->res.setStatus(204))
+                .failureHandler((req,res,e)->res.setStatus(e instanceof LockedException?429:401)))
+            .logout(c->c.logoutUrl(ROOT+"/sessions/logout").logoutSuccessHandler((req,res,a)->res.setStatus(204)))
+            .build();
+    }
+}

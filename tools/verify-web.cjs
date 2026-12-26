@@ -1,0 +1,76 @@
+// Called only by verify-mysql against its disposable database.
+const assert=require('node:assert/strict')
+const {randomUUID}=require('node:crypto')
+const bcrypt=require('../admin-web/node_modules/bcryptjs')
+
+module.exports=async function verifyWeb({url,run,request,m}){
+  const password=randomUUID()
+  const hash=bcrypt.hashSync(password,10)
+  run(`INSERT INTO sys_user(user_id,user_name,nick_name,password) VALUES(101,'reviewer','Reviewer','${hash}');
+       INSERT INTO sys_role(role_id,role_name,role_key,role_sort,status) VALUES(101,'Read','read',1,'0');
+       INSERT INTO sys_menu(menu_id,menu_name,perms,menu_type) VALUES(2001,'Tasks','campus:task:read','F');
+       INSERT INTO sys_user_role VALUES(101,101);
+       INSERT INTO sys_role_menu VALUES(101,2001);`)
+  const contract=process.argv.includes('--contract')?await require('./web-contract.cjs')():null
+  let cookie='',token=''
+  async function call(route,status=200,body){
+    const headers={cookie}
+    if(body && token)headers['X-CSRF-TOKEN']=token
+    const r=await fetch(url+'/api/admin/v1'+route,{headers,body,method:body?'POST':'GET',redirect:'manual'})
+    const next=r.headers.get('set-cookie')
+    if(next){
+      assert.match(next,/HttpOnly/i)
+      assert.match(next,/SameSite=Strict/i)
+      cookie=next.split(';')[0]
+    }
+    assert.equal(r.status,status,route+' returned '+r.status)
+    const data=status===200?await r.json():undefined
+    if(r.ok)contract?.check(route,status,data)
+    return data
+  }
+  async function csrf(){token=(await call('/csrf')).token}
+  const login=(status=204,pw=password)=>call('/sessions',status,new URLSearchParams({username:'reviewer',password:pw}))
+  const tasks='/tasks?from=2026-12-21&to=2026-12-22'
+  await call('/me',401)
+  await login(403)
+  await csrf()
+  await login(401)
+  run("UPDATE ci_account SET sys_user_id=101 WHERE id=5")
+  await login(401,'incorrect')
+  const old=cookie
+  await login()
+  assert.notEqual(cookie,old)
+  assert.deepEqual((await call('/me')).grants.map(g=>g.areaId),['2'])
+  assert.equal((await call('/areas')).items.some(x=>x.id==='3'),false)
+  const mobile=await request(tasks+'&scope=managed',m)
+  assert.deepEqual(await call(tasks+'&scope=mine'),mobile)
+  assert.equal((await call(tasks+'&size=1&page=2')).items.length,1)
+  await call(tasks+'&areaId=3',403)
+  await call('/tasks/600',403)
+  await call('/tasks?from=2026-01-01&to=2026-02-01',422)
+  const detail=await call('/tasks/300')
+  assert.equal(detail.points.length,3)
+  assert.equal(detail.points[2].assigneeId,'2')
+  await call('/sessions/logout',403,new URLSearchParams())
+  await csrf()
+  await call('/sessions/logout',204,new URLSearchParams())
+  await call('/me',401)
+  for(const [table,col,off,on] of [['sys_role','status',1,0],['sys_user','status',1,0],['ci_account','binding','disabled','approved']]){
+    await csrf()
+    await login()
+    const where=table==='ci_account'?' WHERE id=5':''
+    run(`UPDATE ${table} SET ${col}='${off}'${where}`)
+    await call(tasks,401)
+    run(`UPDATE ${table} SET ${col}='${on}'${where}`)
+    await call('/me',401)
+  }
+  await csrf()
+  if(process.argv.includes('--web-browser'))await require('./check-web.cjs')(url,password,run)
+  console.log('PASS Web permission changes, checking five failed attempts')
+  for(let i=0;i<5;i++)await login(401,'wrong')
+  await login(429)
+  assert.equal((await request('/me',m)).id,'5')
+  contract?.finish()
+  console.log('PASS Web session, CSRF, lockout, scope, shared tasks, per-point assignee, logout and revocation')
+  run("UPDATE ci_account SET sys_user_id=NULL WHERE id=5")
+}

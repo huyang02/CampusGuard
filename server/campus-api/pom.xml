@@ -19,6 +19,13 @@
         </dependency>
     </dependencies>
     <build>
+        <resources>
+            <resource><directory>src/main/resources</directory></resource>
+            <resource>
+                <directory>../../admin-web/dist</directory>
+                <targetPath>static/admin</targetPath>
+            </resource>
+        </resources>
         <finalName>campus-api</finalName>
         <plugins>
             <plugin>
