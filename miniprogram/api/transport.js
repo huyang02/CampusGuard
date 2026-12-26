@@ -54,8 +54,8 @@ function sessionProblem(token,data){
 function request(route, token, data) {
   if(route==='/sessions/resume'&&origin!==simulator&&!preview)
     return Promise.reject(Object.assign(new Error('请使用加密连接重新登录'),{statusCode:403}))
-  if((route==='/sessions/student'||route==='/me/password')&&origin!==simulator&&!preview)
-    return Promise.reject(new Error('学号登录请使用 HTTPS 手机联调或本机模拟器'))
+  if((route==='/sessions/student'||route==='/me/password'||route==='/sessions/recover'||route==='/accounts/reset-code')&&origin!==simulator&&!preview)
+    return Promise.reject(new Error('学号及密码操作请使用 HTTPS 手机联调或本机模拟器'))
   const target=origin
   return new Promise((resolve,reject)=>wx.request({
     url:base()+route, method:data?'POST':'GET', data, timeout:preview?25000:10000,

@@ -32,6 +32,7 @@ module.exports={
       return
     }
     if(submitting||scanning||changeForm?.uploading)return
+    if(this.data.recovering)return this.toggleRecovery()
     if(this.data.security)return this.closeSecurity()
     if(this.data.help)return this.closeHelp()
     if(this.data.changingPassword)return this.togglePassword()

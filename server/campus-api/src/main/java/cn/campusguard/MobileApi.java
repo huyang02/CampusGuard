@@ -145,6 +145,29 @@ public class MobileApi {
         return logins.begin(account.id(),account.session(),account.initial(),input.platform(),this::profile);
     }
 
+    record ResetTarget(@NotBlank @Pattern(regexp="[0-9]{4,32}") String personNo) {}
+    record Recovery(@NotBlank @Pattern(regexp="[0-9]{4,32}") String personNo,
+                    @NotBlank @Pattern(regexp="[0-9]{10}") String code,
+                    @NotBlank @Size(min=15,max=128) String newPassword) {}
+
+    @PostMapping("/accounts/reset-code")
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public Object issueReset(@RequestHeader(value="Authorization",required=false) String header,
+                             @Valid @RequestBody ResetTarget target,HttpServletRequest request){
+        requirePrivateTransport(request);
+        var actor=session(header);
+        if(!"wechat".equals(actor.identity())||!db.campusAdmin(actor.user()))throw denied();
+        return students.issue(actor.user(),target.personNo());
+    }
+
+    @PostMapping("/sessions/recover")
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public Object recover(@Valid @RequestBody Recovery input,HttpServletRequest request){
+        requirePrivateTransport(request);
+        students.recover(input);
+        return Map.of("changed",true);
+    }
+
     @PostMapping("/me/password")
     public Object changePassword(@RequestHeader(value="Authorization",required=false) String header,
                                  @Valid @RequestBody ChangePassword input,HttpServletRequest request) {

@@ -5,17 +5,25 @@
     <view class="title enter">{{signingOut?'正在退出…':'校安巡检'}}</view>
     <view class="panel enter step1">
       <view class="school-label">{{campusName}}</view>
-      <view class="name">{{studentForm?'学号登录':'校园身份登录'}}</view>
-      <view class="hint">{{studentForm?'使用校安巡检演示账号，请勿输入学校统一认证密码。':'微信登录需绑定校园身份。已开通独立账号的人员可使用学号登录。'}}</view>
+      <view class="name">{{recovering?'找回密码':studentForm?'学号登录':'校园身份登录'}}</view>
+      <view class="hint">{{recovering?'请携带本人校园证件向校区管理员领取重置码，10 分钟内有效。重置后原登录失效。':studentForm?'使用校安巡检演示账号，请勿输入学校统一认证密码。':'微信登录需绑定校园身份。已开通独立账号的人员可使用学号登录。'}}</view>
       <view wx:if="{{logoutHint}}" class="hint check-error">{{logoutHint}}</view>
       <view wx:if="{{liveError}}" class="hint check-error">{{liveError}}</view>
-      <form wx:if="{{studentForm}}" bindsubmit="submitStudent">
+      <form wx:if="{{recovering}}" class="reveal" bindsubmit="recoverPassword">
+        <input class="auth-field" name="personNo" type="number" maxlength="32" placeholder="学号" />
+        <input class="auth-field" name="code" type="number" maxlength="10" placeholder="10 位重置码" />
+        <input class="auth-field" name="newPassword" password="true" maxlength="128" placeholder="新密码，至少 15 位" />
+        <input class="auth-field" name="repeat" password="true" maxlength="128" placeholder="再次输入新密码" />
+        <button class="primary" form-type="submit" loading="{{busy}}" disabled="{{busy}}">重置密码</button>
+      </form>
+      <form wx:if="{{studentForm && !recovering}}" bindsubmit="submitStudent">
         <input class="auth-field" name="personNo" type="number" maxlength="32" placeholder="学号" />
         <input class="auth-field" name="password" password="true" maxlength="128" placeholder="密码" />
         <button class="primary" form-type="submit" loading="{{busy}}" disabled="{{busy || signingOut}}">登录</button>
       </form>
       <button wx:if="{{!studentForm}}" class="primary wechat-login" type="primary" bindtap="signIn" loading="{{busy}}" disabled="{{busy || signingOut}}"><view wx:if="{{!busy}}" class="glyph k-wechat"></view>{{busy?'登录中…':'微信登录'}}</button>
-      <button class="other-login" bindtap="toggleLogin" disabled="{{busy || signingOut}}">{{studentForm?'返回微信登录':'学号登录'}}</button>
+      <button wx:if="{{studentForm}}" class="template-copy" bindtap="toggleRecovery" disabled="{{busy}}">{{recovering?'返回学号登录':'忘记密码'}}</button>
+      <button wx:if="{{!recovering}}" class="other-login" bindtap="toggleLogin" disabled="{{busy || signingOut}}">{{studentForm?'返回微信登录':'学号登录'}}</button>
     </view>
   </view>
   <view wx:if="{{live && !signedOut}}" class="live-shell">
@@ -485,6 +493,15 @@
           <view class="hint">每个账号只保留一个登录。此操作保留本机登录，并撤销待确认的请求。</view>
           <button wx:if="{{studentSession}}" class="template-copy" bindtap="securityPassword">修改密码</button>
         </view>
+        <form wx:if="{{campusAdmin && !studentSession}}" bindsubmit="issueResetCode">
+          <view class="panel enter step2">
+            <view class="name">协助找回密码</view>
+            <view class="hint">仅限本校区独立学号账号。请当面核对校园证件，将重置码交给本人。</view>
+            <input class="auth-field" name="personNo" type="number" maxlength="32" placeholder="申请人的学号" />
+            <view class="check-error" wx:if="{{security.issueError}}">{{security.issueError}}</view>
+            <button form-type="submit" disabled="{{security.issuing}}" loading="{{security.issuing}}">签发重置码</button>
+          </view>
+        </form>
         <view class="enter step2">
           <view class="section">最近登录</view>
           <view class="panel list">

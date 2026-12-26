@@ -81,6 +81,10 @@ test('网关只转发获准操作，照片只改写同源票据，管理接口�
   assert.equal(calls[0].headers.authorization,'Bearer test')
   assert.equal((await check('/api/v1/sessions/resume',{},'POST')).status,200)
   assert.equal((await check('/api/v1/sessions/resume')).status,404)
+  for(const endpoint of ['sessions/recover','accounts/reset-code']){
+    assert.equal((await check('/api/v1/'+endpoint,{},'POST')).status,200)
+    assert.equal((await check('/api/v1/'+endpoint)).status,404)
+  }
   const result=await check('/api/v1/attachments/7')
   assert.equal(JSON.parse(result.text).url,preview.origin+'/api/v1/attachments/7/image/'+ticket)
   assert.equal((await check('/api/v1/attachments/8')).status,502)

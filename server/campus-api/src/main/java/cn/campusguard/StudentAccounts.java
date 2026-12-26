@@ -70,13 +70,16 @@ class StudentAccounts {
         long attempts=redis.opsForValue().increment(key);
         if(attempts==1) redis.expire(key,Duration.ofMinutes(5));
         if(attempts>5) throw new Problem(429,"TOO_MANY_ATTEMPTS","尝试次数过多，请 5 分钟后再试");
+        if(!matches(password,hash))throw new Problem(401,"INVALID_CREDENTIALS","学号或密码错误");
+        redis.delete(key);
+    }
+
+    private boolean matches(String password,String hash){
         boolean present=hash!=null && hash.startsWith(PREFIX);
         var hex=HexFormat.of();
         byte[] salt=present?hex.parseHex(hash.substring(PREFIX.length(),PREFIX.length()+32)):new byte[16];
         byte[] digest=derive(password,salt);
-        if(!present || !MessageDigest.isEqual(digest,hex.parseHex(hash.substring(PREFIX.length()+33))))
-            throw new Problem(401,"INVALID_CREDENTIALS","学号或密码错误");
-        redis.delete(key);
+        return present && MessageDigest.isEqual(digest,hex.parseHex(hash.substring(PREFIX.length()+33)));
     }
 
     private record Credential(Account account,String number,String hash) {}
@@ -93,6 +96,71 @@ class StudentAccounts {
         return row.account();
     }
 
+    // All assigned areas must fall under a campus administered by this WeChat account.
+    private boolean covers(long issuer,long target){
+        return Boolean.TRUE.equals(sql.queryForObject("""
+            SELECT NOT EXISTS (
+              SELECT 1 FROM ci_account_role r JOIN ci_account_area g ON g.account_role_id=r.id
+              JOIN ci_area a ON a.id=g.area_id LEFT JOIN ci_area b ON b.id=a.parent_id
+              WHERE r.user_id=? AND NOT EXISTS (
+                SELECT 1 FROM ci_account_role ar JOIN ci_account_area ag ON ag.account_role_id=ar.id
+                JOIN ci_account u ON u.id=ar.user_id JOIN ci_area c ON c.id=ag.area_id
+                WHERE u.id=? AND u.binding='approved' AND u.binding_key IS NOT NULL
+                  AND ar.role_code='admin' AND c.kind='campus'
+                  AND c.id=CASE a.kind WHEN 'campus' THEN a.id WHEN 'building' THEN a.parent_id ELSE b.parent_id END
+              )
+            )
+            """,Boolean.class,target,issuer));
+    }
+
+    private static final Duration RESET_WINDOW=Duration.ofMinutes(10);
+    private static final org.slf4j.Logger audit=org.slf4j.LoggerFactory.getLogger(StudentAccounts.class);
+
+    private boolean overLimit(String key,int limit){
+        long attempts=redis.opsForValue().increment(key);
+        if(attempts==1)redis.expire(key,RESET_WINDOW);
+        return attempts>limit;
+    }
+
+    Map<String,Object> issue(long issuer,String number){
+        if(overLimit("cg:reset:issued:"+issuer,20))
+            throw new Problem(429,"TOO_MANY_ATTEMPTS","发码过于频繁，请稍后重试");
+        Credential row=lookup(" AND u.person_no=? FOR UPDATE",number);
+        if(row==null||!covers(issuer,row.account().id()))
+            throw new Problem(403,"OUT_OF_SCOPE","请核对学号和校区授权，仅支持独立学号账号");
+        String code=String.format(Locale.ROOT,"%05d%05d",random.nextInt(100000),random.nextInt(100000));
+        String value=issuer+"|"+row.account().session()+"|"+UUID.randomUUID()+"|"+code;
+        redis.opsForValue().set("cg:reset:code:"+number,value,RESET_WINDOW);
+        audit.info("Password recovery issued by account {} for account {}",issuer,row.account().id());
+        return Map.of("code",code,"expiresIn",RESET_WINDOW.toSeconds());
+    }
+
+    private static Problem invalidCode(){
+        return new Problem(422,"INVALID_INPUT","学号或重置码无效，请检查或重新领取");
+    }
+
+    void recover(MobileApi.Recovery input){
+        String number=input.personNo(),key="cg:reset:code:"+number;
+        if(redis.opsForValue().get(key)==null)throw invalidCode();
+        Credential row=lookup(" AND u.person_no=? FOR UPDATE",number);
+        String value=redis.opsForValue().get(key);
+        if(row==null||value==null)throw invalidCode();
+        String[] fields=value.split("[|]",4);
+        long issuer=Long.parseLong(fields[0]);
+        Account account=row.account();
+        if(overLimit("cg:reset:tries:"+fields[2],5)||!fields[3].equals(input.code())
+                ||!account.session().equals(fields[1])||!covers(issuer,account.id()))throw invalidCode();
+        if(matches(input.newPassword(),row.hash()))
+            throw new Problem(422,"INVALID_INPUT","新密码不能与原密码相同");
+        updatePassword(account,input.newPassword());
+        sql.update("""
+            UPDATE ci_login_event SET end_reason='password',ended_at=UTC_TIMESTAMP(3)
+            WHERE active_user=? AND expires_at>UTC_TIMESTAMP(3)
+            """,account.id());
+        redis.delete(List.of(key,"cg:student:attempts:"+number));
+        audit.info("Password recovery redeemed for account {}, issued by {}",account.id(),issuer);
+    }
+
     Account change(String session,MobileApi.ChangePassword input) {
         Account account=active(session);
         Credential row=lookup(" AND u.id=? AND p.version=? AND p.login_role=?",account.id(),account.version(),account.role());
@@ -100,10 +168,14 @@ class StudentAccounts {
         verify(row.number(),input.currentPassword(),row.hash());
         if(input.currentPassword().equals(input.newPassword()))
             throw new Problem(422,"INVALID_INPUT","新密码不能与当前密码相同");
+        return updatePassword(account,input.newPassword());
+    }
+
+    private Account updatePassword(Account account,String password){
         if(sql.update("""
             UPDATE ci_campus_password SET password_hash=?,initial_password=0,version=version+1
             WHERE user_id=? AND version=? AND login_role=?
-            """,encode(input.newPassword()),account.id(),account.version(),account.role())!=1)
+            """,encode(password),account.id(),account.version(),account.role())!=1)
             throw new Problem(409,"PASSWORD_CHANGED","密码已更新，请重新登录");
         return new Account(account.id(),account.version()+1,false,account.role());
     }

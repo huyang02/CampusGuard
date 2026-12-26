@@ -584,17 +584,25 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
     <div class="title enter">{{signingOut?'正在退出…':'校安巡检'}}</div>
     <div class="panel enter step1">
       <div class="school-label">{{campusName}}</div>
-      <div class="name">{{studentForm?'学号登录':'校园身份登录'}}</div>
-      <div class="hint">{{studentForm?'使用校安巡检演示账号，请勿输入学校统一认证密码。':'微信登录需绑定校园身份。已开通独立账号的人员可使用学号登录。'}}</div>
+      <div class="name">{{recovering?'找回密码':studentForm?'学号登录':'校园身份登录'}}</div>
+      <div class="hint">{{recovering?'请携带本人校园证件向校区管理员领取重置码，10 分钟内有效。重置后原登录失效。':studentForm?'使用校安巡检演示账号，请勿输入学校统一认证密码。':'微信登录需绑定校园身份。已开通独立账号的人员可使用学号登录。'}}</div>
       <div data-if="{{logoutHint}}" class="hint check-error">{{logoutHint}}</div>
       <div data-if="{{liveError}}" class="hint check-error">{{liveError}}</div>
-      <form data-if="{{studentForm}}" bindsubmit="submitStudent">
+      <form data-if="{{recovering}}" class="reveal" bindsubmit="recoverPassword">
+        <input class="auth-field" name="personNo" type="number" maxlength="32" placeholder="学号" />
+        <input class="auth-field" name="code" type="number" maxlength="10" placeholder="10 位重置码" />
+        <input class="auth-field" name="newPassword" type="password" maxlength="128" placeholder="新密码，至少 15 位" />
+        <input class="auth-field" name="repeat" type="password" maxlength="128" placeholder="再次输入新密码" />
+        <button class="primary" type="submit" loading="{{busy}}" disabled="{{busy}}">重置密码</button>
+      </form>
+      <form data-if="{{studentForm && !recovering}}" bindsubmit="submitStudent">
         <input class="auth-field" name="personNo" type="number" maxlength="32" placeholder="学号" />
         <input class="auth-field" name="password" type="password" maxlength="128" placeholder="密码" />
         <button class="primary" type="submit" loading="{{busy}}" disabled="{{busy || signingOut}}">登录</button>
       </form>
       <button data-if="{{!studentForm}}" class="primary wechat-login" type="primary" data-tap="signIn" loading="{{busy}}" disabled="{{busy || signingOut}}"><div data-if="{{!busy}}" class="glyph k-wechat"></div>{{busy?'登录中…':'微信登录'}}</button>
-      <button class="other-login" data-tap="toggleLogin" disabled="{{busy || signingOut}}">{{studentForm?'返回微信登录':'学号登录'}}</button>
+      <button data-if="{{studentForm}}" class="template-copy" data-tap="toggleRecovery" disabled="{{busy}}">{{recovering?'返回学号登录':'忘记密码'}}</button>
+      <button data-if="{{!recovering}}" class="other-login" data-tap="toggleLogin" disabled="{{busy || signingOut}}">{{studentForm?'返回微信登录':'学号登录'}}</button>
     </div>
   </div>
   <div data-if="{{live && !signedOut}}" class="live-shell">
@@ -1064,6 +1072,15 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
           <div class="hint">每个账号只保留一个登录。此操作保留本机登录，并撤销待确认的请求。</div>
           <button data-if="{{studentSession}}" class="template-copy" data-tap="securityPassword">修改密码</button>
         </div>
+        <form data-if="{{campusAdmin && !studentSession}}" bindsubmit="issueResetCode">
+          <div class="panel enter step2">
+            <div class="name">协助找回密码</div>
+            <div class="hint">仅限本校区独立学号账号。请当面核对校园证件，将重置码交给本人。</div>
+            <input class="auth-field" name="personNo" type="number" maxlength="32" placeholder="申请人的学号" />
+            <div class="check-error" data-if="{{security.issueError}}">{{security.issueError}}</div>
+            <button type="submit" disabled="{{security.issuing}}" loading="{{security.issuing}}">签发重置码</button>
+          </div>
+        </form>
         <div class="enter step2">
           <div class="section">最近登录</div>
           <div class="panel list">
@@ -1899,8 +1916,8 @@ function sessionProblem(token,data){
 function request(route, token, data) {
   if(route==='/sessions/resume'&&origin!==simulator&&!preview)
     return Promise.reject(Object.assign(new Error('请使用加密连接重新登录'),{statusCode:403}))
-  if((route==='/sessions/student'||route==='/me/password')&&origin!==simulator&&!preview)
-    return Promise.reject(new Error('学号登录请使用 HTTPS 手机联调或本机模拟器'))
+  if((route==='/sessions/student'||route==='/me/password'||route==='/sessions/recover'||route==='/accounts/reset-code')&&origin!==simulator&&!preview)
+    return Promise.reject(new Error('学号及密码操作请使用 HTTPS 手机联调或本机模拟器'))
   const target=origin
   return new Promise((resolve,reject)=>wx.request({
     url:base()+route, method:data?'POST':'GET', data, timeout:preview?25000:10000,
@@ -3110,6 +3127,53 @@ function describe(item){
     methodName:item.method==='wechat'?'微信登录':'学号登录',time:local(item.startedAt),until:local(item.expiresAt)}
 }
 module.exports=(clearAccount,initialData)=>({
+  toggleRecovery(){
+    if(!this.data.signedOut||!this.data.studentForm||this.data.busy)return
+    this.setData({recovering:!this.data.recovering,liveError:'',logoutHint:''})
+    wx.pageScrollTo?.({scrollTop:0,duration:0})
+  },
+  async recoverPassword(e){
+    if(!this.data.signedOut||!this.data.recovering||this.data.busy)return
+    const {personNo,code,newPassword,repeat}=e.detail.value
+    let error=''
+    if(!/^[0-9]{4,32}$/.test(personNo)||!/^[0-9]{10}$/.test(code))error='请填写学号和 10 位重置码'
+    else if(!newPassword?.trim()||newPassword.length<15)error='新密码至少 15 位'
+    else if(newPassword!==repeat)error='两次输入的新密码不一致'
+    if(error)return this.setData({liveError:error})
+    this.setData({busy:true,liveError:''})
+    try{
+      await transport.request('/sessions/recover',null,{personNo,code,newPassword})
+      if(this.unloaded)return
+      this.setData({busy:false,recovering:false})
+      wx.showToast({title:'密码已重置，请登录',icon:'none'})
+    }catch(err){
+      if(!this.unloaded)this.setData({busy:false,liveError:err.message})
+    }
+  },
+  issueResetCode(e){
+    const token=this.session,attempt=this.securityRequest
+    if(!token||!this.data.campusAdmin||!this.data.security?.current||this.data.security.issuing)return
+    const personNo=e.detail.value.personNo
+    if(!/^[0-9]{4,32}$/.test(personNo))return this.setData({'security.issueError':'请输入正确的学号'})
+    const active=()=>!this.unloaded&&this.session===token&&this.securityRequest===attempt&&this.data.security?.current
+    this.setData({'security.issuing':true,'security.issueError':''})
+    wx.showModal({
+      title:'已核对本人证件？',content:'请确认申请人证件上的学号为 '+personNo+'。发码会替换之前的重置码。',confirmText:'确认发码',
+      success:async r=>{
+        if(!active())return
+        try{
+          if(!r.confirm)return
+          const result=await transport.request('/accounts/reset-code',token,{personNo})
+          if(active())wx.showModal({title:'重置码仅展示一次',content:result.code+'\n请当面交给学号尾号 '+personNo.slice(-4)+' 的本人，10 分钟内使用。',showCancel:false,success:()=>{}})
+        }catch(err){
+          if(active())this.setData({'security.issueError':err.message})
+        }finally{
+          if(active())this.setData({'security.issuing':false})
+        }
+      },
+      fail:()=>{if(active())this.setData({'security.issuing':false})}
+    })
+  },
   watchSession(){
     this.stopSessionWatch()
     this.checkSession()
@@ -3215,7 +3279,7 @@ const names={admin:'区域管理员',inspector:'巡检员',worker:'整改员',st
 // Reuse the launch defaults so sign-out clears every live view in one render.
 function initialData(){
   return {
-    maskedPersonNo:'',security:null,help:null,cue:null,noticeTask:null,noticeSummary:null,noticeId:'',personal:null,avatar:'',initial:'',avatarHint:'',campusName:site.name,campusShort:site.campus,messageThrough:null,studentSession:false,studentForm:false,changingPassword:false,passwordHint:'',mapOpen:false,mapChoices:[],routeMapFailed:false,fixPoint:null,fixHint:'',
+    recovering:false,campusAdmin:false,maskedPersonNo:'',security:null,help:null,cue:null,noticeTask:null,noticeSummary:null,noticeId:'',personal:null,avatar:'',initial:'',avatarHint:'',campusName:site.name,campusShort:site.campus,messageThrough:null,studentSession:false,studentForm:false,changingPassword:false,passwordHint:'',mapOpen:false,mapChoices:[],routeMapFailed:false,fixPoint:null,fixHint:'',
     signedOut:false,signingOut:false,logoutHint:'',activeRole:'',roleLabel:'',roleOptions:[],
     workKind:'',workScope:'',workTarget:'',workNested:false,fading:false,messageWriting:false,
     searchActive:false,searchOpen:false,inboxSearch:{},inboxCriteria:{},meter:null,stats:null,inboxOpen:false,liveTab:0,messageBusy:false,messageMore:false,messageError:'',messagePage:0,
@@ -3238,7 +3302,7 @@ function profileState(me,previousScope,choice){
   const enabled=id=>areas.has(id)&&(!activeRole||activeRole===id)
   const admin=enabled('admin'),inspector=enabled('inspector')
   return {
-    maskedPersonNo:me.maskedPersonNo||'',liveName:me.name,initial:Array.from(me.name||'我')[0],unreadCount:me.unreadCount||0,roleOptions,activeRole,
+    campusAdmin:!!me.campusAdmin,maskedPersonNo:me.maskedPersonNo||'',liveName:me.name,initial:Array.from(me.name||'我')[0],unreadCount:me.unreadCount||0,roleOptions,activeRole,
     roleLabel:label(activeRole)||(roleOptions.length===1?roleOptions[0].name:'全部岗位'),
     student:enabled('student'),worker:enabled('worker'),inspector,
     managed:admin&&(!inspector||!!previousScope),dualRole:admin&&inspector,
@@ -4833,6 +4897,7 @@ module.exports={
       return
     }
     if(submitting||scanning||changeForm?.uploading)return
+    if(this.data.recovering)return this.toggleRecovery()
     if(this.data.security)return this.closeSecurity()
     if(this.data.help)return this.closeHelp()
     if(this.data.changingPassword)return this.togglePassword()

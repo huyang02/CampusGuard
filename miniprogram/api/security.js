@@ -7,6 +7,53 @@ function describe(item){
     methodName:item.method==='wechat'?'微信登录':'学号登录',time:local(item.startedAt),until:local(item.expiresAt)}
 }
 module.exports=(clearAccount,initialData)=>({
+  toggleRecovery(){
+    if(!this.data.signedOut||!this.data.studentForm||this.data.busy)return
+    this.setData({recovering:!this.data.recovering,liveError:'',logoutHint:''})
+    wx.pageScrollTo?.({scrollTop:0,duration:0})
+  },
+  async recoverPassword(e){
+    if(!this.data.signedOut||!this.data.recovering||this.data.busy)return
+    const {personNo,code,newPassword,repeat}=e.detail.value
+    let error=''
+    if(!/^[0-9]{4,32}$/.test(personNo)||!/^[0-9]{10}$/.test(code))error='请填写学号和 10 位重置码'
+    else if(!newPassword?.trim()||newPassword.length<15)error='新密码至少 15 位'
+    else if(newPassword!==repeat)error='两次输入的新密码不一致'
+    if(error)return this.setData({liveError:error})
+    this.setData({busy:true,liveError:''})
+    try{
+      await transport.request('/sessions/recover',null,{personNo,code,newPassword})
+      if(this.unloaded)return
+      this.setData({busy:false,recovering:false})
+      wx.showToast({title:'密码已重置，请登录',icon:'none'})
+    }catch(err){
+      if(!this.unloaded)this.setData({busy:false,liveError:err.message})
+    }
+  },
+  issueResetCode(e){
+    const token=this.session,attempt=this.securityRequest
+    if(!token||!this.data.campusAdmin||!this.data.security?.current||this.data.security.issuing)return
+    const personNo=e.detail.value.personNo
+    if(!/^[0-9]{4,32}$/.test(personNo))return this.setData({'security.issueError':'请输入正确的学号'})
+    const active=()=>!this.unloaded&&this.session===token&&this.securityRequest===attempt&&this.data.security?.current
+    this.setData({'security.issuing':true,'security.issueError':''})
+    wx.showModal({
+      title:'已核对本人证件？',content:'请确认申请人证件上的学号为 '+personNo+'。发码会替换之前的重置码。',confirmText:'确认发码',
+      success:async r=>{
+        if(!active())return
+        try{
+          if(!r.confirm)return
+          const result=await transport.request('/accounts/reset-code',token,{personNo})
+          if(active())wx.showModal({title:'重置码仅展示一次',content:result.code+'\n请当面交给学号尾号 '+personNo.slice(-4)+' 的本人，10 分钟内使用。',showCancel:false,success:()=>{}})
+        }catch(err){
+          if(active())this.setData({'security.issueError':err.message})
+        }finally{
+          if(active())this.setData({'security.issuing':false})
+        }
+      },
+      fail:()=>{if(active())this.setData({'security.issuing':false})}
+    })
+  },
   watchSession(){
     this.stopSessionWatch()
     this.checkSession()
