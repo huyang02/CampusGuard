@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; script-src 'unsafe-inline'; form-action 'none'">
+<title>巡检排班 · CampusGuard 交互评审</title>
+<style>
+:root{--ink:#191b21;--sub:#606673;--line:#e6e8ec;--paper:#f3f4f6;--green:#126b53;--blue:#2259ac;--amber:#97450c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.55 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+h1,h2,h3,p{margin:0}
+h1{font-size:30px}h2{font-size:19px}h3{font-size:15px}
+small,.muted{color:var(--sub)}small{font-size:12px}
+button,select,input{color:inherit;font:inherit;border:1px solid #d8dbe1;border-radius:10px;background:white;min-height:36px;padding:6px 12px}
+button,select{cursor:pointer}
+button{font-weight:550;transition:background-color .16s,transform .16s}
+button:hover{background:#f0f2f5}
+button:active{transform:scale(.97)}
+:focus-visible{outline:3px solid #2968c3;outline-offset:2px}
+.primary{background:var(--ink);color:white;border:0;border-radius:24px;padding:10px 20px}
+.primary:hover{background:#383d47}
+.flex,.bar,header,.pill{display:flex;align-items:center;gap:10px}
+.bar{justify-content:space-between;flex-wrap:wrap}
+.wrap{flex-wrap:wrap}
+header{background:#ffffffd9;backdrop-filter:blur(18px);padding:14px 3%;min-height:64px;flex-wrap:wrap}
+.brand{font-size:18px;letter-spacing:-.5px}
+.avatar,.logo{display:grid;place-items:center;border-radius:50%;background:#e5e9f0;width:32px;height:32px;font-weight:600}
+.logo{border-radius:10px;background:var(--ink)}
+.icon{width:18px;height:18px;background-size:contain;background-repeat:no-repeat;display:inline-block;vertical-align:middle}
+.logo .icon{filter:brightness(0) invert(1);width:22px;height:22px}
+.spacer{flex:1}
+.tag{font-size:12px;padding:4px 10px;border-radius:8px;background:#f0f2f5;color:#565d68}
+main{width:94%;max-width:1660px;margin:0 auto}
+.title{margin:28px 0 20px}
+.title p{margin-top:3px}
+.workspace{display:grid;grid-template-columns:minmax(0,1fr) clamp(304px,24vw,380px);gap:20px;align-items:start}
+.panel,dialog{border:1px solid var(--line);border-radius:22px;background:white;box-shadow:0 4px 14px #27364c05}
+.panel{min-width:0}
+.tools{padding:18px 20px;border-bottom:1px solid var(--line)}
+.tools h2{font-size:17px;margin-right:6px}
+.arrow{padding:0;width:34px;min-height:34px;border-radius:50%}
+.prev{rotate:180deg}
+.segment{padding:3px;background:#eef0f3;border-radius:22px;gap:2px}
+.segment button{background:transparent;border:0;border-radius:20px;min-height:30px;padding:4px 14px;font-size:13px;color:var(--sub)}
+.segment [aria-pressed=true]{background:var(--ink);color:white}
+.calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-template-rows:auto repeat(4,minmax(108px,auto));padding:0 10px}
+.day{display:grid;grid-row:span 5;grid-template-rows:subgrid;padding:14px 6px 12px;min-width:0;border-right:1px solid #eff0f3}
+.day:last-child{border:none}
+.date{text-align:center;color:var(--sub);margin-bottom:14px;font-size:12px}
+.date b{display:block;margin:5px auto 0;line-height:32px;width:32px;border-radius:50%;font-size:17px;color:var(--ink)}
+.today{background:#fafbfc}
+.today b{background:var(--ink);color:white}
+.slot{min-height:108px;padding:5px 0;border-top:1px dashed #e7e9ee}
+.shift{display:block;text-align:left;position:relative;width:100%;border:0;border-radius:11px;padding:9px 8px;background:var(--tint);font-size:12px;font-weight:500}
+.shift:hover,.record:hover{box-shadow:inset 0 0 0 1px var(--tone);background:var(--tint)}
+.shift+.shift{margin-top:6px}
+.shift[aria-pressed=true],.record[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--tone);background:var(--tint)}
+.shift strong,.shift span{display:block}
+.shift strong{font-size:14px;margin:3px 0}
+.shift em,.state{font-style:normal;color:var(--tone);font-weight:600;font-size:12px}
+.shift em{display:block;margin-top:4px}
+.done{--tone:var(--green);--tint:#e9f6ef}
+.active{--tone:var(--blue);--tint:#e6efff}
+.late{--tone:var(--amber);--tint:#fff1e4}
+.wait{--tone:#555f70;--tint:#f2f4f7}
+.state:before,.shift em:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;background:currentColor;vertical-align:1px}
+.legend{border-top:1px solid var(--line);padding:14px 20px;gap:18px}
+.pill{padding:5px 10px;border-radius:20px;background:var(--tint)}
+#detail{padding:22px}
+#detail h2{margin:16px 0 3px;font-size:22px}
+#detail h3{margin:18px 0 10px}
+.progress{background:#f5f6f8;padding:15px;border-radius:14px;margin:18px 0}
+.progress strong{font-size:24px}
+.track{display:flex;gap:4px;margin:9px 0}
+.track i{flex:1;background:#dde2e9;height:6px;border-radius:5px}
+.track .filled{background:var(--green)}
+ol{padding:0;margin:0;list-style:none}
+li{position:relative;padding:10px 0;display:flex;align-items:center;gap:10px}
+li+li:before{content:"";position:absolute;left:12px;top:-12px;height:24px;border-left:1px solid #d7dde4}
+li b{display:grid;place-items:center;z-index:1;width:25px;line-height:25px;border-radius:50%;background:var(--tint);color:var(--tone);font-size:12px}
+li small{margin-left:auto;color:var(--tone)}
+.event{border-top:1px solid var(--line);margin-top:12px;padding-top:14px}
+.record{display:grid;grid-template-columns:1fr 1.7fr 1fr 1fr .8fr 1fr;align-items:center;width:100%;gap:6px;padding:14px 16px;border:0;border-radius:10px;text-align:left;font-weight:500}
+.record+.record{border-top:1px solid var(--line)}
+.records{padding:8px}
+.blank{text-align:center;padding:76px 12px;color:var(--sub)}
+.blank p{margin:10px 0}
+#note{color:var(--green);margin-bottom:12px}
+#note:empty{display:none}
+footer{margin:14px 0 24px;color:var(--sub);font-size:12px}
+dialog{width:min(540px,95%);max-height:92dvh;padding:24px;color:inherit}
+dialog::backdrop{background:#11182755}
+form{display:grid;gap:16px;margin-top:18px}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+label{display:grid;gap:5px;font-size:13px;min-width:0}
+input,select{min-width:0}
+fieldset{margin:0;border:1px solid var(--line);border-radius:12px;padding:10px}
+legend{font-size:13px}
+#days label{display:flex;align-items:center}
+#days input{min-height:auto;accent-color:var(--ink)}
+.info{padding:14px;border-radius:12px;background:var(--paper);line-height:1.9;overflow-wrap:anywhere}
+.error{color:#ad351b}
+[hidden]{display:none!important}
+dialog[open],.enter{animation:appear .18s ease-out}
+@keyframes appear{from{opacity:0}to{opacity:1}}
+@media(min-width:1500px){.shift{padding:12px;font-size:13px}.slot{min-height:120px}}
+@media(max-width:1220px){.workspace{grid-template-columns:1fr}#detail{display:grid;grid-template-columns:1fr 1fr;gap:28px}#detail h3{margin-top:0}}
+@media(max-width:840px){main{width:95%}.calendar{grid-template-columns:1fr}.day{border:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:8px}.date{grid-column:1/-1;text-align:left;margin:0}.date b{display:inline-block;text-align:center;margin-left:6px}.slot{min-height:auto;border:0;padding:0}.slot:empty{display:none}#detail{display:block}#detail h3{margin-top:14px}.record{grid-template-columns:1fr 1.6fr 1fr;font-size:13px}.tools{padding:14px}.tools h2{font-size:15px}.context{display:none}.title{margin-top:18px}.legend{gap:10px}dialog{padding:18px}}
+#return{display:none}
+@media(max-width:1220px){#return{display:block;margin-bottom:12px}}
+@media(max-width:840px){.calendar{grid-template-rows:auto}.day{grid-row:auto;grid-template-rows:auto}}
+@media(prefers-reduced-motion:reduce){*,dialog[open],.enter{transition:none;animation:none}button:active{transform:none}}
+/* MIT License
+
+Copyright (c) 2026 Keyline Icons
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE. */
+.chevron-right{background-image:url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMTcxNzFiIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS13aWR0aD0iMiIgZD0iTTkgNkwxNSAxMkw5IDE4Ii8+PC9zdmc+)}
+.shield-check{background-image:url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMTcxNzFiIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS13aWR0aD0iMiIgZD0iTTggMTJMMTAuNjY3IDE1TDE2IDlNNS4xODMgNS4xNjhDNy44MyA0Ljg1NCA5LjgzIDMuNTMyIDExLjAyNCAyLjM3M0MxMS41MzcgMS44NzYgMTIuNDYzIDEuODc2IDEyLjk3NiAyLjM3M0MxNC4xNyAzLjUzMiAxNi4xNyA0Ljg1NCAxOC44MTcgNS4xNjhDMTkuNDY3IDUuMjQ2IDIwIDUuNzUxIDIwIDYuMzgzVjEyLjU3MUMyMCAxNC4zNDUgMTkuNzExIDE2LjE1MSAxOC42MTIgMTcuNTczQzE3LjQxIDE5LjEyOCAxNS41MDMgMjAuODcgMTIuODMgMjEuODUyQzEyLjI5NCAyMi4wNDkgMTEuNzA2IDIyLjA0OSAxMS4xNyAyMS44NTJDOC40OTcgMjAuODcgNi41OSAxOS4xMjggNS4zODggMTcuNTczQzQuMjg5IDE2LjE1MSA0IDE0LjM0NSA0IDEyLjU3MVY2LjM4M0M0IDUuNzUxIDQuNTMzIDUuMjQ2IDUuMTgzIDUuMTY4WiIvPjwvc3ZnPg==)}
+
+</style>
+</head>
+<body>
+<header>
+  <span class="logo"><i class="icon shield-check"></i></span><strong class="brand">CampusGuard</strong>
+  <span class="tag">交互样稿</span><span class="spacer"></span>
+  <span class="context">江苏科技大学 · 梦溪校区　 / 　区域管理员</span><span class="avatar">周</span>
+</header>
+<main>
+  <div class="bar title">
+    <div><h1>巡检排班</h1><p id="summary" class="muted"></p></div>
+    <button class="primary" id="new">＋　新建计划</button>
+  </div>
+  <div id="note" role="status"></div>
+  <div class="workspace">
+    <section class="panel" aria-label="排班工作区">
+      <div class="bar tools">
+        <div class="flex wrap">
+          <h2 id="week"></h2>
+          <button class="arrow" id="prev" aria-label="上一周"><i class="icon chevron-right prev"></i></button>
+          <button class="arrow" id="next" aria-label="下一周"><i class="icon chevron-right"></i></button>
+          <button id="today">本周</button>
+        </div>
+        <div class="flex wrap">
+          <select id="area" aria-label="管理范围"><option value="">全部楼栋</option><option value="B">综合楼 B</option><option value="C">综合楼 C</option></select>
+          <div class="flex segment"><button id="grid">周历</button><button id="list">列表</button></div>
+        </div>
+      </div>
+      <div id="board"></div>
+      <div class="flex wrap legend" id="legend"></div>
+    </section>
+    <aside id="detail" class="panel" tabindex="-1" aria-label="班次详情" aria-live="polite"></aside>
+  </div>
+  <footer>模拟时间　2030 年 1 月 9 日 15:30（北京时间）　·　使用虚构班次，刷新即恢复，不会向微信发布任务。</footer>
+</main>
+<dialog id="editor" aria-labelledby="heading">
+  <div class="bar"><h2 id="heading">新建计划</h2><button type="button" class="arrow" id="close" aria-label="关闭">×</button></div>
+  <form id="form">
+    <div id="settings">
+      <div class="fields">
+        <label>巡检范围<select id="place"><option value="B">综合楼 B</option><option value="C">综合楼 C</option></select></label>
+        <label>负责人<select id="owner"></select></label>
+        <label>频次<select id="repeat"><option value="once">单次</option><option value="weekly">每周</option></select></label>
+        <label>开始日<input id="start" type="date" required min="2000-01-01" max="2099-12-31"></label>
+        <label>开始时间<input type="time" id="begin" value="23:30" required></label>
+        <label>结束时间<input type="time" id="end" value="00:30" required></label>
+      </div>
+      <fieldset id="cycle" hidden><legend>每周执行日</legend>
+        <div id="days" class="flex wrap"></div>
+        <label>截止日（含当日，单次发布最多 31 天）<input type="date" id="until" min="2000-01-01" max="2099-12-31"></label>
+      </fieldset>
+      <div class="info" id="route"></div>
+    </div>
+    <div id="check" class="info" hidden></div>
+    <p id="error" class="error" role="alert" hidden></p>
+    <div class="bar"><button type="button" id="back">取消</button><button class="primary" id="submit">核对计划</button></div>
+  </form>
+</dialog>
+<script>
+'use strict'
+const $ = id => document.getElementById(id)
+const DAY = 86400000
+const base = Date.UTC(2030, 0, 7)
+const now = base + 2 * DAY + (15 * 60 + 30) * 60000
+const weekdays = '一二三四五六日'
+const states = {done:'已完成', active:'进行中', late:'已逾期', wait:'待巡检'}
+const routes = {
+  B: {version:3, owners:['林清','陈宇'], points:['一层 · 东门大厅','二层 · 消防栓','三层 · 西楼梯口','四层 · 安全出口']},
+  C: {version:2, owners:['许悦','方宁'], points:['一层 · 南门大厅','二层 · 配电间','三层 · 北楼梯口']}
+}
+const iso = date => new Date(date).toISOString().slice(0,10)
+const md = date => iso(date).slice(5).replace('-', '/')
+const weekday = date => (new Date(date).getUTCDay()+6)%7
+const stamp = (date,time) => Date.parse(iso(date)+'T'+time+':00Z')
+const range = t => t.begin+'–'+(t.end<t.begin?'次日 ':'')+t.end
+const label = t => '综合楼 '+t.area
+const shifts = []
+let week = base, selected, view = 'grid'
+function add(date,area,owner,begin,end,checked=0){
+  const total = routes[area].points.length
+  const start = stamp(date,begin)
+  const due = stamp(date,end)+(end<begin?DAY:0)
+  const state = checked===total?'done':due<now?'late':checked?'active':'wait'
+  const item = {id:1001+shifts.length,date,area,owner,begin,end,checked,total,start,due,state}
+  shifts.push(item)
+  return item
+}
+for(let day=0;day<7;day++){
+  const date = base+day*DAY
+  const morning = day%2?'C':'B'
+  const afternoon = day%2?'B':'C'
+  add(date,morning,routes[morning].owners[0],'08:00','09:00',day<=2?routes[morning].points.length:0)
+  if(day!==5){
+    const area = day===2?'B':afternoon
+    const task = add(date,area,routes[area].owners[1],'14:00','16:00',day<2?routes[area].points.length:day===2?2:0)
+    if(day===2) selected=task
+  }
+  if(day!==6) add(date,morning,routes[morning].owners[1],'18:00','19:00',day===0?4:day===1?1:0)
+  if([0,3,5].includes(day)) add(date,'C','许悦','22:30','00:30',day===0?3:0)
+}
+function animate(el){
+  el.classList.remove('enter')
+  void el.offsetWidth
+  el.classList.add('enter')
+}
+function detail(t){
+  const panel = $('detail')
+  if(!t){
+    panel.innerHTML='<div class="blank">暂无可查看的班次</div>'
+    return
+  }
+  const route = routes[t.area]
+  const next = route.points[t.checked]
+  const event = {done:'全部点位已实查', active:'已完成第 '+t.checked+' 站实查',late:'班次到期，仍有未查点位', wait:'已发布，等待巡检'}[t.state]
+  panel.innerHTML = `
+    <div>
+      <button id="return">返回已选班次</button>
+      <div class="bar"><span class="muted">班次详情　#${t.id}</span><span class="state pill ${t.state}">${states[t.state]}</span></div>
+      <h2>${label(t)} · 安全巡检</h2>
+      <p>${md(t.date)} 周${weekdays[weekday(t.date)]}　${range(t)}</p>
+      <p class="muted">负责人　${t.owner}　 ·　路线 v${route.version}</p>
+      <div class="progress">
+        <div class="bar"><b>实查进度</b><span><strong>${t.checked}</strong> / ${t.total} 点</span></div>
+        <div class="track">${route.points.map((_,i)=>'<i class="'+(i<t.checked?'filled':'')+'"></i>').join('')}</div>
+        ${next?'下一站　'+next:'本班次已完成'}
+      </div>
+    </div>
+    <div>
+      <h3>巡检路线</h3>
+      <ol>${route.points.map((p,i)=>{
+        const state = i<t.checked?'done':t.state==='late'?'late':i===t.checked && t.state==='active'?'active':'wait'
+        return `<li class="${state}"><b>${i<t.checked?'✓':i+1}</b>${p}<small>${i<t.checked?'正常':state==='active'?'下一站':states[state]}</small></li>`
+      }).join('')}</ol>
+      <div class="event"><small>最近事件</small><p>${event}</p></div>
+    </div>`
+  $('return').onclick=()=>$('board').querySelector('[aria-pressed=true]').focus()
+  animate(panel)
+}
+function card(t){
+  const common = `data-id="${t.id}" aria-pressed="${selected===t}"`
+  if(view==='list')return `<button class="record ${t.state}" ${common}>
+    <span>${md(t.date)} 周${weekdays[weekday(t.date)]}</span><span>${range(t)}</span><strong>${label(t)}</strong>
+    <span>${t.owner}</span><span>${t.checked}/${t.total} 点</span><span class="state">${states[t.state]}</span></button>`
+  return `<button class="shift ${t.state}" ${common} aria-label="${md(t.date)} ${range(t)} ${label(t)} ${t.owner} ${states[t.state]} 已查${t.checked}共${t.total}点">
+    <span>${range(t)}</span><strong>${label(t)}</strong><span>${t.owner} · ${t.checked}/${t.total} 点</span><em>${states[t.state]}</em></button>`
+}
+function render(){
+  $('note').textContent=''
+  const area = $('area').value
+  const rows = shifts.filter(t=>t.date>=week && t.date<week+7*DAY && (!area||t.area===area)).sort((a,b)=>a.start-b.start)
+  if(!rows.includes(selected)) selected = rows.find(t=>t.state==='active')||rows.find(t=>t.state==='late')||rows[0]
+  const count = key => rows.filter(t=>t.state===key).length
+  const end = week+6*DAY
+  $('week').textContent = iso(week).slice(0,4)+' 年 '+md(week)+' – '+(iso(week).slice(0,4)===iso(end).slice(0,4)?md(end):iso(end))
+  $('summary').textContent = '当周共 '+rows.length+' 班　·　已完成 '+count('done')+' 班　·　逾期未完成 '+count('late')+' 班'
+  $('legend').innerHTML = Object.entries(states).map(([key,name])=>`<span class="state ${key}">${name} ${count(key)}</span>`).join('')
+  for(const id of ['grid','list']) $(id).setAttribute('aria-pressed',id===view)
+  const board = $('board')
+  if(!rows.length) board.innerHTML='<div class="blank"><h3>这一周还没有班次</h3><p>可切换日期或新建巡检计划</p><button id="reset">回到本周</button></div>'
+  else if(view==='list') board.innerHTML='<div class="records">'+rows.map(card).join('')+'</div>'
+  else board.innerHTML='<div class="calendar">'+Array.from(weekdays,(name,i)=>{
+    const date = week+i*DAY
+    const day = rows.filter(t=>t.date===date)
+    const today = date===base+2*DAY
+    const times=['00:00','12:00','17:00','21:00','24:00']
+    return `<section class="day ${today?'today':''}"><div class="date">周${name}${today?' · 今天':''}<b>${iso(date).slice(-2)}</b></div>
+      ${times.slice(0,4).map((time,j)=>'<div class="slot">'+day.filter(t=>t.begin>=time&&t.begin<times[j+1]).map(card).join('')+'</div>').join('')}</section>`
+  }).join('')+'</div>'
+  animate(board)
+  detail(selected)
+}
+$('board').onclick = e=>{
+  if(e.target.id==='reset'){week=base;render();$('today').focus();return}
+  const button=e.target.closest('[data-id]')
+  if(!button)return
+  selected=shifts.find(t=>t.id===Number(button.dataset.id))
+  $('board').querySelector('[aria-pressed=true]').setAttribute('aria-pressed',false)
+  button.setAttribute('aria-pressed',true)
+  detail(selected)
+  if(matchMedia('(max-width:1220px)').matches) $('return').focus()
+}
+$('prev').onclick=()=>{week-=7*DAY;render()}
+$('next').onclick=()=>{week+=7*DAY;render()}
+$('today').onclick=()=>{week=base;render()}
+$('area').onchange=render
+for(const id of ['grid','list']) $(id).onclick=()=>{if(view!==id){view=id;render()}}
+render()
+
+// 以 UTC 做无时区的日历运算，样稿所有输入和显示均为北京时间。
+let pending, dirty
+$('days').innerHTML=Array.from(weekdays,(day,i)=>`<label><input type="checkbox" value="${i}" ${i===0||i===2?'checked':''}>周${day}</label>`).join('')
+function updateRoute(){
+  const area=$('place').value
+  const route=routes[area]
+  $('owner').innerHTML=route.owners.map(name=>'<option>'+name+'</option>').join('')
+  $('route').textContent='综合楼 '+area+' · 安全巡检 v'+route.version+'　消防检查 v2　｜　'+route.points.join(' → ')
+}
+function edit(){
+  pending=null
+  $('settings').hidden=false
+  $('check').hidden=$('error').hidden=true
+  $('heading').textContent='新建计划'
+  $('back').textContent='取消'
+  $('submit').textContent='核对计划'
+}
+$('new').onclick=()=>{
+  $('form').reset()
+  $('place').value=$('area').value||'B'
+  $('start').value=iso(week===base?base+2*DAY:week)
+  $('until').value=iso(week+6*DAY)
+  $('cycle').hidden=true
+  dirty=false
+  edit()
+  updateRoute()
+  $('editor').showModal()
+  $('place').focus()
+}
+$('place').onchange=updateRoute
+$('repeat').onchange=()=>{$('cycle').hidden=$('repeat').value==='once'}
+$('form').oninput=()=>{dirty=true;$('error').hidden=true}
+function closeEditor(){
+  if(!dirty||confirm('放弃本次未发布的计划？')) $('editor').close()
+}
+$('close').onclick=closeEditor
+$('editor').oncancel=e=>{e.preventDefault();closeEditor()}
+$('back').onclick=()=>{if(pending){edit();$('place').focus()}else closeEditor()}
+function invalid(field,message){
+  $('error').textContent=message
+  $('error').hidden=false
+  $(field).focus()
+}
+$('form').onsubmit=e=>{
+  e.preventDefault()
+  if(pending){
+    const {dates,area,owner,begin,end}=pending
+    pending=null
+    const result=dates.map(date=>add(date,area,owner,begin,end))
+    selected=result[0]
+    week=selected.date-weekday(selected.date)*DAY
+    $('area').value=area
+    $('editor').close()
+    render()
+    $('note').textContent='已模拟发布 '+result.length+' 班，已筛选综合楼 '+area+'。任务编号 '+result.map(t=>'#'+t.id).join('、')
+    $('board').querySelector('[aria-pressed=true]').focus()
+    return
+  }
+  const area=$('place').value, owner=$('owner').value
+  const begin=$('begin').value,end=$('end').value
+  const start=$('start').valueAsNumber
+  const weekly=$('repeat').value==='weekly'
+  const last=weekly?$('until').valueAsNumber:start
+  if(begin===end)return invalid('end','起止时间不能相同')
+  if(!Number.isFinite(last)||last<start||last-start>=31*DAY)return invalid('until','区间须含 1 至 31 个日历日')
+  const dates=[],conflicts=[]
+  for(let date=start;date<=last;date+=DAY){
+    if(weekly&&!$('days').querySelectorAll('input')[weekday(date)].checked)continue
+    dates.push(date)
+    const from=stamp(date,begin),to=stamp(date,end)+(end<begin?DAY:0)
+    for(const other of shifts){
+      if(other.owner===owner && other.start<to && other.due>from)conflicts.push('#'+other.id+' '+md(other.date)+' '+range(other))
+    }
+  }
+  if(!dates.length)return invalid('until','区间内没有符合条件的执行日，请调整日期或星期')
+  pending={dates,area,owner,begin,end}
+  dirty=true
+  $('heading').textContent='核对计划'
+  $('settings').hidden=true
+  $('check').hidden=false
+  $('check').innerHTML=`<strong>预计 ${dates.length} 班 · ${owner} · ${range(pending)}</strong>
+    <p>${$('route').textContent}</p><p>发布区间　${iso(start)} 至 ${iso(last)}</p>
+    <p>开始日　${dates.map(iso).join('、')}</p>
+    ${conflicts.length?'<p class="error">该负责人有重叠班次，请核对　'+conflicts.join('、')+'</p>':''}
+    <small>本次只更新当前样稿，刷新后清除。</small>`
+  $('back').textContent='返回修改'
+  $('submit').textContent='模拟发布'
+  $('back').focus()
+}
+</script>
+</body>
+</html>
