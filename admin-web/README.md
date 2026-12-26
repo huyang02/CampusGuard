@@ -1,6 +1,6 @@
-# CampusGuard 管理端 · W1
+# CampusGuard 管理端 · W2
 
-本机入口为 [巡检班次](http://127.0.0.1:8080/admin/index.html)。从仓库根目录运行以下命令。使用后台账号登录，微信和学号会话独立。当前可按开始周、班次所属区域和状态查询，浏览每页 10 个班次。点选班次可看辖区实查、每站负责人、异常标记、调度说明和检查标准。当前只读。创建与发布计划归入 W2。
+本机入口为 [巡检班次](http://127.0.0.1:8080/admin/index.html)。从仓库根目录运行以下命令。使用后台账号登录，微信和学号会话独立。当前可按开始周、班次所属区域和状态查询，浏览每页 10 个班次。点选班次可看辖区实查、每站负责人、异常标记、调度说明和检查标准。原只读账号仍只显示班次。具备计划权限的账号可从右上角「巡检计划」进入排班。
 
 ## 已开通的本机账号
 
@@ -9,6 +9,21 @@
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/copy-web-password.ps1
 ```
+
+### 排班测试员
+
+本机演示库已开通时，账号为 `campus-planner`。使用下面的命令复制该账号的密码。不带 -Planner 时仍复制原只读账号的密码。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/copy-web-password.ps1 -Planner
+```
+
+1. 登录后点击「巡检计划 → 新建计划」。选择计划区域和该区域的巡检员。已有启用路线时选择路线和当前版本。没有路线时可直接添加点位、选模板、调整顺序。点位与模板须在计划区域及其下级范围内。
+2. **本机 C14 示例**　选择 C14 宿舍，指定有该区域巡检岗位的本人账号，输入容易识别的班次名称。单次选开始日期和时间，选择已有点位和检查模板。点「保存草稿」后只生成计划。刷新页面仍可在列表找到。发布前注意这一步之后的操作将写入实际开发库。
+3. 核对负责人、跨日提示、站点顺序和模板版本。每周计划可分段发布，单次含首尾最多 31 天。点「核对发布」检查匹配日期和其他计划中的重叠班次。点「确认发布」后按回执里的任务编号查看具体班次。补发时已存在的任务沿用原编号，已取消的班次不会恢复。
+4. 微信开发者工具用 pages/home/index 和 mode=live，切换到对应巡检员，选择班次开始日并下拉刷新。按任务编号、时间和站点顺序核对。排班发布不触发微信订阅消息。结束时刻早于开始时刻时，按次日结束。
+5. 暂停计划仅停止后续生成，已有班次保留。取消单班需要该班次未实查且仍待执行或进行中。两种操作都必须填原因，当前没有恢复入口。需要测试变更时使用独立批次。
+6. 超时后保留页面和原输入，再点原按钮会复用同一请求号。刷新或退出会丢失内存中的请求号，此时先核对已保存的计划和班次。冲突后刷新重读版本。现阶段不支持修改已保存的草稿或恢复已暂停的计划。
 
 ## 首次搭建
 
@@ -29,16 +44,31 @@ $account = Read-Host 'Verified internal campus account ID'
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/init-web-local.ps1 -AccountId $account -Username campus-reader
 ```
 
+W2 不新增业务表。新的本机演示库如需专用排班账号，先完成 W1 只读登录，再经维护人员确认执行以下命令一次。脚本只适用于名为「演示校区」的本机开发库，创建独立校园测试档案、若依账号、角色及菜单记录。不会更改原账号，也不绑定微信或设置学号密码。已有排班权限配置时请核对当前角色，避免重复导入。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/init-web-planner.ps1
+```
+
+| 后台权限 | 允许操作 |
+|---|---|
+| campus:task:read | 登录基础权限，读取辖区班次与点位 |
+| campus:plan:read | 查询计划、路线版本、可选巡检员、模板、点位和重叠候选 |
+| campus:plan:create | 保存新草稿，另需计划查询权限 |
+| campus:plan:publish | 发布、补发，另需计划查询权限 |
+| campus:plan:pause | 暂停已启用计划，另需计划查询权限 |
+| campus:task:cancel | 取消辖区内符合条件的班次 |
+
 确认 8080 空闲后按[本机启动说明](../server/README.md)启动。修改 Vue 时可另开终端运行 `npm.cmd run dev --prefix admin-web`，按终端的 /admin/ 地址访问。只在 127.0.0.1 调试。Vite 仅代理 /api/admin/。正式部署前需另做 HTTPS 和访问控制评审，当前不支持局域网或公网管理登录。
 
 ## 登录与查询约定
 
-[管理端 OpenAPI 1.0.0](../docs/admin-openapi.json) 共 7 项，引用[移动端契约](../docs/openapi.json)中的班次与区域结构。统一前缀 /api/admin/v1。所有 ID 在响应中按字符串传递。
+[管理端 OpenAPI 1.1.0](../docs/admin-openapi.json) 共 19 项，引用[移动端契约](../docs/openapi.json)中的班次与区域结构。统一前缀 /api/admin/v1。所有 ID 在响应中按字符串传递。
 
 1. GET /csrf，保留同源 Cookie，将 token 作为 X-CSRF-TOKEN 请求头。POST /sessions 使用表单 username、password。凭据错误、未映射、无权限统一返回 401。同名失败 5 次后 10 分钟窗口内返回 429。成功返回 204，并更新会话标识。
 2. GET /me 返回显示名、管理辖区和功能权限。GET /areas 分页读取可选区域。GET /tasks 使用 from、to，含首尾不超过 31 个日历日，支持 page、size、areaId、status、overdue。按北京时间开始日归属。查询区域精确匹配班次所属区域，跨楼班次可选全部授权区域查找。GET /tasks/{id} 仅返回当前可见点位。切换条件丢弃旧响应。
 3. 退出前重新 GET /csrf，再 POST /sessions/logout。空闲超时 30 分钟，服务重启后重登。每次业务请求重查用户、角色、菜单、校园映射及辖区。权限撤销后的请求清除旧视图。即使是若依超级管理员，也必须显式映射并拥有功能授权与校园辖区。
-4. 管理会话保存在服务器内存，限本机。Web 登录不替换移动令牌。W1 暂无多浏览器接管、找回管理密码、操作审计或写接口。已有 QA 批次保持不变。
+4. 管理会话保存在服务器内存，限本机。Web 登录不替换移动令牌。排班操作沿用原请求日志、版本和任务事件。暂未提供多浏览器接管、找回管理密码或独立审计页面。已有 QA 批次保持不变。
 
 ## 回归
 
@@ -49,7 +79,7 @@ npm.cmd install --prefix .vendor/browser playwright-core@1.66.1
 node tools/verify-mysql.cjs --campus --contract --web --web-browser
 ```
 
-覆盖登录前拒绝、CSRF、错误凭据、登录限流、会话轮换、撤权、跨区列表和详情、跨岗隐藏、手机会话共存、点位交接、翻周和空态、筛选、刷新及退出。截图保存在 .vendor/web-live-宽度.png，仅使用隔离样例。
+覆盖登录前拒绝、CSRF、错误凭据、登录限流、会话轮换、撤权、跨区列表和详情、跨岗隐藏、手机会话共存、点位交接、翻周和空态、筛选、刷新及退出。[排班用例](../tools/verify-planning.cjs)另测路线换版、重复请求、跨端任务核对、暂停和取消。浏览器验证跨日发布、点位自选、回执回跳及补发。截图保存在 .vendor/web-live-宽度.png 和 .vendor/plan-*.png，仅使用隔离样例。
 
 ## 已引入依赖
 

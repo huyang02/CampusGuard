@@ -1,0 +1,113 @@
+package cn.campusguard;
+
+import cn.campusguard.AdminAccounts.Identity;
+import cn.campusguard.MobileApi.Problem;
+import cn.campusguard.PlanningInputs.*;
+import jakarta.servlet.http.HttpSession;
+import jakarta.validation.Valid;
+import java.time.LocalDate;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping(AdminSecurity.ROOT)
+@Transactional(readOnly=true)
+class AdminPlanning {
+    private final AdminApi admin;
+    private final Planning planning;
+    private final PlanQueries queries;
+    private final PointCatalog catalog;
+
+    AdminPlanning(AdminApi admin,Planning planning,PlanQueries queries,PointCatalog catalog) {
+        this.admin=admin;
+        this.planning=planning;
+        this.queries=queries;
+        this.catalog=catalog;
+    }
+
+    private long require(Identity who,HttpSession session,String action) {
+        if(!"plan:read".equals(action)) catalog.lock(who.account());
+        var rights=admin.me(who,session).permissions();
+        if(!rights.contains("campus:"+action) ||
+                (action.startsWith("plan:")&&!rights.contains("campus:plan:read")))
+            throw new Problem(403,"PERMISSION_REQUIRED","当前账号没有此排班权限");
+        return who.account();
+    }
+
+    @GetMapping("/assignees")
+    public Object assignees(@AuthenticationPrincipal Identity who,HttpSession session,@RequestParam long areaId,
+            @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="100") int size) {
+        return planning.assignees(require(who,session,"plan:read"),areaId,"inspector",page,size);
+    }
+
+    @GetMapping("/routes")
+    public Object routes(@AuthenticationPrincipal Identity who,HttpSession session,
+            @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="100") int size) {
+        return planning.routes(require(who,session,"plan:read"),null,page,size);
+    }
+
+    @GetMapping("/routes/{id}")
+    public Object route(@AuthenticationPrincipal Identity who,HttpSession session,@PathVariable long id,
+            @RequestParam(required=false) Integer version) {
+        return planning.routeDetail(require(who,session,"plan:read"),id,version);
+    }
+
+    @GetMapping("/points")
+    public Object points(@AuthenticationPrincipal Identity who,HttpSession session,
+            @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="100") int size) {
+        return catalog.points(require(who,session,"plan:read"),null,null,page,size);
+    }
+
+    @GetMapping("/templates")
+    public Object templates(@AuthenticationPrincipal Identity who,HttpSession session,
+            @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="100") int size) {
+        return queries.list(require(who,session,"plan:read"),null,page,size,false);
+    }
+
+    @GetMapping("/plans")
+    public Object plans(@AuthenticationPrincipal Identity who,HttpSession session,
+            @RequestParam(required=false) Long areaId,
+            @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="20") int size) {
+        return queries.list(require(who,session,"plan:read"),areaId,page,size,true);
+    }
+
+    @GetMapping("/plans/{id}")
+    public Object detail(@AuthenticationPrincipal Identity who,HttpSession session,@PathVariable long id) {
+        return queries.detail(require(who,session,"plan:read"),id);
+    }
+
+    @GetMapping("/plans/{id}/overlaps")
+    public Object overlaps(@AuthenticationPrincipal Identity who,HttpSession session,@PathVariable long id,
+            @RequestParam LocalDate from,@RequestParam LocalDate to) {
+        return queries.overlaps(require(who,session,"plan:read"),id,from,to);
+    }
+
+    @PostMapping("/plans")
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public Object create(@AuthenticationPrincipal Identity who,HttpSession session,@Valid @RequestBody Plan input) {
+        return planning.plan(require(who,session,"plan:create"),input);
+    }
+
+    @PostMapping("/plans/{id}/publish")
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public Object publish(@AuthenticationPrincipal Identity who,HttpSession session,@PathVariable long id,
+            @Valid @RequestBody Publish input) {
+        return planning.publish(require(who,session,"plan:publish"),id,input);
+    }
+
+    @PostMapping("/plans/{id}/pause")
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public Object pause(@AuthenticationPrincipal Identity who,HttpSession session,@PathVariable long id,
+            @Valid @RequestBody Stop input) {
+        return planning.pause(require(who,session,"plan:pause"),id,input);
+    }
+
+    @PostMapping("/tasks/{id}/cancel")
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public Object cancel(@AuthenticationPrincipal Identity who,HttpSession session,@PathVariable long id,
+            @Valid @RequestBody Stop input) {
+        return planning.cancel(require(who,session,"task:cancel"),id,input);
+    }
+}

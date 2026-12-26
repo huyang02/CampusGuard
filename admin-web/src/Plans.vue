@@ -1,0 +1,196 @@
+<script setup lang="ts">
+import {computed,onMounted,onUnmounted,ref,watch} from 'vue'
+import {ElButton} from 'element-plus'
+import {api,request,type User,type Task} from './api'
+import PlanEditor from './PlanEditor.vue'
+import StopAction from './StopAction.vue'
+import {all,conflicts,DAY,dates,describe,iso,mutation,period,problem,starts,today,
+  type Catalog,type FullPlan,type Inspector,type Place,type Plan,type Receipt,type Route,type Slot,type Standard} from './planning'
+
+const props=defineProps<{user:User}>()
+const emit=defineEmits<{expired:[message:string];view:[task?:Task]}>()
+const can=(p:string)=>props.user.permissions.includes('campus:plan:'+p)
+const catalog=ref<Catalog>()
+const plans=ref<Plan[]>([]),selected=ref<FullPlan>()
+const routeName=ref('')
+const owner=ref(''),area=ref(''),from=ref(''),to=ref('')
+const error=ref(''),notice=ref('')
+const busy=ref(false),editing=ref(false),working=ref(false)
+const preview=ref<Slot[]>(),receipt=ref<Task[]>([])
+const life=new AbortController()
+let reading:AbortController|undefined
+const send=mutation()
+const names={draft:'草稿',active:'执行中',paused:'已暂停'}
+const state={pending:'待巡检',in_progress:'进行中',completed:'已完成',cancelled:'已取消'}
+const visible=computed(()=>plans.value.filter(p=>!area.value||p.areaId===area.value))
+const days=computed(()=>selected.value?starts(selected.value.schedule,from.value,to.value):[])
+const fail=(e:unknown)=>{error.value=problem(e,m=>emit('expired',m))}
+const label=(id:string)=>catalog.value?.areas.find(a=>a.id===id)?.name||'#'+id
+const point=(id:string)=>catalog.value?.points.find(a=>a.id===id)?.name||'点位 #'+id
+const route=(id?:string)=>catalog.value?.routes.find(r=>r.id===id)
+const bounds=computed(()=>selected.value?dates(selected.value.schedule):['',''])
+watch([from,to],()=>{preview.value=undefined;receipt.value=[]})
+async function select(id?:string){
+  reading?.abort()
+  const controller=reading=new AbortController()
+  const {signal}=controller
+  selected.value=undefined
+  preview.value=undefined
+  error.value=''
+  if(!id)return
+  busy.value=true
+  try{
+    const plan=await request<FullPlan>('/plans/'+id,{signal})
+    const current=route(plan.routeId)
+    const [users,version]=await Promise.all([
+      all<Inspector>('/assignees?areaId='+plan.areaId,signal),
+      plan.routeId&&current?.version!==plan.routeVersion
+        ?request<Route>('/routes/'+plan.routeId+'?version='+plan.routeVersion,{signal}):current
+    ])
+    if(signal.aborted)return
+    routeName.value=version?.name||'巡检路线'
+    selected.value=plan
+    owner.value=users.find(u=>u.id===plan.ownerId)?.name||'已无巡检授权 · #'+plan.ownerId
+    const [start,end]=dates(plan.schedule)
+    from.value=start<today()&&today()<=end?today():start
+    to.value=iso(Math.min(Date.parse(end),Date.parse(from.value)+30*DAY))
+  }catch(e){if(!signal.aborted)fail(e)}
+  finally{if(!signal.aborted)busy.value=false}
+}
+async function load(id?:string){
+  busy.value=true
+  error.value=''
+  receipt.value=[]
+  selected.value=undefined
+  const {signal}=life
+  try{
+    const [areas,routes,points,standards,items]=await Promise.all([
+      api.areas(signal),all<Route>('/routes',signal),all<Place>('/points',signal),
+      all<Standard>('/templates',signal),all<Plan>('/plans',signal)])
+    if(signal.aborted)return
+    catalog.value={areas,routes,points,standards}
+    plans.value=items
+    await select(id||visible.value[0]?.id)
+    if(id)document.querySelector('.plan-list [aria-pressed=true]')?.scrollIntoView({block:'nearest'})
+  }catch(e){
+    if(!signal.aborted){
+      catalog.value=undefined
+      plans.value=[]
+      fail(e)
+    }
+  }finally{busy.value=false}
+}
+function choose(id?:string){
+  receipt.value=[]
+  notice.value=''
+  void select(id)
+}
+function created(id:string){
+  editing.value=false
+  area.value=''
+  notice.value='草稿 #'+id+' 已保存，请核对日期后发布'
+  void load(id)
+}
+async function check(){
+  const plan=selected.value
+  if(!plan||!days.value.length||working.value)return
+  working.value=true
+  error.value=notice.value=''
+  receipt.value=[]
+  try{
+    const rows=await request<Slot[]>('/plans/'+plan.id+'/overlaps?from='+from.value+'&to='+to.value,{signal:life.signal})
+    preview.value=conflicts(plan,days.value,rows)
+  }catch(e){if(!life.signal.aborted)fail(e)}
+  finally{working.value=false}
+}
+async function publish(){
+  const plan=selected.value
+  if(!plan||!preview.value||!days.value.length||working.value)return
+  error.value=''
+  working.value=true
+  try{
+    const result=await send<Receipt>('/plans/'+plan.id+'/publish',{from:from.value,to:to.value,version:plan.version},life.signal)
+    plan.version=result.version
+    plan.status='active'
+    const row=plans.value.find(p=>p.id===plan.id)
+    if(row){row.version=result.version;row.status='active'}
+    preview.value=undefined
+    notice.value='发布已确认，任务编号 '+result.taskIds.map(n=>'#'+n).join('、')
+    const tasks=await all<Task>('/tasks?from='+from.value+'&to='+to.value+'&areaId='+plan.areaId,life.signal)
+    receipt.value=tasks.filter(t=>result.taskIds.includes(t.id)).sort((a,b)=>a.serviceDate.localeCompare(b.serviceDate))
+    if(receipt.value.length!==result.taskIds.length)error.value='部分任务暂不可见，请在班次列表核对'
+  }catch(e){if(!life.signal.aborted)fail(e)}
+  finally{working.value=false}
+}
+function paused(){
+  notice.value='计划已暂停，已生成的班次继续保留'
+  void load(selected.value?.id)
+}
+onMounted(()=>load())
+onUnmounted(()=>{life.abort();reading?.abort()})
+</script>
+
+<template>
+<main class="shell planning">
+  <div class="titlebar">
+    <div><h1>巡检计划</h1><p>按北京时间的班次开始日排班</p></div>
+    <div v-if="!editing" class="actions">
+      <ElButton :disabled="working" @click="emit('view')">返回班次</ElButton>
+      <ElButton :disabled="working||busy" @click="notice='';load(selected?.id)">刷新</ElButton>
+      <ElButton v-if="can('create')" :disabled="working||busy||!catalog" type="primary" @click="editing=true">新建计划</ElButton>
+    </div>
+  </div>
+  <PlanEditor v-if="editing && catalog" :catalog="catalog" @created="created" @close="editing=false" @expired="emit('expired',$event)"/>
+  <template v-else>
+    <p v-if="notice" class="result" role="status">{{notice}}</p>
+    <p v-if="error" class="error" role="alert">{{error}}</p>
+    <div class="plans-body">
+      <section class="panel plan-list">
+        <label>计划区域<select v-model="area" :disabled="working||busy" @change="choose(visible[0]?.id)">
+          <option value="">全部授权区域</option>
+          <option v-for="a in catalog?.areas" :value="a.id" :key="a.id">{{a.name}}</option>
+        </select></label>
+        <p v-if="!busy&&!visible.length" class="notice">该范围暂无计划</p>
+        <button v-for="p in visible" :key="p.id" :disabled="working||busy" :aria-pressed="p.id===selected?.id" @click="choose(p.id)">
+          <span class="badge" :class="p.status">{{names[p.status]}}</span>
+          <b>{{p.shiftKey}}</b><small>{{label(p.areaId)}} · #{{p.id}}</small>
+          <small>{{period(p)}} · {{p.pointCount}} 个点位</small>
+        </button>
+      </section>
+      <section class="panel plan-info">
+        <p v-if="busy" class="notice">正在读取计划…</p>
+        <template v-else-if="selected">
+          <h2>{{selected.shiftKey}} · #{{selected.id}}</h2>
+          <p>{{label(selected.areaId)}}　{{owner}}　{{period(selected)}}</p>
+          <p>{{describe(selected.schedule)}}</p>
+          <h3>{{selected.routeId?routeName+' · v'+selected.routeVersion:'指定点位'}}</h3>
+          <ol><li v-for="p in selected.points" :key="p.seq">{{point(p.pointId)}} · 模板版本 #{{p.templateVersionId}}</li></ol>
+          <section v-if="selected.status!=='paused'&&can('publish')" class="publish">
+            <h3>{{selected.status==='draft'?'发布计划':'补发班次'}}</h3>
+            <div class="fields" v-if="selected.schedule.type==='weekly'">
+              <label>发布起始日<input type="date" v-model="from" :min="bounds[0]" :max="bounds[1]" :disabled="working"></label>
+              <label>发布截止日<input type="date" v-model="to" :min="from" :max="bounds[1]" :disabled="working"></label>
+            </div>
+            <p v-if="!days.length" class="error">选择有效期内含执行日的区间，最多 31 天</p>
+            <template v-else>
+              <p>匹配 {{days.length}} 个开始日　{{days.join('、')}}</p>
+              <template v-if="preview">
+                <p v-if="preview.length" class="error">负责人已有重叠班次 {{preview.map(t=>'#'+t.id).join('、')}}，请核对后决定是否继续。</p>
+                <p>已有班次将沿用原编号，已取消班次不会恢复。发布后计划启用，有效期内按日自动补发。</p>
+                <ElButton type="primary" :loading="working" @click="publish">确认发布</ElButton>
+              </template>
+              <ElButton v-else type="primary" :loading="working" @click="check">核对发布</ElButton>
+            </template>
+          </section>
+          <div v-if="receipt.length" class="actions">
+            <ElButton v-for="t in receipt" :key="t.id" @click="emit('view',t)">{{t.serviceDate}} · {{state[t.status]}} #{{t.id}}</ElButton>
+          </div>
+          <StopAction v-if="can('pause')&&selected.status==='active'" :key="selected.id+':'+selected.version" :id="selected.id"
+            :version="selected.version" kind="plan" :disabled="working" @done="paused" @busy="working=$event" @expired="emit('expired',$event)"/>
+        </template>
+        <p v-else class="notice">选择一份计划查看点位与发布状态</p>
+      </section>
+    </div>
+  </template>
+</main>
+</template>

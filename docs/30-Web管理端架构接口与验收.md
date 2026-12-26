@@ -4,7 +4,7 @@
 
 ## 1　工程边界
 
-[W1 工程](../admin-web/README.md)已采用 Vue 3、TypeScript、Vite 和 Element Plus。前端由 Maven 打入同一个 JAR。登录与只读班次先用组件状态管理。以下分层是模块增多后的目标，Pinia 与 ECharts 留待有跨页状态和统计需求时引入。
+[W2 工程](../admin-web/README.md)已采用 Vue 3、TypeScript、Vite 和 Element Plus。前端由 Maven 打入同一个 JAR。登录与只读班次先用组件状态管理。以下分层是模块增多后的目标，Pinia 与 ECharts 留待有跨页状态和统计需求时引入。
 
 | 目录草案 | 职责 |
 |---|---|
@@ -42,7 +42,7 @@ flowchart LR
 
 ## 3　逐项核对接口
 
-下面列的是已存在的移动端操作。路径省略 `/api/v1`，GET 表示查询，其他操作为 POST。下表为设计时的能力对照。W1 已完成的管理操作以独立的 [管理端契约](admin-openapi.json) 为准。
+下面列的是已存在的移动端操作。路径省略 `/api/v1`，GET 表示查询，其他操作为 POST。下表为设计时的能力对照。W1 和 W2 已完成的管理操作以独立的 [管理端契约](admin-openapi.json) 为准。
 
 | 范围 | 可复用的业务能力 | Web 需要补齐 |
 |---|---|---|
@@ -57,22 +57,22 @@ flowchart LR
 
 **关键字段缺口**　当前 TaskSummary 有起止时间、区域、路线名、实查数、总数和逾期标记，未提供计划编号和班次负责人姓名。TaskPoint 的 assigneeId、assigneeName 可按点位变化。正式周视图须补充按权限聚合的计划来源和实际执行人摘要，或只在选中班次后读取详情。禁止给一周每个格子逐一请求详情。缺字段时显示「查看详情」，不能从路线名反推负责人。
 
-## 4　第一批管理端接口草案
+## 4　第一批管理端接口
 
-以下为候选契约，需先在服务端落实授权。响应中 ID 统一使用十进制字符串；时间戳传 UTC，服务日按 Asia/Shanghai 的开始日期归属。复用已有字段时遵循当前 schema。
+以下为操作摘要，准确参数、路径和权限见管理端契约与运行说明。响应中 ID 统一使用十进制字符串；时间戳传 UTC，服务日按 Asia/Shanghai 的开始日期归属。复用已有字段时遵循当前 schema。
 
 | 操作 | 输入 | 成功结果与拒绝条件 |
 |---|---|---|
 | POST /sessions | 后台登录凭据 | 建立独立会话。凭据无效、未映射、已停用、无管理范围分别在测试中覆盖 |
 | GET /me、POST /sessions/logout | 当前管理会话 | 登录人、管理范围、功能权限或退出结果。已退出不能继续读写 |
-| GET /areas、/assignees、/routes | 上级区域或所选区域、岗位、分页 | 返回范围内的选项。路线按当前启用版本核对 |
+| GET /areas、/assignees、/routes | 人员按 areaId 过滤且固定巡检岗，区域和路线返回授权范围内分页 | 前端按计划范围选择当前启用的路线版本 |
 | GET /routes/{id}、/plans、/plans/{id} | 路线编号与版本、计划筛选与分页或计划编号 | 预览路线，恢复已创建的草稿并核对计划点位。历史路线只读 |
 | GET /tasks、/tasks/{id} | from、to、areaId、分页或指定任务 | 周班次及详情。限定管理范围，不允许从查询参数切到他人身份 |
 | POST /plans | CreatePlanInput | 返回 MutationResult。使用 routeId 与 routeVersion 或显式 points，二选一。负责人和路线必须匹配范围 |
 | POST /plans/{id}/publish | PublishPlanInput | 返回 planId、version、taskIds。校验计划版本与日期，生成新任务时再检查执行人和计划点位 |
 | POST /plans/{id}/pause、/tasks/{id}/cancel | requestId、目标 version、reason | 分别返回暂停或取消结果。暂停仅允许 active 计划，取消单个任务不改变计划 |
 
-W1 已实现 GET /csrf、POST /sessions、POST /sessions/logout、GET /me、GET /areas、GET /tasks 和 GET /tasks/{id}。登录使用表单，登录和退出成功为 204。采用服务端分页，周历汇总、计划查询与写入待 W2。使用 [Web 联调验证](../tools/verify-web.cjs) 检查权限与响应契约。
+W1 已实现 GET /csrf、POST /sessions、POST /sessions/logout、GET /me、GET /areas、GET /tasks 和 GET /tasks/{id}。登录使用表单，登录和退出成功为 204。W2 在 [AdminPlanning](../server/campus-api/src/main/java/cn/campusguard/AdminPlanning.java) 增加计划列表、详情、建草稿、重复发布、暂停、未实查取消、人员与资源查询及重叠候选，共 12 项。合计 19 项。正式周历汇总暂未实施。使用 [Web 联调验证](../tools/verify-web.cjs) 检查权限与响应契约。
 
 ### 写入与错误处理
 
@@ -85,13 +85,13 @@ W1 已实现 GET /csrf、POST /sessions、POST /sessions/logout、GET /me、GET 
 
 [当前安全入口](../server/campus-api/src/main/java/cn/campusguard/CampusGuard.java)采用无状态过滤链和移动端路径清单。W1 已给管理路径单独匹配更高优先级的安全链，未声明的管理路径默认拒绝。先验证登录、会话过期、退出和跨端身份隔离，禁止把管理接口整体加入移动端放行清单。独立开发库中的 sys_user_id 可以为空，启动时不得自动把第一个登录人提升为管理员。
 
-建议先落实以下功能权限。已启用 campus:task:read，其余为候选值。每行同时要求账号启用、绑定已批准、后台映射有效且具备对应管理辖区。
+W1、W2 已启用 campus:task:read、campus:plan:read 和下表的计划写入及取消权限，其余为候选值。每行同时要求账号启用、绑定已批准、后台映射有效且具备对应管理辖区。
 
 | 候选权限 | 允许的动作 | 必测拒绝路径 |
 |---|---|---|
 | campus:task:read | 查询可见班次和点位 | 仅有巡检岗、仅有其他楼栋管理岗、篡改详情编号 |
-| plan:create / plan:publish / plan:pause | 各自负责建草稿、发布、暂停 | 建草稿者无发布权，核对后授权被收回 |
-| task:cancel | 取消未实查任务 | 已实查任一点、范围只覆盖部分点位、版本落后 |
+| campus:plan:create / campus:plan:publish / campus:plan:pause | 各自负责建草稿、发布、暂停 | 建草稿者无发布权，核对后授权被收回 |
+| campus:task:cancel | 取消未实查任务 | 已实查任一点、范围只覆盖部分点位、版本落后 |
 | binding:review / people:grant | 审核申请、维护岗位辖区分别授权 | 审核人尝试自行提权或授予超出自身管理范围的辖区 |
 | file:read / audit:read | 查看有权读取的对象材料或操作日志 | 凭旧链接读取转派或撤权后的材料，绕过对象范围直接下载 |
 
@@ -102,6 +102,8 @@ W1 已实现 GET /csrf、POST /sessions、POST /sessions/logout、GET /me、GET 
 - overdue 只标记已过截止时间的 pending、in_progress。completed 的按期结果须另查完成时间或统计明细。缺少证据时不标注按期或超时。
 
 ### W2 从草稿到手机的对账
+
+使用[排班操作说明](../admin-web/README.md)复测。GET /plans/{id}/overlaps 按授权点位的当前执行人筛出其他计划在相邻日内的有效班次，前端再按执行星期与北京时间比较半开时间区间。重叠只提示，允许人工确认。计划启用后调度器仍按当天执行日补发。历史草稿继续使用已保存点位。复查写入的自动用例见 [verify-planning](../tools/verify-planning.cjs)。
 
 1. 从 [20 的隔离样例](20-巡检计划联调与验收.md)取得 A 栋、巡检员和模板版本。按原例用 101、103 创建显式点位计划，再以独立请求号测试引用路线的计划。两个输入分支分别验证，避免将样稿里的 B 栋和数据库中的 A 栋混用。
 2. 按 [Planning](../server/campus-api/src/main/java/cn/campusguard/Planning.java) 核对创建时的区域、当前路线版本、执行人和模板。旧版本创建应冲突。建好草稿后改版路线，重读草稿仍按原有序点位展示。草稿编号和版本来自创建回执。

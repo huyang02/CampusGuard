@@ -8,12 +8,14 @@ import 'element-plus/es/components/empty/style/css'
 import {ArrowLeft,ArrowRight,Refresh,Calendar,Location} from '@element-plus/icons-vue'
 import {api,HttpError,type Area,type Task,type Detail,type User} from './api'
 
-defineProps<{user:User}>()
-const emit=defineEmits<{expired:[message:string]}>()
-const DAY=86400000
-const iso=(n:number)=>new Date(n).toISOString().slice(0,10)
-const today=()=>iso(Date.now()+8*3600000)
-const anchor=ref(today())
+import StopAction from './StopAction.vue'
+import {all,DAY,iso,today} from './planning'
+const props=defineProps<{user:User;target?:Task}>()
+const canPlan=props.user.permissions.includes('campus:plan:read')
+const canCancel=props.user.permissions.includes('campus:task:cancel')
+let initialTarget=props.target
+const emit=defineEmits<{expired:[message:string];plans:[]}>()
+const anchor=ref(initialTarget?.serviceDate||today())
 const monday=computed(()=>{
   const date=Date.parse(anchor.value)
   return date-((new Date(date).getUTCDay()+6)%7)*DAY
@@ -29,7 +31,7 @@ const points={pending:'待巡检',inspected:'已实查',verified:'已核验',blo
 const status=ref(''),area=ref(''),page=ref(1),total=ref(0)
 const areas=ref<Area[]>([])
 const rows=ref<Task[]>([])
-const current=ref('')
+const current=ref(initialTarget?.id||'')
 const detail=ref<Detail>()
 const error=ref(''),detailError=ref('')
 const busy=ref(false),opening=ref(false)
@@ -77,7 +79,20 @@ async function load(reset=false){
   if(status.value==='late') query.set('overdue','true')
   else if(status.value)query.set('status',status.value)
   try{
-    const [result,choices]=await Promise.all([api.tasks(query,controller.signal),api.areas(controller.signal)])
+    let found:Task[]|undefined
+    if(initialTarget){
+      const wanted=initialTarget.id
+      initialTarget=undefined
+      const week=await all<Task>('/tasks?from='+from+'&to='+to,controller.signal)
+      if(controller.signal.aborted)return
+      const index=week.findIndex(t=>t.id===wanted)
+      page.value=index<0?1:Math.floor(index/size)+1
+      found=week
+    }
+    const [result,choices]=await Promise.all([
+      found?{total:found.length,items:found.slice((page.value-1)*size,page.value*size)}:api.tasks(query,controller.signal),
+      api.areas(controller.signal)
+    ])
     if(controller.signal.aborted)return
     areas.value=choices
     if(!result.items.length && page.value>1){void load(true);return}
@@ -99,7 +114,7 @@ function back(){document.querySelector<HTMLElement>('.task.selected')?.focus()}
 function move(n:number){anchor.value=iso(monday.value+n*7*DAY)}
 function paginate(n:number){ page.value=n;void load() }
 watch([monday,area,status],()=>load(true))
-function resume(){if(!document.hidden)void load()}
+function resume(){if(!document.hidden&&!document.querySelector('.stop-action form'))void load()}
 onMounted(()=>{
   void load()
   document.addEventListener('visibilitychange',resume)
@@ -115,9 +130,12 @@ onUnmounted(()=>{
 <main class="shell">
   <div class="titlebar">
     <div><h1>巡检班次</h1>
-      <p class="scope"><ElIcon><Location/></ElIcon>{{user.grants.map(g=>g.areaName).join('、')}} · 只读</p>
+      <p class="scope"><ElIcon><Location/></ElIcon>{{user.grants.map(g=>g.areaName).join('、')}}{{canPlan?' · 排班管理':canCancel?'':' · 只读'}}</p>
     </div>
-    <ElButton :icon="Refresh" @click="load()" :loading="busy">刷新</ElButton>
+    <div class="actions">
+      <ElButton :icon="Refresh" @click="load()" :loading="busy">刷新</ElButton>
+      <ElButton v-if="canPlan" type="primary" @click="emit('plans')">巡检计划</ElButton>
+    </div>
   </div>
   <section class="panel controls" aria-label="筛选班次">
     <div class="week">
@@ -180,6 +198,9 @@ onUnmounted(()=>{
           <p v-if="p.distance!=null">到场距离　{{p.distance}} 米</p>
           <p v-for="item in p.items" :key="item.key"><b>{{item.name}}</b>　{{item.standard}}</p>
         </details>
+        <StopAction v-if="canCancel && !detail.checked && ['pending','in_progress'].includes(detail.status)"
+          :id="detail.id" :key="detail.id" kind="task" :version="detail.version"
+          @done="load()" @expired="emit('expired',$event)"/>
       </template>
       <p v-else class="notice">选择班次查看巡检点位</p>
     </aside>

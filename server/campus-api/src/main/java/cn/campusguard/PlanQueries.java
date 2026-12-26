@@ -72,6 +72,24 @@ public class PlanQueries {
             new Object[]{admin,id},page,size);
     }
 
+    // Return only tasks with an assigned stop in the administrator's scope.
+    public Object overlaps(long admin,long id,java.time.LocalDate from,java.time.LocalDate to) {
+        if(to.isBefore(from)||to.isAfter(from.plusDays(30)))
+            throw new Problem(422,"INVALID_WINDOW","单次核对范围须为 1 至 31 天");
+        return sql.queryForList(PointCatalog.SCOPE+"""
+            SELECT DISTINCT CAST(t.id AS CHAR) AS id,
+              DATE_FORMAT(t.start_at,'%Y-%m-%dT%H:%i:%sZ') AS startAt,
+              DATE_FORMAT(t.due_at,'%Y-%m-%dT%H:%i:%sZ') AS dueAt
+            FROM ci_plan p JOIN managed a ON a.id=p.area_id
+            JOIN ci_task_point x ON x.assignee_id=p.owner_id
+            JOIN ci_point q ON q.id=x.point_id JOIN managed b ON b.id=q.area_id
+            JOIN ci_task t ON t.id=x.task_id
+            WHERE p.id=? AND t.plan_id<>p.id AND t.status<>'cancelled'
+              AND t.service_date BETWEEN DATE_SUB(?,INTERVAL 1 DAY) AND DATE_ADD(?,INTERVAL 1 DAY)
+            ORDER BY startAt,id
+            """,admin,id,from,to);
+    }
+
     public Object detail(long admin,long id) {
         var rows=sql.queryForList(PointCatalog.SCOPE+PLANS+" FROM ci_plan t JOIN managed m ON m.id=t.area_id WHERE t.id=?",admin,id);
         if(rows.isEmpty()) throw new Problem(404,"RESOURCE_MISSING","没有可查看的计划");

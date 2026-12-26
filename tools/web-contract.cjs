@@ -8,18 +8,18 @@ module.exports=async function webContract(){
   dependency('ajv-formats')(ajv)
   const covered=new Set()
   return {
-    check(route,status,data){
-      const key=route.split('?')[0].replace(/^\/tasks\/\d+$/,'/tasks/{id}')
-      const op=doc.paths[key]?.[status===204?'post':'get']
+    check(route,status,data,method){
+      const key=route.split('?')[0].replace(/\/\d+(?=\/|$)/,'/{id}')
+      const op=doc.paths[key]?.[method]
       assert.ok(op?.responses[status],route+' missing in admin OpenAPI')
       if(status===200){
         const schema=op.responses[status].content['application/json'].schema
         assert.ok(ajv.validate(schema,data),op.operationId+' '+ajv.errorsText())
       }
-      covered.add(key)
+      covered.add(method+' '+key)
     },
     finish(){
-      assert.deepEqual([...covered].sort(),Object.keys(doc.paths).sort())
+      assert.deepEqual([...covered].sort(),Object.entries(doc.paths).flatMap(([key,ops])=>Object.keys(ops).map(method=>method+' '+key)).sort())
       console.log('PASS admin OpenAPI responses:',covered.size)
     }
   }

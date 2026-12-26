@@ -3,7 +3,7 @@ const assert=require('node:assert/strict')
 const {randomUUID}=require('node:crypto')
 const bcrypt=require('../admin-web/node_modules/bcryptjs')
 
-module.exports=async function verifyWeb({url,run,request,m}){
+module.exports=async function verifyWeb({url,run,request,m,i}){
   const password=randomUUID()
   const hash=bcrypt.hashSync(password,10)
   run(`INSERT INTO sys_user(user_id,user_name,nick_name,password) VALUES(101,'reviewer','Reviewer','${hash}');
@@ -16,6 +16,10 @@ module.exports=async function verifyWeb({url,run,request,m}){
   async function call(route,status=200,body){
     const headers={cookie}
     if(body && token)headers['X-CSRF-TOKEN']=token
+    if(body && !(body instanceof URLSearchParams)){
+      headers['Content-Type']='application/json'
+      body=JSON.stringify(body)
+    }
     const r=await fetch(url+'/api/admin/v1'+route,{headers,body,method:body?'POST':'GET',redirect:'manual'})
     const next=r.headers.get('set-cookie')
     if(next){
@@ -25,7 +29,7 @@ module.exports=async function verifyWeb({url,run,request,m}){
     }
     assert.equal(r.status,status,route+' returned '+r.status)
     const data=status===200?await r.json():undefined
-    if(r.ok)contract?.check(route,status,data)
+    if(r.ok)contract?.check(route,status,data,body?'post':'get')
     return data
   }
   async function csrf(){token=(await call('/csrf')).token}
@@ -53,6 +57,7 @@ module.exports=async function verifyWeb({url,run,request,m}){
   assert.equal(detail.points[2].assigneeId,'2')
   await call('/sessions/logout',403,new URLSearchParams())
   await csrf()
+  await require('./verify-planning.cjs')({run,call,request,m,i})
   await call('/sessions/logout',204,new URLSearchParams())
   await call('/me',401)
   for(const [table,col,off,on] of [['sys_role','status',1,0],['sys_user','status',1,0],['ci_account','binding','disabled','approved']]){

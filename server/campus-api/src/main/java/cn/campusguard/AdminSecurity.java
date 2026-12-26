@@ -36,7 +36,12 @@ class AdminSecurity {
             .requestCache(c->c.disable())
             .authorizeHttpRequests(c->c
                 .requestMatchers(HttpMethod.GET,"/admin/**",ROOT+"/csrf").permitAll()
-                .requestMatchers(HttpMethod.GET,ROOT+"/me",ROOT+"/areas",ROOT+"/tasks",ROOT+"/tasks/*")
+                .requestMatchers(HttpMethod.GET,ROOT+"/me",ROOT+"/areas",ROOT+"/tasks",ROOT+"/tasks/*",
+                    ROOT+"/plans",ROOT+"/plans/*",ROOT+"/plans/*/overlaps",ROOT+"/points",ROOT+"/templates",
+                    ROOT+"/routes",ROOT+"/routes/*",ROOT+"/assignees")
+                    .hasAuthority("campus:task:read")
+                .requestMatchers(HttpMethod.POST,ROOT+"/plans",ROOT+"/plans/*/publish",ROOT+"/plans/*/pause",
+                    ROOT+"/tasks/*/cancel")
                     .hasAuthority("campus:task:read")
                 .anyRequest().denyAll())
             .exceptionHandling(c->c.authenticationEntryPoint((req,res,e)->res.setStatus(401))

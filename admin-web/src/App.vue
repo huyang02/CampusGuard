@@ -7,9 +7,17 @@ import 'element-plus/es/components/icon/style/css'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import {CircleCheckFilled, User as Person, Lock, SwitchButton} from '@element-plus/icons-vue'
 import {api,HttpError,type User} from './api'
+import Plans from './Plans.vue'
+import type {Task} from './api'
 import Schedule from './Schedule.vue'
 
 const user=ref<User>()
+const planning=ref(false)
+const target=ref<Task>()
+function showTasks(task?:Task){
+  target.value=task
+  planning.value=false
+}
 const username=ref('')
 const password=ref('')
 const loading=ref(true)
@@ -18,6 +26,7 @@ const retry=ref(false)
 
 function invalidate(msg:string){
   user.value=undefined
+  showTasks()
   password.value=''
   message.value=msg
 }
@@ -66,7 +75,8 @@ onMounted(()=>authenticate('resume'))
       <ElButton :icon="SwitchButton" text @click="authenticate('logout')">退出登录</ElButton>
     </div>
   </header>
-  <Schedule v-if="user" :user="user" @expired="invalidate"/>
+  <Plans v-if="user && planning" :user="user" @view="showTasks" @expired="invalidate"/>
+  <Schedule v-else-if="user" :user="user" :target="target" @plans="planning=true" @expired="invalidate"/>
   <main v-else class="login">
     <form class="panel" @submit.prevent="!loading && authenticate(retry?'logout':'login')">
       <div class="caption">CampusGuard</div>

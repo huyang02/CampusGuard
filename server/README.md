@@ -1,6 +1,6 @@
 # CampusGuard 服务端 · 小程序与 Web W1
 
-基于 [RuoYi-Vue 72973e0](https://github.com/yangzongzhuan/RuoYi-Vue/tree/72973e0687b1aa371c942cc7d7727c2f4d5635ce)，保留 [MIT 许可](LICENSE)。父工程裁剪为 common、system、framework 和自研 campus-api。入口只扫描 cn.campusguard，显式导入若依 RedisCache。Web W1 通过独立 Spring Security 过滤链、若依 SecurityUtils 的 BCrypt 验证及五张用户权限表接入只读查询，以 ci_account.sys_user_id 显式映射。未启用若依完整控制台、默认用户或代码生成器。先阅读 [Web 构建与首次开通](../admin-web/README.md)，再打包带有管理端的 JAR。小程序单独运行无需 21 号脚本。
+基于 [RuoYi-Vue 72973e0](https://github.com/yangzongzhuan/RuoYi-Vue/tree/72973e0687b1aa371c942cc7d7727c2f4d5635ce)，保留 [MIT 许可](LICENSE)。父工程裁剪为 common、system、framework 和自研 campus-api。入口只扫描 cn.campusguard，显式导入若依 RedisCache。Web W2 通过独立 Spring Security 过滤链、若依 SecurityUtils 的 BCrypt 验证及五张用户权限表接入班次查询和排班管理，以 ci_account.sys_user_id 显式映射。未启用若依完整控制台、默认用户或代码生成器。先阅读 [Web 构建与首次开通](../admin-web/README.md)，再打包带有管理端的 JAR。小程序单独运行无需 21 号脚本。W2 沿用原有计划、任务、事件和幂等记录表，新增权限只需给指定角色配置菜单授权，开通演示校区独立测试员见 [Web 说明](../admin-web/README.md)。
 
 ## 本地复测
 

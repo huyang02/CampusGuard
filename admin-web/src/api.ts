@@ -7,7 +7,7 @@ export type User = {
 export type Area = {id:string; name:string; type:string; parentId?:string}
 export type Page<T> = {items:T[]; total:number; page:number}
 export type Task = {
-  id:string; serviceDate:string; shiftKey:string; startAt:string; dueAt:string
+  id:string; version:number; serviceDate:string; shiftKey:string; startAt:string; dueAt:string
   areaName:string; routeName?:string; buildingNames:string[]
   total:number; checked:number; overdue:boolean
   status:'pending'|'in_progress'|'cancelled'|'completed'
@@ -24,7 +24,7 @@ export class HttpError extends Error {
   constructor(readonly status:number, message:string){ super(message) }
 }
 
-async function request<T>(route:string, options:RequestInit={}):Promise<T> {
+export async function request<T>(route:string, options:RequestInit={}):Promise<T> {
   const res = await fetch('/api/admin/v1'+route, {...options, cache:'no-store', credentials:'same-origin',
     signal:options.signal ? AbortSignal.any([options.signal,AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000)})
   if(!res.ok){
@@ -32,7 +32,8 @@ async function request<T>(route:string, options:RequestInit={}):Promise<T> {
       res.status===403?'权限已变化或页面已过期，请重新加载':
       res.status===401?'登录已失效，请重新登录':
       res.status===422?'查询条件无效，请核对日期和范围':'服务暂时不可用，请稍后重试'
-    throw new HttpError(res.status,msg)
+    const detail=[403,404,409,422].includes(res.status)?await res.json().catch(()=>null):null
+    throw new HttpError(res.status,detail?.message||msg)
   }
   return res.status===204 ? undefined as T : res.json()
 }

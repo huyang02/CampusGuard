@@ -73,6 +73,15 @@ class AdminAccounts implements AuthenticationProvider {
             String.class,who.user(),who.account());
         if(names.size()!=1) return null;
         var grants=db.grants(who.account()).stream().filter(g->"admin".equals(g.get("role"))).toList();
-        return grants.isEmpty()?null:new Profile(Long.toString(who.account()),names.get(0),grants,List.of("campus:task:read"));
+        var permissions=sql.queryForList("""
+            SELECT DISTINCT m.perms FROM sys_user_role ur JOIN sys_role r ON r.role_id=ur.role_id
+            JOIN sys_role_menu rm ON rm.role_id=r.role_id JOIN sys_menu m ON m.menu_id=rm.menu_id
+            WHERE ur.user_id=? AND r.status='0' AND r.del_flag='0' AND m.status='0'
+              AND m.perms IN ('campus:task:read','campus:plan:read','campus:plan:create',
+                              'campus:plan:publish','campus:plan:pause','campus:task:cancel')
+            ORDER BY m.perms
+            """,String.class,who.user());
+        if(grants.isEmpty()||!permissions.contains("campus:task:read")) return null;
+        return new Profile(Long.toString(who.account()),names.get(0),grants,permissions);
     }
 }

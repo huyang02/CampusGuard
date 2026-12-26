@@ -5,7 +5,6 @@ import cn.campusguard.MobileApi.Problem;
 import jakarta.servlet.http.HttpSession;
 import java.time.LocalDate;
 import java.util.Map;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.transaction.annotation.Transactional;
@@ -63,16 +62,5 @@ class AdminApi {
     public Object detail(@AuthenticationPrincipal Identity who,HttpSession session,@PathVariable long id) {
         me(who,session);
         return tasks.detail(who.account(),"admin",id);
-    }
-
-    @ExceptionHandler(Problem.class)
-    ResponseEntity<?> problem(Problem e) {
-        return ResponseEntity.status(e.status).body(Map.of("message",e.getMessage(),"code",e.code));
-    }
-
-    @ExceptionHandler({org.springframework.beans.TypeMismatchException.class,
-        org.springframework.web.bind.MissingServletRequestParameterException.class})
-    ResponseEntity<?> invalid() {
-        return problem(new Problem(422,"INVALID_INPUT","请检查查询参数"));
     }
 }

@@ -33,6 +33,7 @@ module.exports=async function checkWeb(url,password,run){
       await page.getByText('共 2 班').waitFor()
       await page.reload()
       await page.waitForSelector('aside details')
+      await checkPlanning(page,width)
       if(width===1024){
         run("UPDATE sys_menu SET status='1' WHERE menu_id=2001")
         try{
@@ -53,4 +54,63 @@ module.exports=async function checkWeb(url,password,run){
       console.log('PASS real web login, task filters, detail, reload, logout/revocation',width)
     }
   }finally{await browser.close()}
+}
+
+async function checkPlanning(page,width){
+  const click=name=>page.getByRole('button',{name,exact:true}).click()
+  const ready=selector=>page.waitForSelector(selector)
+  const noOverflow=async()=>assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)
+  await click('巡检计划')
+  await click('新建计划')
+  await page.selectOption('#plan-area','2')
+  await page.selectOption('#plan-owner','1')
+  await page.fill('#plan-shift','W2-'+width)
+  await page.fill('#plan-from','2032-01-05')
+  await page.fill('#plan-start','23:30')
+  await page.fill('#plan-end','00:30')
+  if(width===390){
+    await page.selectOption('#plan-route','')
+    await page.selectOption('[aria-label="巡检点位"]','101')
+  }else{
+    await ready('.editor ol li')
+    await page.selectOption('#plan-cycle',{label:'每周'})
+    await page.fill('#plan-to','2032-01-11')
+    await page.getByLabel('周一',{exact:true}).check()
+    await page.getByLabel('周三',{exact:true}).check()
+  }
+  await noOverflow()
+  await page.screenshot({path:'.vendor/plan-create-'+width+'.png',fullPage:true})
+  await click('保存草稿')
+  await page.locator('.plan-info h2').filter({hasText:'W2-'+width}).waitFor()
+  await click('核对发布')
+  await click('确认发布')
+  await ready('.plan-info .actions button')
+  assert.equal(await page.locator('.plan-info .actions button').count(),width===390?1:2)
+  await noOverflow()
+  await page.screenshot({path:'.vendor/plan-publish-'+width+'.png',fullPage:true})
+  const first=page.locator('.plan-info .actions button').first()
+  const id=(await first.innerText()).split('#')[1]
+  await first.click()
+  await page.locator('aside .bar').filter({hasText:'#'+id}).waitFor()
+  await click('取消班次')
+  await page.fill('.stop-action input','测试取消未实查班次')
+  await click('确认取消班次')
+  await page.locator('.task.selected').filter({hasText:'已取消'}).waitFor()
+  await click('巡检计划')
+  await page.locator('.plan-info h2').filter({hasText:'W2-'+width}).waitFor()
+  await click('核对发布')
+  await click('确认发布')
+  await page.locator('.plan-info .actions button').filter({hasText:'已取消 #'+id}).waitFor()
+  await click('暂停计划')
+  await page.fill('.stop-action input','浏览器暂停回归')
+  await click('确认暂停计划')
+  await page.getByText('计划已暂停',{exact:false}).waitFor()
+  await page.locator('.plan-list button[aria-pressed=true]').filter({hasText:'已暂停'}).waitFor()
+  await click('返回班次')
+  await ready('aside details')
+  await page.locator('.task').filter({hasText:'#500'}).click()
+  await ready('.stop-action')
+  await click('取消班次')
+  await page.fill('.stop-action input','仅核对确认框，不取消原始样本')
+  await page.locator('.stop-action').getByRole('button',{name:'返回',exact:true}).click()
 }

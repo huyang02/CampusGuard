@@ -1,0 +1,35 @@
+.actions,.days,.stop{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.actions .el-button+.el-button{margin-left:0}
+.planning .titlebar,.shell .titlebar{flex-wrap:wrap;margin-bottom:18px}
+.editor,.plan-info{padding:22px;overflow-wrap:anywhere}
+.editor{max-width:850px;margin:auto}
+.planning fieldset{border:0;margin:0;padding:0;min-width:0}
+.fields,.plans-body{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px}
+.plans-body{grid-template-columns:minmax(250px,32%) minmax(0,1fr);align-items:start}
+.planning label,.stop-action label{display:grid;gap:5px;margin:13px 0 6px;font-weight:550}
+.planning input:not([type=checkbox]),.planning select,.stop-action input{min-width:0;max-width:100%;font:inherit;font-weight:400;min-height:38px;color:inherit;border-radius:9px;padding:6px 10px;background:white;border:1px solid #cfd4dc}
+.planning .days label{display:flex;align-items:center}
+.planning input[type=checkbox]{accent-color:#20252d}
+.planning p,.stop-action p{margin:8px 0 14px}
+.stop{padding:5px 0}
+.stop select{flex:1 1 230px}
+.stop button{background:#f3f4f6;border:0;border-radius:9px;padding:8px;cursor:pointer}
+.plan-list{max-height:72vh;overflow:auto}
+.plan-list label{margin:16px}
+.plan-list button{display:block;width:100%;padding:14px 16px;font:inherit;text-align:left;overflow-wrap:anywhere;color:inherit;background:white;border:0;border-top:1px solid var(--line);cursor:pointer}
+.plan-list button:hover{background:#f6f7fa}
+.plan-list button[aria-pressed=true]{background:#edf3ff;box-shadow:inset 3px 0 #2259ac}
+.plan-list .badge{float:right}
+.badge.active,.result{color:#126b53;background:#e0f3eb}
+.badge.draft{color:#97450c;background:#ffebd7}
+.planning ol{padding-left:24px;line-height:2}
+.publish,.stop-action,.editor .actions{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+.publish h3{margin-top:0}
+.planning .result{padding:12px;border-radius:12px;overflow-wrap:anywhere}
+.plan-info .actions{margin-top:12px}
+@media(max-width:760px){
+  .plans-body,.fields{grid-template-columns:1fr}
+  .plans-body{gap:12px}.plan-list{max-height:34vh}
+  .plan-info,.editor{padding:16px}
+  .stop select{flex-basis:100%}
+}
