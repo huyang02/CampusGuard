@@ -102,18 +102,42 @@ public class Bindings {
         return save(user,"applyBinding",input.requestId(),payload,id,0,"pending");
     }
 
+    record Candidate(String id,int version,String name) {}
+
+    // ci_account.person_no is unique. Use the same match for the queue and the final locked check.
+    static final String MATCH="""
+                u.person_no=b.person_no AND u.sys_user_id IS NULL AND u.binding_key IS NULL AND NOT EXISTS (SELECT 1 FROM ci_campus_password WHERE user_id=u.id)
+                  AND u.binding IN ('unbound','approved') AND u.id<>?
+                  AND EXISTS (SELECT 1 FROM ci_account_role r JOIN ci_account_area a
+                    ON a.account_role_id=r.id WHERE r.user_id=u.id AND a.area_id=b.organization_id)
+                  AND NOT EXISTS (SELECT 1 FROM ci_account_role r LEFT JOIN ci_account_area a
+                    ON a.account_role_id=r.id WHERE r.user_id=u.id AND (r.role_code='admin' OR a.area_id IS NULL OR a.area_id<>b.organization_id))
+            """;
+
+    private Candidate candidate(long admin,long id) {
+        var matches=sql.query("""
+            SELECT u.id,u.version,u.display_name FROM ci_binding b JOIN ci_account u ON
+            """+MATCH+" WHERE b.id=? FOR UPDATE",(rs,n)->new Candidate(rs.getString(1),rs.getInt(2),rs.getString(3)),
+            admin,id);
+        return matches.size()==1?matches.get(0):null;
+    }
+
     @Transactional
     public Object review(long admin,long id,MobileApi.Review input) {
+        return reviewChecked(admin,id,input,null);
+    }
+
+    Object reviewChecked(long admin,long id,MobileApi.Review input,String expected) {
         if(!"approved".equals(lock(admin))) throw denied();
-        String op="reviewBinding/"+id;
-        String payload=input.version()+":"+input.decision()+":"+input.reason();
-        var prior=replay(admin,op,input.requestId(),payload);
-        if(prior!=null) return prior;
+        String op=(expected==null?"reviewBinding/":"reviewWebBinding/")+id;
+        String payload=input.version()+":"+input.decision()+":"+input.reason()+(expected==null?"":":"+expected);
         var rows=sql.queryForList(SCOPE+"""
             SELECT b.user_id,b.person_no,b.organization_id,b.status,b.version
             FROM ci_binding b JOIN managed m ON m.id=b.organization_id WHERE b.id=? FOR UPDATE
             """,admin,id);
         if(rows.isEmpty()) throw denied();
+        var prior=replay(admin,op,input.requestId(),payload);
+        if(prior!=null) return prior;
         var row=rows.get(0);
         long applicant=((Number)row.get("user_id")).longValue();
         if(applicant==admin) throw denied();
@@ -122,20 +146,12 @@ public class Bindings {
         boolean approve=input.decision().equals("approve");
         if(approve) {
             // Only roster entries with no existing identity and no out-of-area or admin posts.
-            var targets=sql.queryForList("""
-                SELECT u.id FROM ci_account u WHERE u.person_no=? AND u.binding_key IS NULL AND NOT EXISTS (SELECT 1 FROM ci_campus_password WHERE user_id=u.id)
-                  AND u.binding IN ('unbound','approved') AND u.id<>?
-                  AND EXISTS (SELECT 1 FROM ci_account_role r JOIN ci_account_area a
-                    ON a.account_role_id=r.id WHERE r.user_id=u.id AND a.area_id=?)
-                  AND NOT EXISTS (SELECT 1 FROM ci_account_role r LEFT JOIN ci_account_area a
-                    ON a.account_role_id=r.id WHERE r.user_id=u.id AND (r.role_code='admin' OR a.area_id<>?))
-                FOR UPDATE
-                """,Long.class,row.get("person_no"),admin,row.get("organization_id"),row.get("organization_id"));
-            if(targets.size()!=1) throw conflict();
+            var target=candidate(admin,id);
+            if(target==null||expected!=null&&!expected.equals(target.id()+":"+target.version()))throw conflict();
             String key=sql.queryForObject("SELECT binding_key FROM ci_account WHERE id=?",String.class,applicant);
             if(key==null) throw conflict();
             sql.update("UPDATE ci_account SET binding_key=NULL,binding='disabled',version=version+1 WHERE id=?",applicant);
-            sql.update("UPDATE ci_account SET binding_key=?,binding='approved',version=version+1 WHERE id=?",key,targets.get(0));
+            sql.update("UPDATE ci_account SET binding_key=?,binding='approved',version=version+1 WHERE id=?",key,target.id());
         } else {
             sql.update("UPDATE ci_account SET binding='rejected',version=version+1 WHERE id=?",applicant);
         }

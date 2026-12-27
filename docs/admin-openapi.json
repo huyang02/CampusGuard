@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "CampusGuard 本机管理端",
-    "version": "1.1.0"
+    "version": "1.2.0"
   },
   "servers": [
     {
@@ -20,6 +20,355 @@
         "type": "apiKey",
         "in": "cookie",
         "name": "CAMPUS_ADMIN"
+      }
+    },
+    "schemas": {
+      "PersonSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "number": {
+            "type": "string",
+            "minLength": 1
+          },
+          "binding": {
+            "type": "string",
+            "enum": [
+              "approved",
+              "unbound",
+              "pending",
+              "rejected",
+              "disabled"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "number",
+          "binding"
+        ]
+      },
+      "PersonDetail": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "number": {
+            "type": "string",
+            "minLength": 1
+          },
+          "binding": {
+            "type": "string",
+            "enum": [
+              "approved",
+              "unbound",
+              "pending",
+              "rejected",
+              "disabled"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "editable": {
+            "type": "boolean"
+          },
+          "loginRole": {
+            "type": "string"
+          },
+          "grants": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "student",
+                    "worker",
+                    "inspector",
+                    "admin"
+                  ]
+                },
+                "areaId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "^[1-9][0-9]{0,18}$"
+                }
+              },
+              "required": [
+                "role",
+                "areaId"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "number",
+          "binding",
+          "version",
+          "editable",
+          "loginRole",
+          "grants"
+        ]
+      },
+      "Grant": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "student",
+              "worker",
+              "inspector"
+            ]
+          },
+          "areaId": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[1-9][0-9]{0,18}$"
+          }
+        },
+        "required": [
+          "role",
+          "areaId"
+        ]
+      },
+      "GrantChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "grants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Grant"
+            },
+            "minItems": 1,
+            "maxItems": 100,
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "requestId",
+          "version",
+          "reason",
+          "grants"
+        ]
+      },
+      "GrantImpact": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "added": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Grant"
+            }
+          },
+          "removed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Grant"
+            }
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          },
+          "plans": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          },
+          "orders": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          }
+        },
+        "required": [
+          "added",
+          "removed",
+          "tasks",
+          "plans",
+          "orders"
+        ]
+      },
+      "Application": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "areaId": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "number": {
+            "type": "string",
+            "minLength": 1
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "candidate": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^[1-9][0-9]{0,18}$"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "version": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "version"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "areaId",
+          "version",
+          "number",
+          "createdAt"
+        ]
+      },
+      "Review": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "approve",
+              "reject"
+            ]
+          },
+          "candidateId": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "candidateVersion": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "requestId",
+          "version",
+          "reason",
+          "decision"
+        ]
+      },
+      "PeopleResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "approved",
+              "rejected",
+              "updated"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "status"
+        ]
       }
     }
   },
@@ -1353,6 +1702,389 @@
           },
           "422": {
             "description": "日期无效"
+          }
+        }
+      }
+    },
+    "/people": {
+      "get": {
+        "operationId": "listPeople",
+        "summary": "按显示名或内部编号搜索辖区档案",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 80
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PersonSummary"
+                      }
+                    },
+                    "page": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "page",
+                    "total"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "会话失效"
+          },
+          "403": {
+            "description": "权限不足"
+          },
+          "409": {
+            "description": "版本、授权或移交冲突"
+          },
+          "422": {
+            "description": "参数无效"
+          }
+        }
+      }
+    },
+    "/people/{id}": {
+      "get": {
+        "operationId": "getPerson",
+        "summary": "仅展示管理范围内的岗位和区域",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "会话失效"
+          },
+          "403": {
+            "description": "权限不足"
+          },
+          "409": {
+            "description": "版本、授权或移交冲突"
+          },
+          "422": {
+            "description": "参数无效"
+          }
+        }
+      }
+    },
+    "/people/{id}/preview": {
+      "post": {
+        "operationId": "previewGrants",
+        "summary": "预览普通岗位增减与移交影响",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrantImpact"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "会话失效"
+          },
+          "403": {
+            "description": "权限不足"
+          },
+          "409": {
+            "description": "版本、授权或移交冲突"
+          },
+          "422": {
+            "description": "参数无效"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrantChange"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/people/{id}/grants": {
+      "post": {
+        "operationId": "saveGrants",
+        "summary": "再次核对影响，保存完整岗位辖区配对",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeopleResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "会话失效"
+          },
+          "403": {
+            "description": "权限不足"
+          },
+          "409": {
+            "description": "版本、授权或移交冲突"
+          },
+          "422": {
+            "description": "参数无效"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrantChange"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bindings": {
+      "get": {
+        "operationId": "listApplications",
+        "summary": "待审核微信申请和可核验的候选档案",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Application"
+                      }
+                    },
+                    "page": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "page",
+                    "total"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "会话失效"
+          },
+          "403": {
+            "description": "权限不足"
+          },
+          "409": {
+            "description": "版本、授权或移交冲突"
+          },
+          "422": {
+            "description": "参数无效"
+          }
+        }
+      }
+    },
+    "/bindings/{id}/review": {
+      "post": {
+        "operationId": "reviewApplication",
+        "summary": "批准须提供核验过的候选档案 ID 和版本，驳回须填写原因",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeopleResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "会话失效"
+          },
+          "403": {
+            "description": "权限不足"
+          },
+          "409": {
+            "description": "版本、授权或移交冲突"
+          },
+          "422": {
+            "description": "参数无效"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Review"
+              }
+            }
           }
         }
       }

@@ -1,13 +1,13 @@
 const {chromium}=require('../.vendor/browser/node_modules/playwright-core')
 const assert=require('node:assert/strict')
 
-module.exports=async function checkWeb(url,password,run){
+module.exports=async function checkWeb(url,password,run,apply){
   const browser=await chromium.launch({channel:'chrome'})
   try{
     for(const width of [1440,1024,390]){
       const errors=[]
       const page=await browser.newPage({viewport:{width,height:880},timezoneId:'Asia/Shanghai'})
-      page.setDefaultTimeout(7000)
+      page.setDefaultTimeout(12000)
       page.on('pageerror',e=>errors.push(e.message))
       page.on('console',m=>{if(m.type()==='warning')errors.push(m.text().slice(0,100))})
       await page.clock.setFixedTime(new Date('2026-12-22T01:00:00Z'))
@@ -34,14 +34,22 @@ module.exports=async function checkWeb(url,password,run){
       await page.reload()
       await page.waitForSelector('aside details')
       await checkPlanning(page,width)
+      await checkPeople(page,width,apply)
       if(width===1024){
         run("UPDATE sys_menu SET status='1' WHERE menu_id=2001")
         try{
           await page.getByRole('button',{name:'刷新'}).click()
+          await page.waitForSelector('.notice[role=alert]')
+          assert.equal(await page.locator('.task,aside details').count(),0)
+          await page.reload()
+          await page.waitForSelector('.profile h2')
+          assert.equal(await page.getByRole('button',{name:'返回班次'}).count(),0)
+          run("UPDATE sys_menu SET status='1' WHERE menu_id=2030")
+          await page.getByRole('button',{name:'刷新'}).click()
           await page.waitForSelector('#username')
           assert.equal(await page.locator('aside').count(),0)
         }finally{
-          run("UPDATE sys_menu SET status='0' WHERE menu_id=2001")
+          run("UPDATE sys_menu SET status='0' WHERE menu_id IN (2001,2030)")
         }
       }else{
         await Promise.all([page.waitForResponse(r=>r.url().endsWith('/sessions/logout') && r.status()===204),
@@ -113,4 +121,56 @@ async function checkPlanning(page,width){
   await click('取消班次')
   await page.fill('.stop-action input','仅核对确认框，不取消原始样本')
   await page.locator('.stop-action').getByRole('button',{name:'返回',exact:true}).click()
+}
+
+async function checkPeople(page,width,apply){
+  const click=name=>page.getByRole('button',{name,exact:true}).click()
+  const wait=text=>page.getByText(text,{exact:false}).first().waitFor()
+  const submit=async()=>{
+    await page.fill('.profile textarea','隔离库授权回归')
+    await click('预览变更')
+    await wait('没有需要先移交')
+    await click('确认保存')
+    await wait('已更新 授权测试档案')
+    await page.waitForSelector('.profile h2')
+  }
+  await click('人员与授权')
+  await page.waitForSelector('.profile h2')
+  await page.getByPlaceholder('姓名或档案编号').fill('授权测试档案')
+  await click('查询')
+  await page.locator('.profile h2').filter({hasText:'授权测试档案'}).waitFor()
+  await click('调整授权')
+  await click('添加岗位与辖区')
+  await page.locator('select[aria-label=辖区]').last().selectOption('11')
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)
+  await page.screenshot({path:'.vendor/web-people-'+width+'.png',fullPage:true})
+  await submit()
+  assert.equal(await page.locator('.profile>.pair').count(),2)
+  await click('调整授权')
+  const index=await page.locator('select[aria-label=岗位]').evaluateAll(nodes=>nodes.findIndex(el=>el.value==='inspector'))
+  assert.ok(index>=0)
+  await page.getByRole('button',{name:'移除'}).nth(index).click()
+  await submit()
+  assert.equal(await page.locator('.profile>.pair').count(),1)
+  const entry=await apply(width)
+  await click('绑定审核')
+  if(width===390){
+    await page.locator('.directory>button').filter({hasText:'浏览器待绑定'}).click()
+    await page.getByLabel('通过绑定').check()
+    await page.fill('.profile textarea','已核对隔离档案')
+    assert.equal(await page.getByRole('button',{name:'确认审核'}).isDisabled(),true)
+    await page.getByLabel('已核验本人证件和匹配档案').check()
+    await click('确认审核')
+    await wait('申请 #'+entry.id+' 已通过')
+  }else{
+    await page.locator('.directory>button').filter({hasText:'申请 #'+entry.id}).click()
+    assert.equal(await page.getByLabel('通过绑定').isDisabled(),true)
+    await page.getByLabel('驳回申请').check()
+    await page.fill('.profile textarea','请确认本人证件信息')
+    await click('确认审核')
+    await wait('申请 #'+entry.id+' 已驳回')
+  }
+  await click('返回班次')
+  await page.waitForSelector('aside details')
+  console.log('PASS Web person search, add/remove grants, binding review',width)
 }

@@ -3,7 +3,7 @@ const assert=require('node:assert/strict')
 const {randomUUID}=require('node:crypto')
 const bcrypt=require('../admin-web/node_modules/bcryptjs')
 
-module.exports=async function verifyWeb({url,run,request,m,i}){
+module.exports=async function verifyWeb({url,run,request,m,i,wxLogin}){
   const password=randomUUID()
   const hash=bcrypt.hashSync(password,10)
   run(`INSERT INTO sys_user(user_id,user_name,nick_name,password) VALUES(101,'reviewer','Reviewer','${hash}');
@@ -58,6 +58,7 @@ module.exports=async function verifyWeb({url,run,request,m,i}){
   await call('/sessions/logout',403,new URLSearchParams())
   await csrf()
   await require('./verify-planning.cjs')({run,call,request,m,i})
+  await require('./verify-people.cjs')({run,call,request,wxLogin})
   await call('/sessions/logout',204,new URLSearchParams())
   await call('/me',401)
   for(const [table,col,off,on] of [['sys_role','status',1,0],['sys_user','status',1,0],['ci_account','binding','disabled','approved']]){
@@ -70,7 +71,16 @@ module.exports=async function verifyWeb({url,run,request,m,i}){
     await call('/me',401)
   }
   await csrf()
-  if(process.argv.includes('--web-browser'))await require('./check-web.cjs')(url,password,run)
+  if(process.argv.includes('--web-browser'))await require('./check-web.cjs')(url,password,run,async width=>{
+    const applicant=(await wxLogin('browser-w3-'+width)).sessionToken
+    const personNo=width===390?'MATCH-390':'UNMATCHED-'+width
+    if(width===390){
+      run(`INSERT INTO ci_account(person_no,display_name) VALUES('MATCH-390','浏览器待绑定');
+           INSERT INTO ci_account_role(user_id,role_code) VALUES(LAST_INSERT_ID(),'student');
+           INSERT INTO ci_account_area(account_role_id,area_id) VALUES(LAST_INSERT_ID(),2)`)
+    }
+    return request('/bindings',applicant,200,{personNo,organizationId:'2',requestId:randomUUID()})
+  })
   console.log('PASS Web permission changes, checking five failed attempts')
   for(let i=0;i<5;i++)await login(401,'wrong')
   await login(429)

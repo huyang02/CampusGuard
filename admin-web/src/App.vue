@@ -7,16 +7,25 @@ import 'element-plus/es/components/icon/style/css'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import {CircleCheckFilled, User as Person, Lock, SwitchButton} from '@element-plus/icons-vue'
 import {api,HttpError,type User} from './api'
+import People from './People.vue'
 import Plans from './Plans.vue'
 import type {Task} from './api'
 import Schedule from './Schedule.vue'
 
 const user=ref<User>()
+const people=ref(false)
+const personnel=ref<InstanceType<typeof People>>()
+function switchSection(){
+  if(people.value){
+    if(personnel.value?.cancel())showTasks()
+  }else people.value=true
+}
 const planning=ref(false)
 const target=ref<Task>()
 function showTasks(task?:Task){
   target.value=task
   planning.value=false
+  people.value=false
 }
 const username=ref('')
 const password=ref('')
@@ -48,6 +57,7 @@ async function authenticate(action:'resume'|'login'|'logout'){
       channel.postMessage('login')
     }
     user.value=await api.me()
+    people.value=!user.value.permissions.includes('campus:task:read')
   } catch(e){
     if(action==='logout'){
       message.value='退出尚未确认，请重试退出'
@@ -71,11 +81,14 @@ onMounted(()=>authenticate('resume'))
   <header>
     <div class="brand"><ElIcon><CircleCheckFilled/></ElIcon>校安巡检<span>管理端</span></div>
     <div v-if="user" class="account">
+      <ElButton v-if="user.permissions.includes('campus:people:read') && user.permissions.includes('campus:task:read')" text
+        @click="switchSection">{{people?'返回班次':'人员与授权'}}</ElButton>
       <b>{{user.name}}</b>
       <ElButton :icon="SwitchButton" text @click="authenticate('logout')">退出登录</ElButton>
     </div>
   </header>
-  <Plans v-if="user && planning" :user="user" @view="showTasks" @expired="invalidate"/>
+  <People ref="personnel" v-if="user && people" :user="user" @expired="invalidate"/>
+  <Plans v-else-if="user && planning" :user="user" @view="showTasks" @expired="invalidate"/>
   <Schedule v-else-if="user" :user="user" :target="target" @plans="planning=true" @expired="invalidate"/>
   <main v-else class="login">
     <form class="panel" @submit.prevent="!loading && authenticate(retry?'logout':'login')">

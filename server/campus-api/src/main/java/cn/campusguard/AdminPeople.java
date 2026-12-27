@@ -1,0 +1,104 @@
+package cn.campusguard;
+
+import cn.campusguard.AdminAccounts.Identity;
+import cn.campusguard.MobileApi.Problem;
+import jakarta.servlet.http.HttpSession;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.*;
+import java.util.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping(AdminSecurity.ROOT)
+@Transactional(readOnly=true)
+class AdminPeople {
+    private final AdminApi admin;
+    private final Bindings bindings;
+    private final People people;
+    private final PointCatalog catalog;
+    private final JdbcTemplate sql;
+
+    AdminPeople(AdminApi admin,Bindings bindings,People people,PointCatalog catalog,JdbcTemplate sql) {
+        this.admin=admin;
+        this.bindings=bindings;
+        this.people=people;
+        this.catalog=catalog;
+        this.sql=sql;
+    }
+
+    private long actor(Identity who,HttpSession session,String action,boolean write) {
+        if(write)catalog.lock(who.account());
+        var rights=admin.me(who,session).permissions();
+        if(!rights.contains("campus:people:read")||!rights.contains("campus:"+action))
+            throw new Problem(403,"PERMISSION_REQUIRED","没有这项人员管理权限");
+        return who.account();
+    }
+
+    @GetMapping("/people")
+    public Object list(@AuthenticationPrincipal Identity who,HttpSession session,
+            @RequestParam(defaultValue="") String search,
+            @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="20") int size) {
+        return people.list(actor(who,session,"people:read",false),search.strip(),page,size);
+    }
+
+    @GetMapping("/people/{id}")
+    public Object detail(@AuthenticationPrincipal Identity who,HttpSession session,@PathVariable long id) {
+        return people.detail(actor(who,session,"people:read",false),id);
+    }
+
+    @PostMapping("/people/{id}/preview")
+    public Object preview(@AuthenticationPrincipal Identity who,HttpSession session,@PathVariable long id,
+                          @Valid @RequestBody People.Change input) throws Exception {
+        return people.change(actor(who,session,"people:grant",false),id,input,false);
+    }
+
+    @PostMapping("/people/{id}/grants")
+    @Transactional(isolation=Isolation.READ_COMMITTED,rollbackFor=Exception.class)
+    public Object grants(@AuthenticationPrincipal Identity who,HttpSession session,@PathVariable long id,
+                         @Valid @RequestBody People.Change input) throws Exception {
+        return people.change(actor(who,session,"people:grant",true),id,input,true);
+    }
+
+    @GetMapping("/bindings")
+    public Object queue(@AuthenticationPrincipal Identity who,HttpSession session,
+            @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="20") int size) {
+        long user=actor(who,session,"binding:review",false);
+        if(page<1||size<1||size>100)throw new Problem(422,"INVALID_INPUT","请检查分页参数");
+        String from=" FROM ci_binding b JOIN managed m ON m.id=b.organization_id ";
+        String pending=" WHERE b.status='pending'";
+        var items=sql.query(PointCatalog.SCOPE+"""
+            SELECT b.id,b.version,b.organization_id,b.person_no,
+              DATE_FORMAT(b.created_at,'%Y-%m-%dT%H:%i:%sZ'),u.id,u.version,u.display_name
+            """+from+" LEFT JOIN ci_account u ON "+Bindings.MATCH+pending+" ORDER BY b.id LIMIT ? OFFSET ?",(rs,n)->{
+            var row=new LinkedHashMap<String,Object>();
+            row.put("id",rs.getString(1));
+            row.put("version",rs.getInt(2));
+            row.put("areaId",rs.getString(3));
+            row.put("number",People.masked(rs.getString(4)));
+            row.put("createdAt",rs.getString(5));
+            if(rs.getString(6)!=null)
+                row.put("candidate",new Bindings.Candidate(rs.getString(6),rs.getInt(7),rs.getString(8)));
+            return row;
+        },user,user,size,(page-1L)*size);
+        return Map.of("items",items,"total",sql.queryForObject(PointCatalog.SCOPE+"SELECT COUNT(*)"+from+pending,Long.class,user),"page",page);
+    }
+
+    record Decision(@NotBlank @Size(max=80) String requestId,@NotNull @PositiveOrZero Integer version,
+        @NotNull @Pattern(regexp="approve|reject") String decision,@NotBlank @Size(max=500) String reason,
+        @Pattern(regexp="[1-9][0-9]{0,18}") String candidateId,@PositiveOrZero Integer candidateVersion) {}
+
+    @PostMapping("/bindings/{id}/review")
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public Object review(@AuthenticationPrincipal Identity who,HttpSession session,@PathVariable long id,
+                         @Valid @RequestBody Decision input) {
+        long user=actor(who,session,"binding:review",true);
+        if("approve".equals(input.decision())&&(input.candidateId()==null||input.candidateVersion()==null))
+            throw new Problem(422,"INVALID_INPUT","请先核验匹配的校园档案");
+        var review=new MobileApi.Review(input.requestId(),input.version(),input.decision(),input.reason());
+        return bindings.reviewChecked(user,id,review,input.candidateId()+":"+input.candidateVersion());
+    }
+}

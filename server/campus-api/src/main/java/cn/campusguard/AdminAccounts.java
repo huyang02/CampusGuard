@@ -40,7 +40,7 @@ class AdminAccounts implements AuthenticationProvider {
           AND EXISTS(SELECT 1 FROM sys_user_role ur JOIN sys_role r ON r.role_id=ur.role_id
             JOIN sys_role_menu rm ON rm.role_id=r.role_id JOIN sys_menu m ON m.menu_id=rm.menu_id
             WHERE ur.user_id=u.user_id AND r.status='0' AND r.del_flag='0'
-              AND m.status='0' AND m.perms='campus:task:read')
+              AND m.status='0' AND m.perms IN ('campus:task:read','campus:people:read'))
           AND EXISTS(SELECT 1 FROM ci_account_role ar JOIN ci_account_area g ON g.account_role_id=ar.id
             WHERE ar.user_id=c.id AND ar.role_code='admin')
         """;
@@ -65,7 +65,7 @@ class AdminAccounts implements AuthenticationProvider {
             throw new BadCredentialsException("invalid");
         redis.delete(key);
         return UsernamePasswordAuthenticationToken.authenticated(found.identity(),null,
-            List.of(new SimpleGrantedAuthority("campus:task:read")));
+            List.of(new SimpleGrantedAuthority("campus:admin:session")));
     }
 
     Profile profile(Identity who) {
@@ -78,10 +78,11 @@ class AdminAccounts implements AuthenticationProvider {
             JOIN sys_role_menu rm ON rm.role_id=r.role_id JOIN sys_menu m ON m.menu_id=rm.menu_id
             WHERE ur.user_id=? AND r.status='0' AND r.del_flag='0' AND m.status='0'
               AND m.perms IN ('campus:task:read','campus:plan:read','campus:plan:create',
-                              'campus:plan:publish','campus:plan:pause','campus:task:cancel')
+                              'campus:plan:publish','campus:plan:pause','campus:task:cancel',
+                              'campus:people:read','campus:people:grant','campus:binding:review')
             ORDER BY m.perms
             """,String.class,who.user());
-        if(grants.isEmpty()||!permissions.contains("campus:task:read")) return null;
+        if(grants.isEmpty()||Collections.disjoint(permissions,List.of("campus:task:read","campus:people:read"))) return null;
         return new Profile(Long.toString(who.account()),names.get(0),grants,permissions);
     }
 }

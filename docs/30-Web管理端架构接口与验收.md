@@ -4,7 +4,7 @@
 
 ## 1　工程边界
 
-[W2 工程](../admin-web/README.md)已采用 Vue 3、TypeScript、Vite 和 Element Plus。前端由 Maven 打入同一个 JAR。登录与只读班次先用组件状态管理。以下分层是模块增多后的目标，Pinia 与 ECharts 留待有跨页状态和统计需求时引入。
+[管理端工程](../admin-web/README.md)已采用 Vue 3、TypeScript、Vite 和 Element Plus。前端由 Maven 打入同一个 JAR。登录与只读班次先用组件状态管理。以下分层是模块增多后的目标，Pinia 与 ECharts 留待有跨页状态和统计需求时引入。
 
 | 目录草案 | 职责 |
 |---|---|
@@ -42,7 +42,7 @@ flowchart LR
 
 ## 3　逐项核对接口
 
-下面列的是已存在的移动端操作。路径省略 `/api/v1`，GET 表示查询，其他操作为 POST。下表为设计时的能力对照。W1 和 W2 已完成的管理操作以独立的 [管理端契约](admin-openapi.json) 为准。
+下面列的是已存在的移动端操作。路径省略 `/api/v1`，GET 表示查询，其他操作为 POST。下表为设计时的能力对照。W1 至 W3 已完成的管理操作以独立的 [管理端契约](admin-openapi.json) 为准。
 
 | 范围 | 可复用的业务能力 | Web 需要补齐 |
 |---|---|---|
@@ -72,7 +72,7 @@ flowchart LR
 | POST /plans/{id}/publish | PublishPlanInput | 返回 planId、version、taskIds。校验计划版本与日期，生成新任务时再检查执行人和计划点位 |
 | POST /plans/{id}/pause、/tasks/{id}/cancel | requestId、目标 version、reason | 分别返回暂停或取消结果。暂停仅允许 active 计划，取消单个任务不改变计划 |
 
-W1 已实现 GET /csrf、POST /sessions、POST /sessions/logout、GET /me、GET /areas、GET /tasks 和 GET /tasks/{id}。登录使用表单，登录和退出成功为 204。W2 在 [AdminPlanning](../server/campus-api/src/main/java/cn/campusguard/AdminPlanning.java) 增加计划列表、详情、建草稿、重复发布、暂停、未实查取消、人员与资源查询及重叠候选，共 12 项。合计 19 项。正式周历汇总暂未实施。使用 [Web 联调验证](../tools/verify-web.cjs) 检查权限与响应契约。
+W1 已实现 GET /csrf、POST /sessions、POST /sessions/logout、GET /me、GET /areas、GET /tasks 和 GET /tasks/{id}。登录使用表单，登录和退出成功为 204。W2 在 [AdminPlanning](../server/campus-api/src/main/java/cn/campusguard/AdminPlanning.java) 增加计划列表、详情、建草稿、重复发布、暂停、未实查取消、人员与资源查询及重叠候选，共 12 项。W3 在 [AdminPeople](../server/campus-api/src/main/java/cn/campusguard/AdminPeople.java) 增加人员查询、详情、变更预览、保存、微信待审队列和审核 6 项。合计 25 项。正式周历汇总暂未实施。使用 [Web 联调验证](../tools/verify-web.cjs) 检查权限与响应契约。
 
 ### 写入与错误处理
 
@@ -85,14 +85,15 @@ W1 已实现 GET /csrf、POST /sessions、POST /sessions/logout、GET /me、GET 
 
 [当前安全入口](../server/campus-api/src/main/java/cn/campusguard/CampusGuard.java)采用无状态过滤链和移动端路径清单。W1 已给管理路径单独匹配更高优先级的安全链，未声明的管理路径默认拒绝。先验证登录、会话过期、退出和跨端身份隔离，禁止把管理接口整体加入移动端放行清单。独立开发库中的 sys_user_id 可以为空，启动时不得自动把第一个登录人提升为管理员。
 
-W1、W2 已启用 campus:task:read、campus:plan:read 和下表的计划写入及取消权限，其余为候选值。每行同时要求账号启用、绑定已批准、后台映射有效且具备对应管理辖区。
+W1、W2 已启用 campus:task:read、campus:plan:read 和下表的计划写入及取消权限，W3 已启用下表人员三项权限。文件和审计权限仍为候选值。每行同时要求账号启用、绑定已批准、后台映射有效且具备对应管理辖区。
 
 | 候选权限 | 允许的动作 | 必测拒绝路径 |
 |---|---|---|
 | campus:task:read | 查询可见班次和点位 | 仅有巡检岗、仅有其他楼栋管理岗、篡改详情编号 |
 | campus:plan:create / campus:plan:publish / campus:plan:pause | 各自负责建草稿、发布、暂停 | 建草稿者无发布权，核对后授权被收回 |
 | campus:task:cancel | 取消未实查任务 | 已实查任一点、范围只覆盖部分点位、版本落后 |
-| binding:review / people:grant | 审核申请、维护岗位辖区分别授权 | 审核人尝试自行提权或授予超出自身管理范围的辖区 |
+| campus:people:read | 查询辖区人员、详情 | 人员账号试读班次，排班账号试读人员 |
+| campus:binding:review / campus:people:grant | 审核申请、维护岗位辖区分别授权 | 审核人尝试自行提权或授予超出自身管理范围的辖区 |
 | file:read / audit:read | 查看有权读取的对象材料或操作日志 | 凭旧链接读取转派或撤权后的材料，绕过对象范围直接下载 |
 
 读查询以 [CampusMapper.xml](../server/campus-api/src/main/resources/campus/CampusMapper.xml) 为对照。隔离样例 M1 管理 A 栋并在 B 栋巡检。移动端对照请求为 `GET /api/v1/tasks?scope=managed&from=2030-01-07&to=2030-01-13&page=1&size=20`。Web 在服务端固定管理视角。两端按任务 ID 集合与每个可见点位核对，不能混入 B 栋个人任务。
@@ -100,6 +101,10 @@ W1、W2 已启用 campus:task:read、campus:plan:read 和下表的计划写入�
 - 管理辖区沿区域树向下展开并去重，查询得到可见点位后按班次计数。现有 areaId 精确筛班次所属区域。跨楼班次可能只返回部分点位，展示「辖区内已查」，不推断整班已完成。整班操作须单独校验完整范围。
 - 现有分页从 1 开始，默认 20，最大 100。周历须取齐所选范围再统计，某页失败时保留重试入口并标记数据未齐。按任务 ID 去重、按开始时间和 ID 排序，分页期间数据变化导致数量不符时重新读取。测试至少准备 101 班，覆盖重复授权和尾页。
 - overdue 只标记已过截止时间的 pending、in_progress。completed 的按期结果须另查完成时间或统计明细。缺少证据时不标注按期或超时。
+
+### W3 人员与绑定审核验收
+
+GET /people 按姓名或档案 ID 分页，GET /people/{id} 仅展示辖区内授权。POST /people/{id}/preview 核对受影响班次、有效计划和工单。POST /people/{id}/grants 重新检查权限、版本和工作覆盖，阻断尚需移交的授权变更。GET /bindings 返回脱敏队列，POST /bindings/{id}/review 通过时须携带匹配档案编号及版本。写入使用 CSRF、请求号、版本和原因。详见[隔离回归](../tools/verify-people.cjs)。
 
 ### W2 从草稿到手机的对账
 

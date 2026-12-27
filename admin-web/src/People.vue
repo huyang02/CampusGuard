@@ -1,0 +1,286 @@
+<script setup lang="ts">
+import {computed,onMounted,onUnmounted,ref} from 'vue'
+import {ElButton, ElInput, ElPagination} from 'element-plus'
+import 'element-plus/es/components/pagination/style/css'
+import {Search, Refresh} from '@element-plus/icons-vue'
+import {api,request,HttpError,type User,type Area,type Page} from './api'
+import {mutation} from './planning'
+
+const props=defineProps<{user:User}>()
+const emit=defineEmits<{expired:[message:string]}>()
+const canEdit=props.user.permissions.includes('campus:people:grant')
+const canReview=props.user.permissions.includes('campus:binding:review')
+const roles={inspector:'巡检员',worker:'整改员',student:'师生',admin:'管理员'}
+const ordinary=['inspector','worker','student'] as const
+const states={approved:'已审核',unbound:'待绑定',disabled:'已停用',rejected:'已驳回',pending:'待审核'}
+type Grant={role:keyof typeof roles;areaId:string}
+type Summary={id:string;name:string;number:string;binding:keyof typeof states}
+type Person=Summary & {grants:Grant[];loginRole:string;editable:boolean;version:number}
+type Application={id:string;number:string;version:number;areaId:string;createdAt:string;candidate?:{id:string;name:string;version:number}}
+type Impact={added:Grant[];removed:Grant[];tasks:string[];plans:string[];orders:string[]}
+const people=ref<Summary[]>([]),queue=ref<Application[]>([])
+const areas=ref<Area[]>([])
+const reviewing=ref(false),editing=ref(false),busy=ref(false),saving=ref(false)
+const active=ref<Person>(),application=ref<Application>(),impact=ref<Impact>()
+const grants=ref<Grant[]>([])
+const page=ref(1),total=ref(0),size=10
+const search=ref(''),query=ref(''),error=ref(''),notice=ref(''),reason=ref('')
+const decision=ref<'approve'|'reject'>(),verified=ref(false)
+const blocked=computed(()=>!!impact.value && !!(impact.value.tasks.length+impact.value.orders.length+impact.value.plans.length))
+const send=mutation()
+let controller=new AbortController()
+defineExpose({cancel})
+function areaName(id:string){
+  const a=areas.value.find(a=>a.id===id)
+  const parent=areas.value.find(p=>p.id===a?.parentId)
+  return a?(parent?parent.name+' / ':'')+a.name:'#'+id
+}
+function clear(){
+  editing.value=verified.value=false
+  decision.value=undefined
+  impact.value=undefined
+  reason.value=error.value=''
+  grants.value=[]
+}
+function issue(e:unknown){
+  if(e instanceof HttpError){
+    if(e.status===401||e.status===403)emit('expired',e.message)
+    error.value=e.message
+  }else error.value=e instanceof Error&&e.name==='Error'?e.message:'请求未完成，请重试'
+}
+function cancel(){
+  if(saving.value)return false
+  if((editing.value||decision.value||reason.value)&&!confirm('放弃未保存的修改？'))return false
+  clear()
+  return true
+}
+async function select(id:string){
+  if(!cancel())return
+  active.value=application.value=undefined
+  if(reviewing.value){application.value=queue.value.find(b=>b.id===id);return}
+  busy.value=true
+  const {signal}=controller
+  try{
+    const person=await request<Person>('/people/'+id,{signal})
+    if(!signal.aborted)active.value=person
+  }catch(e){if(!signal.aborted)issue(e)}
+  finally{if(!signal.aborted)busy.value=false}
+}
+async function load(n=1,tab=reviewing.value,keep='',message=''){
+  if(!cancel())return
+  controller.abort()
+  controller=new AbortController()
+  const {signal}=controller
+  busy.value=true
+  reviewing.value=tab
+  active.value=application.value=undefined
+  people.value=[];queue.value=[];total.value=0
+  notice.value=message
+  page.value=n
+  const params=new URLSearchParams({page:String(n),size:String(size)})
+  if(!tab&&query.value)params.set('search',query.value)
+  try{
+    const [regions,data]=await Promise.all([api.areas(signal),
+      tab?request<Page<Application>>('/bindings?'+params,{signal}):request<Page<Summary>>('/people?'+params,{signal})])
+    if(signal.aborted)return
+    areas.value=regions
+    total.value=data.total
+    if(n>1&&!data.items.length){void load(n-1,tab,'',message);return}
+    if(tab)queue.value=data.items as Application[]
+    else people.value=data.items as Summary[]
+    if(data.items.length)await select(data.items.find(item=>item.id===keep)?.id||data.items[0].id)
+  }catch(e){if(!signal.aborted)issue(e)}
+  finally{if(!signal.aborted)busy.value=false}
+}
+function edit(){
+  clear()
+  notice.value=''
+  editing.value=true
+  grants.value=active.value!.grants.map(g=>({...g}))
+}
+function append(){
+  const role=active.value!.loginRole as Grant['role']||'inspector'
+  grants.value.push({role,areaId:''})
+}
+async function submit(){
+  if(saving.value||!reason.value.trim())return
+  saving.value=true
+  error.value=notice.value=''
+  const {signal}=controller
+  let done=''
+  try{
+    if(reviewing.value&&application.value&&decision.value){
+      const a=application.value
+      const approve=decision.value==='approve'
+      if(approve&&(!verified.value||!a.candidate))return
+      await send('/bindings/'+a.id+'/review',{version:a.version,decision:decision.value,reason:reason.value.trim(),
+        ...(approve?{candidateId:a.candidate!.id,candidateVersion:a.candidate!.version}:{})},signal)
+      done='申请 #'+a.id+(approve?' 已通过，申请人可重新登录微信':' 已驳回')
+    }else if(active.value&&editing.value){
+      const p=active.value
+      const data={version:p.version,grants:grants.value,reason:reason.value.trim()}
+      if(!impact.value){
+        impact.value=await send<Impact>('/people/'+p.id+'/preview',data,signal)
+        return
+      }
+      if(blocked.value)return
+      await send('/people/'+p.id+'/grants',data,signal)
+      done='已更新 '+p.name+' 的岗位与辖区'
+    }
+  }catch(e){if(!signal.aborted)issue(e)}
+  finally{
+    saving.value=false
+    if(done&&!signal.aborted){
+      clear()
+      void load(page.value,reviewing.value,active.value?.id,done)
+    }
+  }
+}
+onMounted(()=>load())
+onUnmounted(()=>controller.abort())
+</script>
+
+<template>
+<main class="shell personnel">
+  <div class="titlebar">
+    <div><h1>人员与授权</h1><p>{{user.grants.map(a=>a.areaName).join('、')}}</p></div>
+    <ElButton :icon="Refresh" :disabled="busy||saving" @click="load(page,reviewing,active?.id)">刷新</ElButton>
+  </div>
+  <div class="panel bar">
+    <nav>
+      <button :aria-pressed="!reviewing" :disabled="busy||saving" @click="load(1,false)">人员档案</button>
+      <button v-if="canReview" :aria-pressed="reviewing" :disabled="busy||saving" @click="load(1,true)">绑定审核</button>
+    </nav>
+    <form v-if="!reviewing" class="actions" @submit.prevent="query=search.trim();load()">
+      <ElInput v-model="search" placeholder="姓名或档案编号" :prefix-icon="Search" maxlength="80" :disabled="saving" clearable/>
+      <ElButton native-type="submit" :disabled="busy||saving">查询</ElButton>
+    </form>
+  </div>
+  <p v-if="notice" class="result" role="status">{{notice}}</p>
+  <div class="columns">
+    <section class="panel directory" aria-label="人员列表">
+      <div class="bar"><b>{{reviewing?'待核验的微信申请':'辖区人员'}}</b><span>共 {{total}} {{reviewing?'条':'人'}}</span></div>
+      <p v-if="!total" class="notice">{{busy?'读取中…':error?'读取失败':reviewing?'暂无待审核申请':'没有匹配的人员'}}</p>
+      <button v-for="p in people" :key="p.id" :disabled="busy||saving" :aria-pressed="active?.id===p.id" @click="select(p.id)">
+        <span class="badge" :class="{completed:p.binding==='approved'}">{{states[p.binding]}}</span>
+        <b>{{p.name}}</b><small>档案 #{{p.id}}　{{p.number}}</small>
+      </button>
+      <button v-for="a in queue" :key="a.id" :disabled="busy||saving" :aria-pressed="application?.id===a.id" @click="select(a.id)">
+        <span class="badge" :class="a.candidate?'completed':'late'">{{a.candidate?'已匹配':'需核实'}}</span>
+        <b>{{a.candidate?.name||'申请 #'+a.id}}</b><small>{{a.number}} · {{areaName(a.areaId)}}</small>
+      </button>
+      <ElPagination v-if="total>size" layout="prev, pager, next" :pager-count="5" :disabled="busy||saving" :total="total"
+        :page-size="size" :current-page="page" @current-change="(n:number)=>load(n)"/>
+    </section>
+    <section class="panel profile" aria-label="档案详情">
+      <p v-if="busy" class="notice">正在核对档案…</p>
+      <template v-else-if="active">
+        <small>档案 #{{active.id}}　·　{{active.number}}</small>
+        <h2>{{active.name}}</h2>
+        <p v-if="!active.editable">受保护或跨辖区档案，仅展示本辖区的岗位。</p>
+        <p v-if="active.loginRole">独立学号账号，调整范围时须保留原登录岗位。</p>
+        <h3>岗位与辖区</h3>
+        <div class="pair" v-for="g in active.grants" :key="g.role+g.areaId">
+          <b>{{roles[g.role]}}</b><span>{{areaName(g.areaId)}}</span>
+        </div>
+        <ElButton v-if="active.editable&&canEdit&&!editing" type="primary" @click="edit">调整授权</ElButton>
+        <form v-if="editing" @submit.prevent="submit">
+          <fieldset v-if="!impact" :disabled="saving">
+            <legend>调整后的岗位</legend>
+            <div v-for="(g,i) in grants" :key="i" class="pair">
+              <select v-model="g.role" :disabled="!!active.loginRole" aria-label="岗位">
+                <option v-for="r in ordinary" :key="r" :value="r">{{roles[r]}}</option>
+              </select>
+              <select v-model="g.areaId" required aria-label="辖区"><option value="" disabled>选择辖区</option>
+                <option v-for="a in areas" :key="a.id" :value="a.id">{{areaName(a.id)}}</option>
+              </select>
+              <ElButton text @click="grants.splice(i,1)">移除</ElButton>
+            </div>
+            <ElButton :disabled="grants.length>=100" @click="append">添加岗位与辖区</ElButton>
+          </fieldset>
+          <div v-else class="impact">
+            <h3>变更预览</h3>
+            <p v-for="g in impact.added" :key="'a'+g.role+g.areaId">新增　{{roles[g.role]}} · {{areaName(g.areaId)}}</p>
+            <p v-for="g in impact.removed" :key="'r'+g.role+g.areaId">移除　{{roles[g.role]}} · {{areaName(g.areaId)}}</p>
+            <div v-if="blocked" class="error">
+              <b>请先处理以下事项后重新核对</b>
+              <p v-if="impact.tasks.length">未完成班次 #{{impact.tasks.join('、#')}}</p>
+              <p v-if="impact.plans.length">启用中计划 #{{impact.plans.join('、#')}}</p>
+              <p v-if="impact.orders.length">待处理工单 #{{impact.orders.join('、#')}}</p>
+            </div>
+            <p v-else>没有需要先移交的任务、计划或工单。</p>
+          </div>
+          <label>变更原因<textarea required maxlength="500" v-model="reason" :readonly="!!impact||saving"/></label>
+          <div class="actions">
+            <ElButton :disabled="saving" @click="clear">取消</ElButton>
+            <ElButton v-if="impact" :disabled="saving" @click="impact=undefined;error=''">返回修改</ElButton>
+            <ElButton type="primary" native-type="submit" :loading="saving" :disabled="!grants.length||!reason.trim()||blocked">
+              {{impact?'确认保存':'预览变更'}}
+            </ElButton>
+          </div>
+        </form>
+      </template>
+      <form v-else-if="application" @submit.prevent="submit">
+        <small>微信申请 #{{application.id}}　·　{{new Date(application.createdAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})}}</small>
+        <h2>{{application.candidate?.name||'未匹配可绑定的档案'}}</h2>
+        <p>{{application.number}}　·　{{areaName(application.areaId)}}</p>
+        <p v-if="application.candidate">候选档案 #{{application.candidate.id}}，请当面核对校园证件与申请人。</p>
+        <p v-else>请核实人员编号和所属区域。已绑定、管理员及跨区档案不能直接通过。</p>
+        <fieldset :disabled="saving">
+          <legend>审核结论</legend>
+          <label><input type="radio" value="approve" v-model="decision" :disabled="!application.candidate"> 通过绑定</label>
+          <label><input type="radio" value="reject" v-model="decision"> 驳回申请</label>
+          <label v-if="decision==='approve'"><input type="checkbox" v-model="verified" required> 已核验本人证件和匹配档案</label>
+          <label>审核意见<textarea v-model="reason" required maxlength="500"/></label>
+        </fieldset>
+        <ElButton type="primary" native-type="submit" :loading="saving" :disabled="!decision||!reason.trim()||(decision==='approve'&&!verified)">确认审核</ElButton>
+      </form>
+      <p v-else class="notice">{{reviewing?'选中申请后核对候选档案':'选中人员后查看岗位与辖区'}}</p>
+      <p v-if="error" class="error" role="alert">{{error}}</p>
+    </section>
+  </div>
+</main>
+</template>
+
+<style scoped>
+.columns{margin-top:16px;display:grid;gap:16px;grid-template-columns:minmax(310px,36%) minmax(0,1fr);align-items:start}
+nav,.actions,.pair{display:flex;align-items:center;gap:8px}
+.bar>.actions{width:min(100%,360px);flex-wrap:nowrap}
+.bar>.actions .el-input{min-width:0;flex:1}
+nav{background:#f2f3f5;border-radius:22px;padding:4px}
+nav button,.directory>button{font:inherit;cursor:pointer;color:inherit;background:none;border:0}
+nav button{border-radius:18px;padding:7px 16px}
+nav button[aria-pressed=true]{background:#222327;color:white}
+.directory{overflow:hidden}
+.directory>button{display:block;text-align:left;width:100%;padding:13px 22px;border-top:1px solid var(--line);overflow-wrap:anywhere;transition:background .16s}
+.directory>button:hover{background:#f9fafb}
+.directory>button[aria-pressed=true]{background:#f1f4f8;box-shadow:inset 4px 0 #272931}
+.directory small{display:block;margin-top:4px}
+.badge{float:right}
+.el-pagination{justify-content:center;margin:14px 0}
+.profile{padding:24px;overflow-wrap:anywhere}
+.profile h2{font-size:24px;margin:8px 0}
+h3,legend,label{font-size:14px;font-weight:600}
+.profile h3,fieldset{margin:20px 0 8px}
+.pair{padding:10px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+.pair span{color:var(--sub)}
+.profile>.el-button,form>.el-button{margin-top:12px}
+fieldset{min-width:0;border:0;padding:0}
+legend{padding:0 0 10px}
+label{display:block;margin-top:16px}
+select,textarea{font:inherit;color:inherit;background:white;min-width:0;border-radius:10px;border:1px solid #ccd0d6;padding:10px}
+select:nth-child(2){flex:1}
+textarea{margin-top:8px;display:block;width:100%;min-height:80px;resize:vertical}
+.impact,.result{margin-top:12px;padding:12px 18px;border-radius:14px;background:#eef7f1}
+.impact h3{margin-top:0}
+.profile .actions{flex-wrap:wrap;justify-content:flex-end;margin-top:16px}
+.actions .el-button+.el-button{margin-left:0}
+.notice{padding:0 18px}
+@media(max-width:800px){
+  .columns{grid-template-columns:1fr}
+  .profile{padding:16px}
+  .directory>button{padding:10px 14px}
+  .directory{max-height:320px;overflow:auto}
+  .actions{min-width:0}
+}
+</style>

@@ -1,0 +1,171 @@
+package cn.campusguard;
+
+import cn.campusguard.MobileApi.Problem;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.*;
+import java.util.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+
+@Service
+class People {
+    record Grant(@NotNull @Pattern(regexp="student|worker|inspector") String role,
+                 @NotNull @Pattern(regexp="[1-9][0-9]{0,18}") String areaId) {}
+    record Change(@NotNull @PositiveOrZero Integer version,
+                  @NotEmpty @Size(max=100) List<@NotNull @Valid Grant> grants,
+                  @NotBlank @Size(max=80) String requestId,@NotBlank @Size(max=500) String reason) {}
+    record Person(String id,String name,String number,String binding,int version,String loginRole,
+                  boolean editable,List<Grant> grants) {}
+    record Impact(List<Grant> added,List<Grant> removed,List<String> tasks,List<String> plans,List<String> orders) {}
+
+    private final JdbcTemplate sql;
+    private final PointCatalog catalog;
+    private final ObjectMapper json;
+
+    People(JdbcTemplate sql,PointCatalog catalog,ObjectMapper json) {
+        this.sql=sql;
+        this.catalog=catalog;
+        this.json=json;
+    }
+
+    private static final String VISIBLE="""
+        FROM ci_account u
+        WHERE EXISTS (SELECT 1 FROM ci_account_role r JOIN ci_account_area g ON g.account_role_id=r.id
+          JOIN managed m ON m.id=g.area_id WHERE r.user_id=u.id)
+        """;
+    private static final String FULL="""
+        u.binding IN ('approved','unbound') AND u.sys_user_id IS NULL AND NOT EXISTS(
+          SELECT 1 FROM ci_account_role r LEFT JOIN ci_account_area g ON g.account_role_id=r.id
+          LEFT JOIN managed m ON m.id=g.area_id
+          WHERE r.user_id=u.id AND (r.role_code='admin' OR m.id IS NULL))
+        """;
+    static String masked(String value) {
+        return value.startsWith("wx:")||value.startsWith("web:")||value.length()<5?"****":"****"+value.substring(value.length()-4);
+    }
+
+    Object list(long actor,String search,int page,int size) {
+        if(page<1||size<1||size>100||search.length()>80)throw invalid("分页或查询条件有误");
+        String from=VISIBLE+" AND (INSTR(u.display_name,?)>0 OR CAST(u.id AS CHAR)=?)";
+        var items=sql.query(PointCatalog.SCOPE+"SELECT u.id,u.display_name,u.binding,u.person_no "+from+
+            " ORDER BY u.id LIMIT ? OFFSET ?",(rs,n)->Map.of("id",rs.getString(1),"name",rs.getString(2),
+            "binding",rs.getString(3),"number",masked(rs.getString(4))),actor,search,search,size,(page-1L)*size);
+        long total=sql.queryForObject(PointCatalog.SCOPE+"SELECT COUNT(*) "+from,Long.class,actor,search,search);
+        return Map.of("page",page,"items",items,"total",total);
+    }
+
+    Person detail(long actor,long id) {
+        var grants=sql.query(PointCatalog.SCOPE+"""
+            SELECT r.role_code,g.area_id FROM ci_account_role r JOIN ci_account_area g ON g.account_role_id=r.id
+            JOIN managed m ON m.id=g.area_id WHERE r.user_id=? ORDER BY r.role_code,g.area_id
+            """,(rs,n)->new Grant(rs.getString(1),rs.getString(2)),actor,id);
+        if(grants.isEmpty())throw denied();
+        var people=sql.query(PointCatalog.SCOPE+"""
+            SELECT u.id,u.display_name,u.person_no,u.binding,u.version,
+              IFNULL((SELECT p.login_role FROM ci_campus_password p WHERE p.user_id=u.id),''),
+            """+FULL+VISIBLE+" AND u.id=?",(rs,n)->new Person(rs.getString(1),rs.getString(2),masked(rs.getString(3)),
+            rs.getString(4),rs.getInt(5),rs.getString(6),actor!=id&&rs.getBoolean(7),grants),actor,id);
+        if(people.isEmpty())throw denied();
+        return people.get(0);
+    }
+
+    private Problem denied(){return new Problem(403,"OUT_OF_SCOPE","无权查看或修改该人员");}
+    private Problem invalid(String message){return new Problem(422,"INVALID_INPUT",message);}
+    private Problem stale(){return new Problem(409,"VERSION_CONFLICT","档案已变化，请刷新并重新核对");}
+
+    // Expand each role separately. Removing a redundant child grant must not orphan work covered by its parent.
+    private static final String COVERAGE="""
+        WITH RECURSIVE covered(job,area,stage) AS (
+          SELECT r.job,r.area,r.stage FROM JSON_TABLE(?, '$[*]' COLUMNS(
+            stage FOR ORDINALITY,NESTED PATH '$[*]' COLUMNS(
+            job VARCHAR(16) PATH '$.role', area BIGINT PATH '$.areaId'))) r
+          UNION DISTINCT SELECT c.job,a.id,c.stage FROM covered c JOIN ci_area a ON a.parent_id=c.area
+        )
+        """;
+
+    private List<String> missing(String next,String role,long id,String work){
+        return sql.queryForList(COVERAGE+" SELECT DISTINCT CAST(w.id AS CHAR) FROM ("+work+
+            ") w JOIN covered old ON old.area=w.area AND old.job=? AND old.stage=1 "+
+            "LEFT JOIN covered c ON c.area=w.area AND c.job=old.job AND c.stage=2 WHERE c.area IS NULL ORDER BY 1",
+            String.class,next,id,role);
+    }
+
+    private Impact inspect(Person person,Change change) throws Exception {
+        if(!person.editable())throw denied();
+        if(person.version()!=change.version())throw stale();
+        var desired=change.grants();
+        if(new HashSet<>(desired).size()!=desired.size())throw invalid("岗位和辖区不能重复");
+        if(!person.loginRole().isEmpty()&&desired.stream().anyMatch(g->!person.loginRole().equals(g.role())))
+            throw invalid("独立学号账号只能保留原登录岗位");
+        var added=desired.stream().filter(g->!person.grants().contains(g)).toList();
+        var removed=person.grants().stream().filter(g->!desired.contains(g)).toList();
+        if(added.isEmpty()&&removed.isEmpty())throw invalid("没有授权变更");
+        long id=Long.parseLong(person.id());
+        String stages=json.writeValueAsString(List.of(person.grants(),desired));
+        boolean inspector=removed.stream().anyMatch(g->g.role().equals("inspector"));
+        boolean worker=removed.stream().anyMatch(g->g.role().equals("worker"));
+        List<String> tasks=inspector?missing(stages,"inspector",id,"""
+            SELECT t.id,q.area_id AS area FROM ci_task t JOIN ci_task_point x ON x.task_id=t.id
+            JOIN ci_point q ON q.id=x.point_id WHERE x.assignee_id=? AND x.status<>'inspected'
+              AND t.status IN ('pending','in_progress')
+            """):List.of();
+        List<String> plans=inspector?missing(stages,"inspector",id,"""
+            SELECT id,area_id AS area FROM ci_plan WHERE owner_id=? AND status='active'
+              AND end_date>=DATE(UTC_TIMESTAMP()+INTERVAL 8 HOUR)
+            """):List.of();
+        List<String> orders=worker?missing(stages,"worker",id,"""
+            SELECT w.id,q.area_id AS area FROM ci_work_order w JOIN ci_point q ON q.id=w.point_id
+            WHERE w.assignee_id=? AND w.status IN ('assigned','review')
+            """):List.of();
+        return new Impact(added,removed,tasks,plans,orders);
+    }
+
+    Object change(long actor,long id,Change input,boolean save) throws Exception {
+        if(id==actor)throw denied();
+        if(save&&sql.queryForList("SELECT id FROM ci_account WHERE id=? FOR UPDATE",Long.class,id).isEmpty())throw denied();
+        var current=detail(actor,id);
+        if(!current.editable())throw denied();
+        var allowed=new HashSet<>(sql.queryForList(PointCatalog.SCOPE+" SELECT CAST(id AS CHAR) FROM managed",String.class,actor));
+        if(input.grants().stream().anyMatch(g->!allowed.contains(g.areaId())))throw denied();
+        String op="grantPerson/"+id;
+        String payload=json.writeValueAsString(input);
+        if(save){
+            Object prior=catalog.receipt(actor,op,input.requestId(),payload);
+            if(prior!=null)return prior;
+        }
+        Impact impact=inspect(current,input);
+        if(!save)return impact;
+        if(!impact.tasks().isEmpty()||!impact.plans().isEmpty()||!impact.orders().isEmpty())
+            throw new Problem(409,"WORK_PENDING","请先完成或移交任务、暂停受影响计划并处理工单，再重新核对");
+        if(sql.update("UPDATE ci_account SET version=version+1 WHERE id=? AND version=?",id,input.version())!=1)
+            throw stale();
+        for(Grant g:impact.removed()) {
+            sql.update("""
+                DELETE g FROM ci_account_area g JOIN ci_account_role r ON r.id=g.account_role_id
+                WHERE r.user_id=? AND r.role_code=? AND g.area_id=?
+                """,id,g.role(),Long.parseLong(g.areaId()));
+        }
+        for(Grant g:impact.added()) {
+            sql.update("""
+                INSERT INTO ci_account_role(user_id,role_code)
+                SELECT ?,? WHERE NOT EXISTS (SELECT 1 FROM ci_account_role WHERE user_id=? AND role_code=?)
+                """,id,g.role(),id,g.role());
+            sql.update("""
+                INSERT INTO ci_account_area(account_role_id,area_id)
+                SELECT id,? FROM ci_account_role WHERE user_id=? AND role_code=?
+                """,Long.parseLong(g.areaId()),id,g.role());
+        }
+        sql.update("""
+            DELETE r FROM ci_account_role r LEFT JOIN ci_account_area g ON g.account_role_id=r.id
+            WHERE r.user_id=? AND g.id IS NULL
+            """,id);
+        var result=Map.of("id",Long.toString(id),"version",input.version()+1,"status","updated");
+        sql.update("""
+            INSERT INTO ci_request_log(user_id,operation,request_id,payload_summary,result_id,response_snapshot)
+            VALUES(?,?,?,SHA2(?,256),?,JSON_OBJECT('response',CAST(? AS JSON),'reason',?,
+                'before',CAST(? AS JSON),'after',CAST(? AS JSON)))
+            """,actor,op,input.requestId(),payload,id,json.writeValueAsString(result),input.reason(),
+            json.writeValueAsString(current.grants()),json.writeValueAsString(input.grants()));
+        return result;
+    }
+}

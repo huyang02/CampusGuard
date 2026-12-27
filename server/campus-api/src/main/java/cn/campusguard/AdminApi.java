@@ -39,6 +39,11 @@ class AdminApi {
         return profile;
     }
 
+    void require(Identity who,HttpSession session,String permission) {
+        if(!me(who,session).permissions().contains("campus:"+permission))
+            throw new Problem(403,"PERMISSION_REQUIRED","当前账号没有此操作权限");
+    }
+
     @GetMapping("/areas")
     public Object areas(@AuthenticationPrincipal Identity who,HttpSession session,
             @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="100") int size) {
@@ -52,7 +57,7 @@ class AdminApi {
             @RequestParam(required=false) String status,@RequestParam(required=false) Long areaId,
             @RequestParam(required=false) Boolean overdue,@RequestParam(defaultValue="1") int page,
             @RequestParam(defaultValue="20") int size) {
-        me(who,session);
+        require(who,session,"task:read");
         if(to.isAfter(from.plusDays(30))) throw new Problem(422,"INVALID_WINDOW","最多查询 31 天");
         if(areaId!=null) catalog.requireArea(who.account(),areaId);
         return tasks.list(who.account(),"admin",page,size,from,to,status,areaId,overdue);
@@ -60,7 +65,7 @@ class AdminApi {
 
     @GetMapping("/tasks/{id}")
     public Object detail(@AuthenticationPrincipal Identity who,HttpSession session,@PathVariable long id) {
-        me(who,session);
+        require(who,session,"task:read");
         return tasks.detail(who.account(),"admin",id);
     }
 }

@@ -15,6 +15,8 @@ public class Dispatch {
     public Dispatch(JdbcTemplate sql) { this.sql=sql; }
 
     long owner(long id,long area) {
+        // Serialize assignment with a concurrent change to the same account's grants.
+        sql.queryForList("SELECT id FROM ci_account WHERE id=? FOR UPDATE",Long.class,id);
         if(sql.queryForObject("""
             WITH RECURSIVE parents(id,parent_id) AS (
               SELECT id,parent_id FROM ci_area WHERE id=?
@@ -47,7 +49,7 @@ public class Dispatch {
     private record Shift(long area,long owner,String key,LocalDate start,LocalDate end,
                          LocalTime begin,LocalTime finish,int mask) {}
 
-    @Transactional
+    @Transactional(isolation=org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public List<String> generate(long plan,LocalDate from,LocalDate to,Long actor) {
         var rows=sql.query("""
             SELECT area_id,owner_id,shift_key,start_date,end_date,start_local,end_local,weekdays

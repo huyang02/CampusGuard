@@ -71,6 +71,7 @@ public class Orders {
         catch(NumberFormatException e){throw invalid("整改员编号不正确");}
         Long old=state.get("assignee_id") instanceof Number n?n.longValue():null;
         if(old!=null&&old==worker)throw invalid("请选择其他整改员");
+        sql.queryForList("SELECT id FROM ci_account WHERE id=? FOR UPDATE",Long.class,worker);
         if(sql.queryForObject(ReportQueries.ACCESS+"SELECT COUNT(*) FROM allowed WHERE job='worker' AND area=?",
             Integer.class,worker,area)==0)throw invalid("整改员不可用或不在点位辖区内");
         String reason=null;

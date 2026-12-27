@@ -38,11 +38,12 @@ class AdminSecurity {
                 .requestMatchers(HttpMethod.GET,"/admin/**",ROOT+"/csrf").permitAll()
                 .requestMatchers(HttpMethod.GET,ROOT+"/me",ROOT+"/areas",ROOT+"/tasks",ROOT+"/tasks/*",
                     ROOT+"/plans",ROOT+"/plans/*",ROOT+"/plans/*/overlaps",ROOT+"/points",ROOT+"/templates",
-                    ROOT+"/routes",ROOT+"/routes/*",ROOT+"/assignees")
-                    .hasAuthority("campus:task:read")
+                    ROOT+"/routes",ROOT+"/routes/*",ROOT+"/assignees",ROOT+"/people",ROOT+"/people/*",ROOT+"/bindings")
+                    .hasAuthority("campus:admin:session")
                 .requestMatchers(HttpMethod.POST,ROOT+"/plans",ROOT+"/plans/*/publish",ROOT+"/plans/*/pause",
-                    ROOT+"/tasks/*/cancel")
-                    .hasAuthority("campus:task:read")
+                    ROOT+"/tasks/*/cancel",ROOT+"/people/*/preview",ROOT+"/people/*/grants",
+                    ROOT+"/bindings/*/review")
+                    .hasAuthority("campus:admin:session")
                 .anyRequest().denyAll())
             .exceptionHandling(c->c.authenticationEntryPoint((req,res,e)->res.setStatus(401))
                 .accessDeniedHandler((req,res,e)->res.setStatus(403)))

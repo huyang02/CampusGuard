@@ -30,7 +30,7 @@ class AdminPlanning {
     private long require(Identity who,HttpSession session,String action) {
         if(!"plan:read".equals(action)) catalog.lock(who.account());
         var rights=admin.me(who,session).permissions();
-        if(!rights.contains("campus:"+action) ||
+        if(!rights.contains("campus:task:read")||!rights.contains("campus:"+action) ||
                 (action.startsWith("plan:")&&!rights.contains("campus:plan:read")))
             throw new Problem(403,"PERMISSION_REQUIRED","当前账号没有此排班权限");
         return who.account();

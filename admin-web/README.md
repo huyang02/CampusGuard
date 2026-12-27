@@ -1,4 +1,4 @@
-# CampusGuard 管理端 · W2
+# CampusGuard 管理端 · W3 人员与排班
 
 本机入口为 [巡检班次](http://127.0.0.1:8080/admin/index.html)。从仓库根目录运行以下命令。使用后台账号登录，微信和学号会话独立。当前可按开始周、班次所属区域和状态查询，浏览每页 10 个班次。点选班次可看辖区实查、每站负责人、异常标记、调度说明和检查标准。原只读账号仍只显示班次。具备计划权限的账号可从右上角「巡检计划」进入排班。
 
@@ -10,9 +10,21 @@
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/copy-web-password.ps1
 ```
 
+### 人员测试员
+
+登录 `campus-people` 后直接进入「人员与授权」。该账号不能查看班次或发布计划。若同时具备人员和班次查询权限，可从页头切换。复制人员测试员的密码用以下命令。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/copy-web-password.ps1 -People
+```
+
+1. 在「人员档案」输入姓名或内部档案编号。辖区外的授权不会展示，人员编号仅显示末四位。管理员、本人、Web 账号、跨辖区和停用档案无编辑按钮。
+2. 对普通档案点「调整授权」。逐行选岗位与辖区，填原因后点「预览变更」。核对新增、移除和需要先移交的班次、启用计划、工单。点「取消」不写入。**确认保存会修改本机实际授权**，小程序下次请求按新范围校验。独立学号账号只能调整原登录岗位的辖区。
+3. 「绑定审核」只列待处理的微信申请。核对校园证件、候选档案和所属区域后填写意见。未匹配时只能驳回。通过后申请人重新微信登录。请勿为了试用而审核真实申请，隔离回归自动创建样例。
+
 ### 排班测试员
 
-本机演示库已开通时，账号为 `campus-planner`。使用下面的命令复制该账号的密码。不带 -Planner 时仍复制原只读账号的密码。
+本机演示库已开通时，账号为 `campus-planner`。使用下面的命令复制该账号的密码。不带参数时仍复制原只读账号的密码。
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/copy-web-password.ps1 -Planner
@@ -37,12 +49,14 @@ mvn.cmd -B -ntp -f server/pom.xml clean package
 
 - **只在首次开通时执行。** 先核对本人授权、实际姓名、账号编号、微信绑定与 admin 辖区。请勿按示例姓名、序号开通。使用本机已有的 mysql login-path campus-admin。下面命令仅适用于空的若依权限表，账号编号须替换为已核实的内部编号。
 - 脚本检查指定账号已审核、已绑定微信、未映射且具有管理辖区。若尚未安装五张若依权限表，自动执行 [21 号脚本](../sql/21_web_access.sql)。本机凭据加密保存在当前 Windows 用户的 `%LOCALAPPDATA%\CampusGuard\web-reader.xml`。已有凭据或若依用户时拒绝覆盖。数据库事务提交失败时先核实库中映射和凭据文件，再由维护人员处理。
-- 已有若依系统由维护人员核对表结构和同库授权，显式设置 ci_account.sys_user_id，授予有效角色对应的 campus:task:read。禁止导入默认用户和密码。服务运行账号只需对五表读取。
+- 已有若依系统由维护人员核对表结构和同库授权，显式设置 ci_account.sys_user_id，按需授予有效角色 campus:task:read 或 campus:people:read 作为登录入口。禁止导入默认用户和密码。服务运行账号只需对五表读取。
 
 ```powershell
 $account = Read-Host 'Verified internal campus account ID'
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/init-web-local.ps1 -AccountId $account -Username campus-reader
 ```
+
+人员模块使用原业务表。新演示库在 W1 之后经授权执行一次 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/init-web-people.ps1`，自动应用 [22 号数据库授权](../sql/22_people_grants.sql) 并创建独立账号，凭据同目录存为 web-people.xml。其他环境按[权限表](../docs/30-Web管理端架构接口与验收.md)分配菜单，禁止照搬演示账号。
 
 W2 不新增业务表。新的本机演示库如需专用排班账号，先完成 W1 只读登录，再经维护人员确认执行以下命令一次。脚本只适用于名为「演示校区」的本机开发库，创建独立校园测试档案、若依账号、角色及菜单记录。不会更改原账号，也不绑定微信或设置学号密码。已有排班权限配置时请核对当前角色，避免重复导入。
 
@@ -52,7 +66,10 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/init-web-planner.p
 
 | 后台权限 | 允许操作 |
 |---|---|
-| campus:task:read | 登录基础权限，读取辖区班次与点位 |
+| campus:people:read | 读取辖区人员、脱敏编号与本辖区岗位 |
+| campus:binding:review | 核验普通微信申请，另需人员查询权限 |
+| campus:people:grant | 预览并保存普通人员的岗位与辖区，另需人员查询权限 |
+| campus:task:read | 读取辖区班次与点位，排班模块前置权限 |
 | campus:plan:read | 查询计划、路线版本、可选巡检员、模板、点位和重叠候选 |
 | campus:plan:create | 保存新草稿，另需计划查询权限 |
 | campus:plan:publish | 发布、补发，另需计划查询权限 |
@@ -63,7 +80,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/init-web-planner.p
 
 ## 登录与查询约定
 
-[管理端 OpenAPI 1.1.0](../docs/admin-openapi.json) 共 19 项，引用[移动端契约](../docs/openapi.json)中的班次与区域结构。统一前缀 /api/admin/v1。所有 ID 在响应中按字符串传递。
+[管理端 OpenAPI 1.2.0](../docs/admin-openapi.json) 共 25 项，引用[移动端契约](../docs/openapi.json)中的班次与区域结构。统一前缀 /api/admin/v1。所有 ID 在响应中按字符串传递。
 
 1. GET /csrf，保留同源 Cookie，将 token 作为 X-CSRF-TOKEN 请求头。POST /sessions 使用表单 username、password。凭据错误、未映射、无权限统一返回 401。同名失败 5 次后 10 分钟窗口内返回 429。成功返回 204，并更新会话标识。
 2. GET /me 返回显示名、管理辖区和功能权限。GET /areas 分页读取可选区域。GET /tasks 使用 from、to，含首尾不超过 31 个日历日，支持 page、size、areaId、status、overdue。按北京时间开始日归属。查询区域精确匹配班次所属区域，跨楼班次可选全部授权区域查找。GET /tasks/{id} 仅返回当前可见点位。切换条件丢弃旧响应。
@@ -79,7 +96,7 @@ npm.cmd install --prefix .vendor/browser playwright-core@1.66.1
 node tools/verify-mysql.cjs --campus --contract --web --web-browser
 ```
 
-覆盖登录前拒绝、CSRF、错误凭据、登录限流、会话轮换、撤权、跨区列表和详情、跨岗隐藏、手机会话共存、点位交接、翻周和空态、筛选、刷新及退出。[排班用例](../tools/verify-planning.cjs)另测路线换版、重复请求、跨端任务核对、暂停和取消。浏览器验证跨日发布、点位自选、回执回跳及补发。截图保存在 .vendor/web-live-宽度.png 和 .vendor/plan-*.png，仅使用隔离样例。
+覆盖登录前拒绝、CSRF、错误凭据、登录限流、会话轮换、撤权、跨区列表和详情、跨岗隐藏、手机会话共存、点位交接、翻周和空态、筛选、刷新及退出。[排班用例](../tools/verify-planning.cjs)另测路线换版、重复请求、跨端任务核对、暂停和取消。浏览器验证跨日发布、点位自选、回执回跳及补发。[人员回归](../tools/verify-people.cjs)覆盖脱敏、候选版本、审核后重登、撤权、进行中工作与幂等回执。截图保存在 .vendor/web-live-宽度.png、.vendor/web-people-宽度.png 和 .vendor/plan-*.png，仅使用隔离样例。
 
 ## 已引入依赖
 
