@@ -5,12 +5,19 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.util.*;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 @Service
 class People {
-    record Grant(@NotNull @Pattern(regexp="student|worker|inspector") String role,
+    private static final String ORDINARY="student|worker|inspector";
+    record Create(@NotBlank @Size(max=80) String name,
+                  @NotNull @Pattern(regexp="[A-Za-z0-9][A-Za-z0-9._-]{0,63}") String personNo,
+                  @NotNull @Pattern(regexp="[1-9][0-9]{0,18}") String areaId,
+                  @NotEmpty @Size(max=3) List<@NotNull @Pattern(regexp=ORDINARY) String> roles,
+                  @NotBlank @Size(max=80) String requestId,@NotBlank @Size(max=500) String reason) {}
+    record Grant(@NotNull @Pattern(regexp=ORDINARY) String role,
                  @NotNull @Pattern(regexp="[1-9][0-9]{0,18}") String areaId) {}
     record Change(@NotNull @PositiveOrZero Integer version,
                   @NotEmpty @Size(max=100) List<@NotNull @Valid Grant> grants,
@@ -48,8 +55,8 @@ class People {
         if(page<1||size<1||size>100||search.length()>80)throw invalid("分页或查询条件有误");
         String from=VISIBLE+" AND (INSTR(u.display_name,?)>0 OR CAST(u.id AS CHAR)=?)";
         var items=sql.query(PointCatalog.SCOPE+"SELECT u.id,u.display_name,u.binding,u.person_no "+from+
-            " ORDER BY u.id LIMIT ? OFFSET ?",(rs,n)->Map.of("id",rs.getString(1),"name",rs.getString(2),
-            "binding",rs.getString(3),"number",masked(rs.getString(4))),actor,search,search,size,(page-1L)*size);
+            " ORDER BY (CAST(u.id AS CHAR)=?) DESC,u.id LIMIT ? OFFSET ?",(rs,n)->Map.of("id",rs.getString(1),"name",rs.getString(2),
+            "binding",rs.getString(3),"number",masked(rs.getString(4))),actor,search,search,search,size,(page-1L)*size);
         long total=sql.queryForObject(PointCatalog.SCOPE+"SELECT COUNT(*) "+from,Long.class,actor,search,search);
         return Map.of("page",page,"items",items,"total",total);
     }
@@ -163,6 +170,38 @@ class People {
         return result;
     }
 
+    // WeChat applications select exactly one campus or building. Every initial role must match it.
+    private void requireOrganization(long actor,String areaId) {
+        long area;
+        try {area=Long.parseLong(areaId);}
+        catch(NumberFormatException e){throw invalid("请核对所属区域");}
+        catalog.requireArea(actor,area);
+        if(sql.queryForObject("SELECT COUNT(*) FROM ci_area WHERE id=? AND kind IN ('campus','building')",Integer.class,area)!=1)
+            throw invalid("待绑定档案只能选择校区或楼栋");
+    }
+
+    Object create(long actor,Create input) throws Exception {
+        requireOrganization(actor,input.areaId());
+        if(input.name().codePoints().anyMatch(c->Character.isISOControl(c)||Character.getType(c)==Character.FORMAT))
+            throw invalid("姓名包含不可见字符");
+        if(new HashSet<>(input.roles()).size()!=input.roles().size())throw invalid("初始岗位不能重复");
+        var grants=input.roles().stream().map(role->new Grant(role,input.areaId())).toList();
+        String payload=json.writeValueAsString(input);
+        Object prior=catalog.receipt(actor,"createPerson",input.requestId(),payload);
+        if(prior!=null)return prior;
+        try {
+            sql.update("INSERT INTO ci_account(person_no,display_name,binding) VALUES(?,?,'unbound')",
+                input.personNo(),input.name().strip());
+        } catch(DuplicateKeyException e) {
+            throw new Problem(409,"NUMBER_UNAVAILABLE","学号或工号不可用，请核对编号或联系管理员");
+        }
+        long id=sql.queryForObject("SELECT LAST_INSERT_ID()",Long.class);
+        addGrants(id,grants);
+        var result=Map.of("id",Long.toString(id),"version",0,"status","unbound");
+        recordChange(actor,id,"createPerson",input.requestId(),payload,input.reason(),List.of(),grants,result);
+        return result;
+    }
+
     Object change(long actor,long id,Change input,boolean save) throws Exception {
         if(id==actor)throw denied();
         if(save&&sql.queryForList("SELECT id FROM ci_account WHERE id=? FOR UPDATE",Long.class,id).isEmpty())throw denied();
@@ -176,6 +215,12 @@ class People {
             Object prior=catalog.receipt(actor,op,input.requestId(),payload);
             if(prior!=null)return prior;
         }
+        if("unbound".equals(current.binding())){
+            String area=input.grants().get(0).areaId();
+            if(input.grants().stream().anyMatch(g->!area.equals(g.areaId())))
+                throw invalid("待绑定档案的所有岗位须使用同一个所属区域");
+            requireOrganization(actor,area);
+        }
         Impact impact=inspect(current,input.version(),input.grants());
         if(!save)return impact;
         requireHandedOver(impact);
@@ -187,7 +232,18 @@ class People {
                 WHERE r.user_id=? AND r.role_code=? AND g.area_id=?
                 """,id,g.role(),Long.parseLong(g.areaId()));
         }
-        for(Grant g:impact.added()) {
+        addGrants(id,impact.added());
+        sql.update("""
+            DELETE r FROM ci_account_role r LEFT JOIN ci_account_area g ON g.account_role_id=r.id
+            WHERE r.user_id=? AND g.id IS NULL
+            """,id);
+        var result=Map.of("id",Long.toString(id),"version",input.version()+1,"status","updated");
+        recordChange(actor,id,op,input.requestId(),payload,input.reason(),current.grants(),input.grants(),result);
+        return result;
+    }
+
+    private void addGrants(long id,List<Grant> grants) {
+        for(Grant g:grants) {
             sql.update("""
                 INSERT INTO ci_account_role(user_id,role_code)
                 SELECT ?,? WHERE NOT EXISTS (SELECT 1 FROM ci_account_role WHERE user_id=? AND role_code=?)
@@ -197,13 +253,6 @@ class People {
                 SELECT id,? FROM ci_account_role WHERE user_id=? AND role_code=?
                 """,Long.parseLong(g.areaId()),id,g.role());
         }
-        sql.update("""
-            DELETE r FROM ci_account_role r LEFT JOIN ci_account_area g ON g.account_role_id=r.id
-            WHERE r.user_id=? AND g.id IS NULL
-            """,id);
-        var result=Map.of("id",Long.toString(id),"version",input.version()+1,"status","updated");
-        recordChange(actor,id,op,input.requestId(),payload,input.reason(),current.grants(),input.grants(),result);
-        return result;
     }
 
     private void recordChange(long actor,long id,String op,String requestId,String payload,String reason,

@@ -86,11 +86,6 @@ module.exports=async function verifyWeb({url,run,request,m,i,wxLogin,student,log
   if(process.argv.includes('--web-browser'))await require('./check-web.cjs')(url,password,run,async width=>{
     const applicant=(await wxLogin('browser-w3-'+width)).sessionToken
     const personNo=width===390?'MATCH-390':'UNMATCHED-'+width
-    if(width===390){
-      run(`INSERT INTO ci_account(person_no,display_name) VALUES('MATCH-390','浏览器待绑定');
-           INSERT INTO ci_account_role(user_id,role_code) VALUES(LAST_INSERT_ID(),'student');
-           INSERT INTO ci_account_area(account_role_id,area_id) VALUES(LAST_INSERT_ID(),2)`)
-    }
     return request('/bindings',applicant,200,{personNo,organizationId:'2',requestId:randomUUID()})
   })
   console.log('PASS Web permission changes, checking five failed attempts')

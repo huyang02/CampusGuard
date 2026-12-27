@@ -124,6 +124,10 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/copy-web-password.
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/copy-web-password.ps1 -People
 ```
 
+**新建档案与绑定**　使用「新建档案」填写姓名、学号或工号、所属区域、初始岗位和建档原因。编号区分大小写，保留前导零，最长 64 位，以英文字母或数字开头，也可包含点、短横线和下划线。初始岗位可多选师生、巡检员、整改员。所有初始岗位须共用一个校区或楼栋。选择校区会覆盖其下级区域，按实际所需范围选择。
+
+点「核对档案」后可返回修改。「确认建档」会写入当前环境，并按新档案编号定位到待绑定记录。编号不可用时不会覆盖已有档案。超时可保持原内容重试。建档不会分配密码或 Web 登录。本人在小程序通过微信登录，选择相同的校区或楼栋并输入相同编号，审核人员核验证件并通过后，本人重新登录。需要管理多个区域时，绑定后再调整授权。隔离库自动验证建档与审批，日常检查可在提交前取消。
+
 1. 在「人员档案」输入姓名或内部档案编号。辖区外的授权不会展示，人员编号仅显示末四位。管理员、本人、Web 账号、跨辖区和停用档案无编辑按钮。
 2. 对普通档案点「调整授权」。逐行选岗位与辖区，填原因后点「预览变更」。核对新增、移除和需要先移交的班次、启用计划、工单。点「取消」不写入。**确认保存会修改本机实际授权**，小程序下次请求按新范围校验。独立学号账号只能调整原登录岗位的辖区。
 3. 「绑定审核」只列待处理的微信申请。核对校园证件、候选档案和所属区域后填写意见。未匹配时只能驳回。通过后申请人重新微信登录。请勿为了试用而审核真实申请，隔离回归自动创建样例。
@@ -181,7 +185,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/init-web-local.ps1
 
 点位模块使用原业务表。在新演示库完成 W1 后，按开通授权执行一次 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/init-web-catalog.ps1`，自动应用 [23 号授权](../sql/23_catalog_grants.sql) 并建立独立账号。凭据同目录存为 web-catalog.xml。须配置原有的点位签名密钥，浏览器仅接收服务端签发的标签内容。
 
-人员模块使用原业务表。新演示库在 W1 之后经授权执行一次 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/init-web-people.ps1`，自动应用 [22 号数据库授权](../sql/22_people_grants.sql) 并创建独立账号，凭据同目录存为 web-people.xml。新建人员测试员包含停用权限。已有单用户演示角色经确认可执行一次 [25 号脚本](../sql/25_people_disable_demo.sql) 增加此菜单，仅适用于 campus-people 独占 campus_people 角色的本机演示库。已开通的环境跳过此步。其他环境按[权限表](../docs/30-Web管理端架构接口与验收.md)分配菜单，禁止照搬演示账号。
+人员模块使用原业务表。新演示库在 W1 之后经授权执行一次 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/init-web-people.ps1`，自动应用 [22 号数据库授权](../sql/22_people_grants.sql) 并创建独立账号，凭据同目录存为 web-people.xml。新建人员测试员包含建档和停用权限。已有本机演示角色经授权可执行 [26 号脚本](../sql/26_people_create_demo.sql) 增加普通人员建档菜单。已有单用户演示角色经确认可执行一次 [25 号脚本](../sql/25_people_disable_demo.sql) 增加此菜单，仅适用于 campus-people 独占 campus_people 角色的本机演示库。已开通的环境跳过此步。其他环境按[权限表](../docs/30-Web管理端架构接口与验收.md)分配菜单，禁止照搬演示账号。
 
 W2 不新增业务表。已有排班账号的本机开发库升级时，由数据库管理员执行一次 [24 号授权](../sql/24_plan_edit_grants.sql)，允许服务更新计划内容和替换草稿点位。无需重建账号。新库的排班初始化脚本会自动应用该授权。新的本机演示库如需专用排班账号，先完成 W1 只读登录，再经维护人员确认执行以下命令一次。脚本只适用于名为「演示校区」的本机开发库，创建独立校园测试档案、若依账号、角色及菜单记录。不会更改原账号，也不绑定微信或设置学号密码。已有排班权限配置时请核对当前角色，避免重复导入。
 
@@ -212,6 +216,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/init-web-planner.p
 | campus:point:reissue | 换发标签，同时需要打印权限 |
 | campus:people:read | 读取辖区人员、脱敏编号与本辖区岗位 |
 | campus:binding:review | 核验普通微信申请，另需人员查询权限 |
+| campus:people:create | 新建待绑定普通人员档案及同一组织内的初始岗位，另需人员查询权限 |
 | campus:people:disable | 核查停用影响并停用普通人员账号，另需人员查询权限 |
 | campus:people:grant | 预览并保存普通人员的岗位与辖区，另需人员查询权限 |
 | campus:task:read | 读取辖区班次与点位，排班模块前置权限 |
@@ -225,7 +230,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/init-web-planner.p
 
 ## 登录与查询约定
 
-[管理端 OpenAPI 1.12.0](../docs/admin-openapi.json) 共 68 项，引用[移动端契约](../docs/openapi.json)中的班次与区域结构。统一前缀 /api/admin/v1。所有 ID 在响应中按字符串传递。
+[管理端 OpenAPI 1.13.0](../docs/admin-openapi.json) 共 69 项，引用[移动端契约](../docs/openapi.json)中的班次与区域结构。统一前缀 /api/admin/v1。所有 ID 在响应中按字符串传递。
 
 1. GET /csrf，保留同源 Cookie，将 token 作为 X-CSRF-TOKEN 请求头。POST /sessions 使用表单 username、password。凭据错误、未映射、无权限统一返回 401。同名失败 5 次后 10 分钟窗口内返回 429。成功返回 204，并更新会话标识。
 2. GET /me 返回显示名、管理辖区和功能权限。GET /areas 分页读取可选区域。GET /tasks 使用 from、to，含首尾不超过 31 个日历日，支持 page、size、areaId、status、overdue。按北京时间开始日归属。查询区域精确匹配班次所属区域，跨楼班次可选全部授权区域查找。GET /tasks/{id} 仅返回当前可见点位。切换条件丢弃旧响应。
@@ -241,7 +246,7 @@ npm.cmd install --prefix .vendor/browser playwright-core@1.66.1
 node tools/verify-mysql.cjs --campus --contract --web --web-browser
 ```
 
-覆盖登录前拒绝、CSRF、错误凭据、登录限流、会话轮换、撤权、跨区列表和详情、跨岗隐藏、手机会话共存、点位交接、翻周和空态、筛选、刷新及退出。[排班用例](../tools/verify-planning.cjs)另测草稿编辑、路线换版、失败回滚、重复请求、跨端任务核对、暂停、恢复和取消。浏览器验证跨日发布、点位自选、回执回跳及补发。[人员回归](../tools/verify-people.cjs)覆盖脱敏、候选版本、审核后重登、撤权、进行中工作、停用后的微信及学号登录、预览后新增待办与幂等回执。[审计回归](../tools/verify-audit.cjs)核对十类对象、范围隔离、脱敏、分页和撤权，截图位于 .vendor/web-audit-宽度.png。[统计回归](../tools/verify-statistics.cjs)逐项核对与移动端相同的时点、明细、越权、空数据和分页。浏览器截图位于 .vendor/web-statistics-宽度.png。[处置回归](../tools/verify-resolution.cjs)验证候选范围、重复请求、附件归属和作废后的上报进度。截图位于 .vendor/web-resolution-宽度.png。[复查回归](../tools/verify-review.cjs)覆盖退回、跨轮自审、并发复查和结果回查，截图位于 .vendor/web-round-场景-宽度.png。[工单回归](../tools/verify-dispatch.cjs)验证工单范围、重复派单、转派前后材料权限和原期限，浏览器截图保存在 .vendor/web-dispatch-场景-宽度.png。[上报回归](../tools/verify-intake.cjs)覆盖跨区访问、附件错配、撤权、重复受理、关联冲突和移动端回查，浏览器截图位于 .vendor/web-intake-宽度.png。[标准路线回归](../tools/verify-standards.cjs)验证发布、撤权、重复请求及跨版任务快照。[点位回归](../tools/verify-catalog.cjs)另测跨区、重复请求、二维码与小程序可见性。标签样张保存在 .vendor/catalog-label.pdf。截图保存在 .vendor/web-catalog-宽度.png、.vendor/web-live-宽度.png、.vendor/web-people-宽度.png、.vendor/plan-*.png 和[标准与路线截图](../docs/29-Web管理端视觉与动效规范.md#标准与路线实装)，仅使用隔离样例。
+覆盖登录前拒绝、CSRF、错误凭据、登录限流、会话轮换、撤权、跨区列表和详情、跨岗隐藏、手机会话共存、点位交接、翻周和空态、筛选、刷新及退出。[排班用例](../tools/verify-planning.cjs)另测草稿编辑、路线换版、失败回滚、重复请求、跨端任务核对、暂停、恢复和取消。浏览器验证跨日发布、点位自选、回执回跳及补发。[人员回归](../tools/verify-people.cjs)覆盖建档、重复编号、脱敏、候选版本、审核后重登、撤权、进行中工作、停用后的微信及学号登录、预览后新增待办与幂等回执。[审计回归](../tools/verify-audit.cjs)核对十类对象、范围隔离、脱敏、分页和撤权，截图位于 .vendor/web-audit-宽度.png。[统计回归](../tools/verify-statistics.cjs)逐项核对与移动端相同的时点、明细、越权、空数据和分页。浏览器截图位于 .vendor/web-statistics-宽度.png。[处置回归](../tools/verify-resolution.cjs)验证候选范围、重复请求、附件归属和作废后的上报进度。截图位于 .vendor/web-resolution-宽度.png。[复查回归](../tools/verify-review.cjs)覆盖退回、跨轮自审、并发复查和结果回查，截图位于 .vendor/web-round-场景-宽度.png。[工单回归](../tools/verify-dispatch.cjs)验证工单范围、重复派单、转派前后材料权限和原期限，浏览器截图保存在 .vendor/web-dispatch-场景-宽度.png。[上报回归](../tools/verify-intake.cjs)覆盖跨区访问、附件错配、撤权、重复受理、关联冲突和移动端回查，浏览器截图位于 .vendor/web-intake-宽度.png。[标准路线回归](../tools/verify-standards.cjs)验证发布、撤权、重复请求及跨版任务快照。[点位回归](../tools/verify-catalog.cjs)另测跨区、重复请求、二维码与小程序可见性。标签样张保存在 .vendor/catalog-label.pdf。截图保存在 .vendor/web-catalog-宽度.png、.vendor/web-live-宽度.png、.vendor/web-people-宽度.png、.vendor/plan-*.png 和[标准与路线截图](../docs/29-Web管理端视觉与动效规范.md#标准与路线实装)，仅使用隔离样例。
 
 ## 已引入依赖
 

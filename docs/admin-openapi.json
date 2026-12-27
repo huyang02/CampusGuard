@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "CampusGuard 本机管理端",
-    "version": "1.12.0"
+    "version": "1.13.0"
   },
   "servers": [
     {
@@ -361,7 +361,8 @@
               "approved",
               "rejected",
               "updated",
-              "disabled"
+              "disabled",
+              "unbound"
             ]
           }
         },
@@ -799,6 +800,59 @@
           "requestId",
           "reason"
         ]
+      },
+      "CreatePersonInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "personNo",
+          "areaId",
+          "roles",
+          "requestId",
+          "reason"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "personNo": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          },
+          "areaId": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "辖区内一个校区或楼栋，与微信申请一致"
+          },
+          "roles": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 3,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "student",
+                "inspector",
+                "worker"
+              ]
+            }
+          },
+          "requestId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
       }
     }
   },
@@ -2497,6 +2551,56 @@
             "description": "参数无效"
           }
         }
+      },
+      "post": {
+        "operationId": "createPerson",
+        "summary": "新建待绑定人员档案",
+        "parameters": [
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeopleResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "会话失效"
+          },
+          "403": {
+            "description": "权限不足"
+          },
+          "409": {
+            "description": "版本、授权或移交冲突"
+          },
+          "422": {
+            "description": "参数无效"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePersonInput"
+              }
+            }
+          }
+        },
+        "description": "需 campus:people:read 和 campus:people:create。初始岗位共用一个所属区域。创建后须本人通过微信申请并经人工审核，不生成密码或 Web 登录。重复编号返回 409。"
       }
     },
     "/people/{id}": {

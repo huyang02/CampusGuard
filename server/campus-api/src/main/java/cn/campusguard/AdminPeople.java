@@ -45,6 +45,13 @@ class AdminPeople {
         return people.list(actor(who,session,"people:read",false),search.strip(),page,size);
     }
 
+    @PostMapping("/people")
+    @Transactional(isolation=Isolation.READ_COMMITTED,rollbackFor=Exception.class)
+    public Object create(@AuthenticationPrincipal Identity who,HttpSession session,
+                         @Valid @RequestBody People.Create input) throws Exception {
+        return people.create(actor(who,session,"people:create",true),input);
+    }
+
     @GetMapping("/people/{id}")
     public Object detail(@AuthenticationPrincipal Identity who,HttpSession session,@PathVariable long id) {
         return people.detail(actor(who,session,"people:read",false),id);

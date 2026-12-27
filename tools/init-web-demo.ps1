@@ -59,6 +59,7 @@ if ($ProfileName -eq 'audit') {
   $nameHex = 'e4babae59198e6b58be8af95e59198'
   $menus = [ordered]@{
     'campus:people:read'='Read people'
+    'campus:people:create'='Create ordinary personnel records'
     'campus:people:grant'='Manage ordinary grants'
     'campus:people:disable'='Disable ordinary accounts'
     'campus:binding:review'='Review binding requests'

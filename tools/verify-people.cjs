@@ -31,13 +31,35 @@ module.exports=async function verifyPeople({run,call,request,wxLogin}){
   assert.ok((await call('/people/4/preview',200,worker)).orders.includes('621'))
   await call('/people/4/grants',409,worker)
 
-  run(`INSERT INTO ci_account(person_no,display_name) VALUES('W3-00001','授权测试档案');
-       SET @who=LAST_INSERT_ID();
-       INSERT INTO ci_account_role(user_id,role_code) VALUES(@who,'student');
-       INSERT INTO ci_account_area(account_role_id,area_id) VALUES(LAST_INSERT_ID(),2);`)
+  const roster={name:'授权测试档案',personNo:'W3-00001',areaId:'2',roles:['student'],requestId:randomUUID(),reason:'核实新人员'}
+  const create=(input,status=200)=>call('/people',status,input)
+  await create(roster,403)
+  run("INSERT INTO sys_menu(menu_id,menu_name,perms,menu_type) VALUES(2034,'Create','campus:people:create','F'); INSERT INTO sys_role_menu VALUES(101,2034)")
+  await create({...roster,areaId:'3'},403)
+  for(const patch of [{roles:['admin']},{roles:[]},{roles:['student','student']},{areaId:'11'},
+      {personNo:'wx:reserved'},{name:' '},{reason:' '},{name:'无效\n姓名'}]){
+    await create({...roster,...patch},422)
+  }
+  const [created,retry]=await Promise.all([create(roster),create(roster)])
+  assert.deepEqual(created,retry)
+  assert.equal(created.status,'unbound')
+  await create({...roster,name:'另一人'},409)
+  await create({...roster,requestId:randomUUID()},409)
+  run("UPDATE sys_menu SET status='1' WHERE menu_id=2034")
+  await create(roster,403)
+  run("UPDATE sys_menu SET status='0' WHERE menu_id=2034")
+  const multi=await create({...roster,name:'多岗建档测试',personNo:'W3-00002',roles:['inspector','worker'],requestId:randomUUID()})
+  const pendingPerson=await call('/people/'+multi.id)
+  assert.deepEqual(pendingPerson.grants,[pair('inspector','2'),pair('worker','2')])
+  assert.equal((await call('/assignees?areaId=2')).items.some(p=>p.id===multi.id),false)
+  await call('/people/'+multi.id+'/grants',422,change(pendingPerson,[student,pair('worker','11')]))
+  assert.equal(run("SELECT COUNT(*) FROM ci_account u LEFT JOIN ci_campus_password p ON p.user_id=u.id WHERE u.id IN ("+created.id+","+multi.id+") AND u.binding='unbound' AND u.binding_key IS NULL AND u.sys_user_id IS NULL AND p.user_id IS NULL"),'2')
+  console.log('PASS W3 roster creation, scope, revocation, replay, duplicate number and unbound multi-role grants')
   const record=(await call('/people?search='+encodeURIComponent('授权测试档案'))).items[0]
   const path='/people/'+record.id
   assert.equal(record.number,'****0001')
+  assert.equal(record.id,created.id)
+  assert.equal(record.binding,'unbound')
   const code='w3-test'
   const applicant=(await wxLogin(code)).sessionToken
   async function apply(personNo){

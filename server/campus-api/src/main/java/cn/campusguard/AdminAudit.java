@@ -64,10 +64,12 @@ class AdminAudit {
           JOIN JSON_TABLE(JSON_MERGE_PRESERVE(l.response_snapshot->'$.before',l.response_snapshot->'$.after'),
               '$[*]' COLUMNS(area_key VARCHAR(64) PATH '$.areaId' NULL ON ERROR)) g
           JOIN managed m ON CAST(m.id AS CHAR)=g.area_key
-          WHERE (l.operation=CONCAT('grantPerson/',l.result_id) AND JSON_LENGTH(l.response_snapshot,'$.after')>0
-              OR l.operation=CONCAT('disablePerson/',l.result_id) AND JSON_LENGTH(l.response_snapshot,'$.after')=0)
-            AND JSON_TYPE(l.response_snapshot->'$.before')='ARRAY' AND JSON_LENGTH(l.response_snapshot,'$.before')>0
-            AND JSON_TYPE(l.response_snapshot->'$.after')='ARRAY'
+          WHERE JSON_TYPE(l.response_snapshot->'$.before')='ARRAY' AND JSON_TYPE(l.response_snapshot->'$.after')='ARRAY'
+            AND ((l.operation='createPerson' AND JSON_LENGTH(l.response_snapshot,'$.before')=0
+                   AND JSON_LENGTH(l.response_snapshot,'$.after')>0)
+              OR (JSON_LENGTH(l.response_snapshot,'$.before')>0 AND (
+                   l.operation=CONCAT('grantPerson/',l.result_id) AND JSON_LENGTH(l.response_snapshot,'$.after')>0
+                OR l.operation=CONCAT('disablePerson/',l.result_id) AND JSON_LENGTH(l.response_snapshot,'$.after')=0)))
           GROUP BY l.id
           HAVING COUNT(*)=MAX(JSON_LENGTH(l.response_snapshot,'$.before')+JSON_LENGTH(l.response_snapshot,'$.after'))
           UNION ALL

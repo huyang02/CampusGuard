@@ -5,9 +5,12 @@ import 'element-plus/es/components/pagination/style/css'
 import {Search, Refresh} from '@element-plus/icons-vue'
 import {api,request,HttpError,type User,type Area,type Page} from './api'
 import {mutation} from './planning'
+import PersonCreate from './PersonCreate.vue'
 
 const props=defineProps<{user:User}>()
 const emit=defineEmits<{expired:[message:string]}>()
+const canCreate=props.user.permissions.includes('campus:people:create')
+const creating=ref(false),creator=ref<InstanceType<typeof PersonCreate>>()
 const canEdit=props.user.permissions.includes('campus:people:grant')
 const canDisable=props.user.permissions.includes('campus:people:disable')
 const canReview=props.user.permissions.includes('campus:binding:review')
@@ -52,7 +55,8 @@ function issue(e:unknown){
   }else error.value=e instanceof Error&&e.name==='Error'?e.message:'请求未完成，请重试'
 }
 function cancel(){
-  if(saving.value)return false
+  if(saving.value||creating.value&&!creator.value?.canLeave())return false
+  creating.value=false
   if((editing.value||decision.value||reason.value)&&!confirm('放弃未保存的修改？'))return false
   clear()
   return true
@@ -95,6 +99,11 @@ async function load(n=1,tab=reviewing.value,keep='',message=''){
   }catch(e){if(!signal.aborted)issue(e)}
   finally{if(!signal.aborted)busy.value=false}
 }
+function created(id:string){
+  creating.value=false
+  search.value=query.value=id
+  void load(1,false,id,'已建档 #'+id+'，等待本人微信申请绑定')
+}
 function edit(mode:'grant'|'disable'){
   clear()
   notice.value=''
@@ -103,7 +112,10 @@ function edit(mode:'grant'|'disable'){
 }
 function append(){
   const role=active.value!.loginRole as Grant['role']||'inspector'
-  grants.value.push({role,areaId:''})
+  grants.value.push({role,areaId:active.value?.binding==='unbound'?grants.value[0]?.areaId||'':''})
+}
+function syncArea(areaId:string){
+  if(active.value?.binding==='unbound')for(const g of grants.value)g.areaId=areaId
 }
 async function submit(){
   if(saving.value||!reason.value.trim())return
@@ -148,8 +160,14 @@ onUnmounted(()=>controller.abort())
 <main class="shell personnel">
   <div class="titlebar">
     <div><h1>人员与授权</h1><p>{{user.grants.map(a=>a.areaName).join('、')}}</p></div>
-    <ElButton :icon="Refresh" :disabled="busy||saving" @click="load(page,reviewing,active?.id)">刷新</ElButton>
+    <div v-if="!creating" class="actions">
+      <ElButton :icon="Refresh" :disabled="busy||saving" @click="load(page,reviewing,active?.id)">刷新</ElButton>
+      <ElButton v-if="canCreate" type="primary" :disabled="busy||saving" @click="cancel() && (creating=true)">新建档案</ElButton>
+    </div>
   </div>
+  <PersonCreate v-if="creating" ref="creator" :areas="areas" :area-name="areaName"
+    @created="created" @close="cancel" @expired="emit('expired',$event)"/>
+  <template v-else>
   <div class="panel bar">
     <nav>
       <button :aria-pressed="!reviewing" :disabled="busy||saving" @click="load(1,false)">人员档案</button>
@@ -194,12 +212,13 @@ onUnmounted(()=>controller.abort())
           <p v-if="disabling" class="warning">停用后将立即结束当前登录，禁止再次登录。档案和业务记录保留，当前页面无法恢复账号。</p>
           <fieldset v-if="!impact&&!disabling" :disabled="saving">
             <legend>调整后的岗位</legend>
+            <p v-if="active.binding==='unbound'">待绑定档案的岗位共用同一个校区或楼栋，修改区域会同步到全部岗位。</p>
             <div v-for="(g,i) in grants" :key="i" class="pair">
               <select v-model="g.role" :disabled="!!active.loginRole" aria-label="岗位">
                 <option v-for="r in ordinary" :key="r" :value="r">{{roles[r]}}</option>
               </select>
-              <select v-model="g.areaId" required aria-label="辖区"><option value="" disabled>选择辖区</option>
-                <option v-for="a in areas" :key="a.id" :value="a.id">{{areaName(a.id)}}</option>
+              <select v-model="g.areaId" required aria-label="辖区" @change="syncArea(g.areaId)"><option value="" disabled>选择辖区</option>
+                <option v-for="a in areas" :key="a.id" :value="a.id" :disabled="active.binding==='unbound'&&a.type==='floor'">{{areaName(a.id)}}</option>
               </select>
               <ElButton text @click="grants.splice(i,1)">移除</ElButton>
             </div>
@@ -248,6 +267,7 @@ onUnmounted(()=>controller.abort())
       <p v-if="error" class="error" role="alert">{{error}}</p>
     </section>
   </div>
+  </template>
 </main>
 </template>
 

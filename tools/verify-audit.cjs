@@ -33,6 +33,7 @@ module.exports=async function({call,run}){
     assert.doesNotMatch(JSON.stringify(data),/qrContent|snapshot|requestId|personNo|reason|payload|W3-00001|UNMATCHED/i)
   }
   const grants=await call('/audit?kind=person')
+  assert.ok(grants.items.some(x=>x.action==='createPerson'&&x.before==='0'&&x.after==='2'))
   assert.ok(grants.items.some(x=>x.action==='disablePerson'&&x.before==='1'&&x.after==='0'))
   assert.ok(grants.items.some(x=>x.before==='1'&&x.after==='2'))
   const mixed=grants.items[0].objectId
