@@ -45,14 +45,19 @@ public class PlanQueries {
     }
 
     private Map<String,Object> page(String select,String from,Object[] args,int page,int size) {
+        return page(select,from,args,page,size,"t.id");
+    }
+
+    private Map<String,Object> page(String select,String from,Object[] args,int page,int size,String order) {
         if(page<1||size<1||size>100) throw new Problem(422,"INVALID_INPUT","分页参数有误");
         var params=new ArrayList<>(Arrays.asList(args));
         params.add(size);
         params.add((page-1L)*size);
-        var items=sql.queryForList(PointCatalog.SCOPE+select+from+" ORDER BY t.id DESC LIMIT ? OFFSET ?",params.toArray());
+        var items=sql.queryForList(PointCatalog.SCOPE+select+from+" ORDER BY "+order+" DESC LIMIT ? OFFSET ?",params.toArray());
         for(var row:items) {
             if(row.containsKey("kind")) schedule(row);
             if(row.containsKey("items")) row.put("items",parse(row.get("items")));
+            if(row.containsKey("points")) row.put("points",parse(row.get("points")));
             row.values().removeIf(Objects::isNull);
         }
         var total=sql.queryForObject(PointCatalog.SCOPE+"SELECT COUNT(*) "+from,Long.class,args);
@@ -70,6 +75,21 @@ public class PlanQueries {
             SELECT CAST(t.id AS CHAR) AS id,t.revision,t.items_json AS items
             """," FROM ci_template_version t JOIN ci_template a ON t.template_id=a.id JOIN managed m ON m.id=a.area_id WHERE a.id=?",
             new Object[]{admin,id},page,size);
+    }
+
+    // Supply version names for pinned stops without downloading each template's full checklist.
+    public Object templateIndex(long admin,int page,int size) {
+        return page("""
+            SELECT CAST(t.id AS CHAR) AS id,CAST(t.template_id AS CHAR) AS templateId,t.revision
+            """," FROM ci_template_version t JOIN ci_template a ON t.template_id=a.id JOIN managed m ON m.id=a.area_id",
+            new Object[]{admin},page,size);
+    }
+
+    public Object routeVersions(long admin,long id,int page,int size) {
+        return page("""
+            SELECT CAST(t.revision AS CHAR) AS id,t.revision,t.name,t.points_json AS points
+            """," FROM ci_route_revision t JOIN ci_route r ON r.id=t.route_id JOIN managed m ON m.id=r.area_id WHERE r.id=?",
+            new Object[]{admin,id},page,size,"t.revision");
     }
 
     // Return only tasks with an assigned stop in the administrator's scope.

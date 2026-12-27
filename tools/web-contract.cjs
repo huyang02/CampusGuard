@@ -9,11 +9,17 @@ module.exports=async function webContract(){
   const covered=new Set()
   return {
     check(route,status,data,method){
-      const key=route.split('?')[0].replace(/\/\d+(?=\/|$)/,'/{id}')
+      const key=route.split('?')[0].replace(/\/files\/\d+$/,'/files/{fileId}').replace(/\/\d+(?=\/|$)/,'/{id}')
       const op=doc.paths[key]?.[method]
       assert.ok(op?.responses[status],route+' missing in admin OpenAPI')
       if(status===200){
-        const schema=op.responses[status].content['application/json'].schema
+        const content=op.responses[status].content
+        if(!content['application/json']){
+          assert.ok(content[data.type]&&data.bytes.length>0)
+          covered.add(method+' '+key)
+          return
+        }
+        const schema=content['application/json'].schema
         assert.ok(ajv.validate(schema,data),op.operationId+' '+ajv.errorsText())
       }
       covered.add(method+' '+key)

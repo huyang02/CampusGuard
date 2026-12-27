@@ -39,13 +39,21 @@ class AdminSecurity {
                 .requestMatchers(HttpMethod.GET,ROOT+"/me",ROOT+"/areas",ROOT+"/tasks",ROOT+"/tasks/*",
                     ROOT+"/plans",ROOT+"/plans/*",ROOT+"/plans/*/overlaps",ROOT+"/points",ROOT+"/templates",
                     ROOT+"/routes",ROOT+"/routes/*",ROOT+"/assignees",ROOT+"/people",ROOT+"/people/*",ROOT+"/bindings",
-                    ROOT+"/catalog/areas",ROOT+"/points/*/impact",ROOT+"/points/*/label")
+                    ROOT+"/catalog/areas",ROOT+"/points/*/impact",ROOT+"/points/*/label",
+                    ROOT+"/templates/*/versions",ROOT+"/routes/*/versions",ROOT+"/template-versions",
+                    ROOT+"/reports",ROOT+"/reports/*",ROOT+"/reports/*/candidates",ROOT+"/reports/*/files/*",
+                    ROOT+"/orders",ROOT+"/orders/*",ROOT+"/orders/*/workers",ROOT+"/orders/*/files/*",
+                    ROOT+"/orders/*/merge-targets",ROOT+"/statistics/overview",ROOT+"/statistics/details",ROOT+"/audit")
                     .hasAuthority("campus:admin:session")
                 .requestMatchers(HttpMethod.POST,ROOT+"/plans",ROOT+"/plans/*/publish",ROOT+"/plans/*/pause",
                     ROOT+"/tasks/*/cancel",ROOT+"/people/*/preview",ROOT+"/people/*/grants",
                     ROOT+"/bindings/*/review",ROOT+"/areas",ROOT+"/areas/*/rename",ROOT+"/points",
                     ROOT+"/points/*/rename",ROOT+"/points/*/location",ROOT+"/points/*/disable",
-                    ROOT+"/points/*/enable",ROOT+"/points/*/reissue")
+                    ROOT+"/points/*/enable",ROOT+"/points/*/reissue",ROOT+"/templates",ROOT+"/templates/*/versions",
+                    ROOT+"/routes",ROOT+"/routes/*/versions",ROOT+"/routes/*/retire",
+                    ROOT+"/reports/*/accept",ROOT+"/reports/*/link",ROOT+"/reports/*/reject",
+                    ROOT+"/orders/*/assign",ROOT+"/orders/*/transfer",ROOT+"/rounds/*/review",
+                    ROOT+"/orders/*/merge",ROOT+"/orders/*/void")
                     .hasAuthority("campus:admin:session")
                 .anyRequest().denyAll())
             .exceptionHandling(c->c.authenticationEntryPoint((req,res,e)->res.setStatus(401))

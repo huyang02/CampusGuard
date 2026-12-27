@@ -1,0 +1,71 @@
+.stats{max-width:1320px}
+.stats button:not(.el-button),.stats input,.stats select{color:inherit;font:inherit;cursor:pointer}
+.stats .titlebar p{margin-top:3px;font-size:13px}
+.stats .el-button{border-radius:24px;height:36px}
+.stat-filters,.stat-filters label,.stats .dates,.stats .periods,.stat-rates button,.stat-list button,.stat-caption,.stat-rows article,.stat-pager{display:flex;align-items:center;gap:10px}
+.stat-filters{flex-wrap:wrap;padding:13px 16px;margin:20px 0 16px;gap:14px}
+.stat-filters label{flex:1;max-width:100%;min-width:min(190px,100%);padding-left:6px}
+.stat-filters label .el-icon{font-size:19px;color:#166752}
+.stats select{max-width:100%;min-width:0;flex:1;outline-offset:2px;background:white;border:0;font-weight:600}
+.stats .periods{padding:4px;background:#eff1f4;border-radius:24px;gap:0}
+.stats .periods button{padding:6px 15px;border:none;border-radius:20px;background:transparent;transition:background .18s,color .18s}
+.stats .periods button[aria-pressed=true]{color:white;background:#20252d}
+.stats .dates{color:var(--sub);font-size:13px}
+.stats input{background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 10px;color:#191b21;min-width:0}
+.stat-rates,.stat-body{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.stat-rates button{justify-content:space-between;padding:21px 26px;text-align:left;transition:transform .18s,box-shadow .18s}
+.stat-rates button:hover{box-shadow:0 5px 16px #182c4810}
+.stat-rates button:active,.stat-list button:active{transform:scale(.985)}
+.stat-rates span{font-weight:600}
+.stat-rates strong{display:block;font-size:clamp(30px,3.2vw,46px);line-height:1.2;margin:5px 0 3px;letter-spacing:-.04em}
+.stat-rates small{font-weight:400}
+.stat-rates svg{width:clamp(78px,7.5vw,110px);stroke:#e6e9ee;stroke-width:2.8;stroke-linecap:round}
+.stat-rates path{transition:stroke .24s ease-out calc(var(--i)*5ms)}
+.stat-rates .lit{stroke:var(--ink)}
+.stat-body{grid-template-columns:minmax(268px,1fr) minmax(0,2.04fr);margin-top:16px;align-items:start}
+.stat-list{padding:16px 12px}
+.stat-list h2{margin:0 14px 6px;font-size:16px}
+.stat-list>div+div{border-top:1px solid var(--line);margin-top:12px;padding-top:14px}
+.stat-list button{width:100%;padding:10px 14px;border-radius:12px;border:0;background:transparent;transition:background .18s,transform .18s}
+.stat-list button:hover{background:#f5f6f8}
+.stat-list button[aria-pressed=true]{background:#e6f4f0;color:#0d6555;font-weight:600}
+.stat-list button b{margin-left:auto;font-size:15px}
+.stat-list .el-icon{font-size:12px}
+.stat-detail{padding:22px 26px;scroll-margin:12px;overflow-wrap:anywhere}
+.stat-caption{justify-content:space-between}
+.stat-caption span{display:inline-block;vertical-align:middle;margin-left:10px;padding:3px 10px;font-size:13px;font-weight:600;background:#eef0f4;border-radius:18px}
+.stat-caption p{font-size:13px;margin-top:5px}
+.stats .stat-back{display:none}
+.stat-detail .definition{margin-top:15px;background:#f5f6f8;color:#434b58;padding:10px 14px;border-radius:12px;font-size:13px}
+.stat-rows{animation:stat-in .26s ease-out}
+@keyframes stat-in{from{opacity:0;transform:translateY(5px)}}
+.stat-rows article{gap:15px;padding:13px 0}
+.stat-rows article+article,.stat-pager{border-top:1px solid var(--line)}
+.stat-rows b{font-weight:550}
+.stat-rows .el-icon{font-size:18px;color:#116b59;flex:none;border-radius:13px;background:#ebf6f2;width:38px;height:38px}
+.stat-pager{justify-content:space-between;padding-top:14px}
+@media(max-width:1050px){
+  .stat-rates button{padding:18px 16px}
+  .stat-filters{gap:9px}
+  .stats .periods button{padding:6px 10px}
+}
+@media(max-width:850px){
+  .stat-rates svg{width:58px}
+  .stats .dates{flex:auto}
+  .stats input{flex:1}
+}
+@media(max-width:760px){
+  .stat-body{grid-template-columns:minmax(0,1fr)}
+  .stats .stat-back{display:inline-flex}
+  .stat-detail{padding:16px}
+  .stat-rates,.stat-body{gap:8px}
+  .stat-rates button{justify-content:center;text-align:center;padding:14px 4px;flex-direction:column-reverse;gap:6px}
+  .stat-rates strong{font-size:clamp(20px,5.6vw,29px)}
+  .stat-rates span{font-size:13px}
+  .stat-rates small{font-size:11px}
+  .stat-filters{padding:12px}
+  .stats .dates{gap:6px;flex:1 0 100%}
+  .stats input{width:0;padding:8px 4px}
+  .stats .periods{flex:1 0 210px}
+  .stats .periods button{flex:auto}
+}

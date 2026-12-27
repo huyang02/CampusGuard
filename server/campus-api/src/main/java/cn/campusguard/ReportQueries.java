@@ -149,6 +149,40 @@ public class ReportQueries {
         return page(REPORT,from,args,"r.created_at DESC,r.id DESC",page,size,row->format(row,actor,inbox));
     }
 
+    // Web never falls back to personal access, even for an administrator with another campus job.
+    private static final String MANAGED_REPORT=REPORT+
+        ", CAST(o.id AS CHAR) AS orderId,o.code AS orderCode,o.status AS orderStatus,r.decision_reason AS reason ";
+    private void managedRow(Map<String,Object> row,long actor) {
+        format(row,actor,false);
+        row.remove("actions");
+        row.remove("publicReply");
+    }
+
+    public Object managedList(long actor,String status,Long id,int page,int size) {
+        var args=new ArrayList<Object>(List.of(actor,actor));
+        String from=FROM+" WHERE mgr.area IS NOT NULL";
+        if(status!=null){
+            if(!Set.of("pending","linked","invalid","withdrawn").contains(status))throw invalid();
+            from+=" AND r.status=?";
+            args.add(status);
+        }
+        if(id!=null){
+            if(id<1)throw invalid();
+            from+=" AND r.id=?";
+            args.add(id);
+        }
+        return page(MANAGED_REPORT,from,args,"r.created_at DESC,r.id DESC",page,size,row->managedRow(row,actor));
+    }
+
+    public Map<String,Object> managedReport(long actor,long id) {
+        var rows=sql.queryForList(ACCESS+MANAGED_REPORT+FROM+
+            " WHERE mgr.area IS NOT NULL AND r.id=?",actor,actor,id);
+        if(rows.isEmpty())throw new Problem(404,"RESOURCE_MISSING","当前辖区内未找到上报");
+        var row=rows.get(0);
+        managedRow(row,actor);
+        return row;
+    }
+
     public Map<String,Object> detail(long actor,long id) {
         var rows=sql.queryForList(ACCESS+REPORT+FROM+
             " WHERE r.id=? AND (mgr.area IS NOT NULL OR own.area IS NOT NULL)",actor,actor,id);
@@ -197,6 +231,11 @@ public class ReportQueries {
         """;
 
     public Object orders(long actor,String scope,Long point,String category,String status,boolean open,Boolean overdue,String keyword,LocalDate start,LocalDate end,int page,int size) {
+        return orders(actor,scope,point,category,status,open,overdue,keyword,start,end,page,size,row->{});
+    }
+
+    public Object orders(long actor,String scope,Long point,String category,String status,boolean open,Boolean overdue,String keyword,LocalDate start,LocalDate end,int page,int size,
+                         Consumer<Map<String,Object>> project) {
         if(scope!=null&&!Set.of("mine","managed").contains(scope))throw invalid();
         var args=new ArrayList<Object>(List.of(actor,actor));
         String from=ORDER_SCOPE+"""
@@ -235,13 +274,44 @@ public class ReportQueries {
             if(mine){row.remove("managed");row.remove("originalNote");row.remove("originalTime");}
             if("managed".equals(scope))row.remove("owned");
             formatOrder(row);
+            project.accept(row);
         });
     }
 
+    public Object candidates(long actor,long point,String category,int page,int size) {
+        return candidates(actor,point,category,page,size,null);
+    }
+
+    public Object candidates(long actor,long point,String category,int page,int size,Long exclude) {
+        var args=new ArrayList<Object>(List.of(actor,actor,point,category));
+        String from=ORDER_SCOPE+"""
+            LEFT JOIN ci_report original ON original.id=(SELECT MIN(r.id) FROM ci_report r WHERE r.order_id=o.id)
+            WHERE mgr.area IS NOT NULL AND o.point_id=? AND o.category=?
+              AND o.status IN ('unassigned','assigned','review')
+            """;
+        if(exclude!=null){
+            from+=" AND o.id<>?";
+            args.add(exclude);
+        }
+        return page("""
+            SELECT CAST(o.id AS CHAR) AS id,o.code,o.version,o.status,original.note AS originalNote,
+              DATE_FORMAT(o.created_at,'%Y-%m-%dT%H:%i:%s.%fZ') AS createdAt
+            """,from,args,"o.created_at DESC,o.id DESC",page,size,row->row.values().removeIf(Objects::isNull));
+    }
+
     public Map<String,Object> order(long actor,long id) {
-        var rows=sql.queryForList(ACCESS+ORDER_INFO+ORDER_SCOPE+
-            " WHERE o.id=? AND (mgr.area IS NOT NULL OR own.area IS NOT NULL)",actor,actor,id);
+        return order(actor,id,false);
+    }
+
+    public Map<String,Object> managedOrder(long actor,long id) {
+        return order(actor,id,true);
+    }
+
+    private Map<String,Object> order(long actor,long id,boolean managedOnly) {
+        String access=managedOnly?"mgr.area IS NOT NULL":"(mgr.area IS NOT NULL OR own.area IS NOT NULL)";
+        var rows=sql.queryForList(ACCESS+ORDER_INFO+ORDER_SCOPE+" WHERE o.id=? AND "+access,actor,actor,id);
         if(rows.isEmpty()){
+            if(managedOnly)throw new Problem(404,"RESOURCE_MISSING","辖区内未找到该工单");
             if(sql.queryForObject("SELECT COUNT(*) FROM ci_work_order WHERE id=?",Integer.class,id)==0)
                 throw new Problem(404,"RESOURCE_MISSING","工单不存在");
             throw denied();
@@ -287,6 +357,18 @@ public class ReportQueries {
         Object ids=row.remove("files");
         row.put("fileIds",ids==null?List.of():Arrays.asList(ids.toString().split(",")));
         row.values().removeIf(Objects::isNull);
+    }
+
+    // Check the exact current order association, including after a merge.
+    public boolean managedPhoto(long actor,long order,long file) {
+        return sql.queryForObject(ACCESS+"""
+            SELECT COUNT(*) FROM ci_work_order o JOIN ci_point p ON p.id=o.point_id
+            JOIN allowed g ON g.job='admin' AND g.area=p.area_id
+            JOIN ci_attachment_ref f ON f.file_id=?
+            LEFT JOIN ci_report r ON f.owner_type='report' AND r.id=f.owner_id
+            LEFT JOIN ci_repair_round t ON f.owner_type='round' AND t.id=f.owner_id
+            WHERE o.id=? AND o.id=COALESCE(r.order_id,t.order_id)
+            """,Integer.class,actor,file,order)>0;
     }
 
     // Re-evaluate ownership at ticket issue AND download, including inspection-origin reports.

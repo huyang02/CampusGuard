@@ -3,6 +3,7 @@ package cn.campusguard;
 import cn.campusguard.AdminAccounts.Identity;
 import cn.campusguard.MobileApi.Problem;
 import jakarta.servlet.http.HttpSession;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Map;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -18,10 +19,13 @@ class AdminApi {
     private final PointCatalog catalog;
     private final TaskQueries tasks;
 
-    AdminApi(AdminAccounts accounts,PointCatalog catalog,TaskQueries tasks) {
+    private final Statistics statistics;
+
+    AdminApi(AdminAccounts accounts,PointCatalog catalog,TaskQueries tasks,Statistics statistics) {
         this.accounts=accounts;
         this.catalog=catalog;
         this.tasks=tasks;
+        this.statistics=statistics;
     }
 
     @GetMapping("/csrf")
@@ -49,6 +53,23 @@ class AdminApi {
             @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="100") int size) {
         me(who,session);
         return catalog.areas(who.account(),null,page,size);
+    }
+
+    @GetMapping("/statistics/overview")
+    public Object overview(@AuthenticationPrincipal Identity who,HttpSession session,
+            @RequestParam long areaId,@RequestParam LocalDate from,@RequestParam LocalDate to,
+            @RequestParam(required=false) Instant asOf) {
+        require(who,session,"statistics:read");
+        return statistics.overview(who.account(),areaId,from,to,asOf);
+    }
+
+    @GetMapping("/statistics/details")
+    public Object breakdown(@AuthenticationPrincipal Identity who,HttpSession session,
+            @RequestParam long areaId,@RequestParam LocalDate from,@RequestParam LocalDate to,
+            @RequestParam Instant asOf,@RequestParam String metric,
+            @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="20") int size) {
+        require(who,session,"statistics:read");
+        return statistics.details(who.account(),areaId,from,to,asOf,metric,page,size);
     }
 
     @GetMapping("/tasks")

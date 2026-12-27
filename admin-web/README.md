@@ -1,4 +1,4 @@
-# CampusGuard 管理端 · W3 区域、点位、人员与排班
+# CampusGuard 管理端 · W4 上报受理、工单调度、整改复查、工单处置、统计与审计
 
 本机入口为 [巡检班次](http://127.0.0.1:8080/admin/index.html)。从仓库根目录运行以下命令。使用后台账号登录，微信和学号会话独立。当前可按开始周、班次所属区域和状态查询，浏览每页 10 个班次。点选班次可看辖区实查、每站负责人、异常标记、调度说明和检查标准。原只读账号仍只显示班次。具备计划权限的账号可从右上角「巡检计划」进入排班。
 
@@ -9,6 +9,99 @@
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/copy-web-password.ps1
 ```
+
+### 审计测试员
+
+账号 `campus-audit` 只读。用开通账号时的 Windows 用户从仓库根目录运行命令，粘贴密码至[本机管理页](http://127.0.0.1:8080/admin/index.html)。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/copy-web-password.ps1 -Audit
+```
+
+1. 选择「工单」，输入完整工单号或内部数字编号，再点「查询」。日期按北京时间含首尾，不填则不限。选择一条记录查看操作前后状态、时间和内部账号编号。
+2. 在已有演示数据中可用工单 A201 核对派单、两次提交和两次复查。编号在不同类型间可能相同，指定类型可缩小范围。
+3. 点「查看该对象的全部记录」取消日期限制，沿用当前查询时点。点「返回原查询」恢复原条件、页码和选中项。窄屏点「返回选中行」可回到列表。需要查看之后发生的操作时重新查询。
+4. 当前覆盖有事件、审核结论、实查或指定成功回执的变更。登录、浏览、失败请求和导出不在本页。自动操作显示「系统自动」，不提供照片、学号、原因原文或变更入口。人员授权显示前后岗位与辖区组合的条数，相同条数也可能对应不同组合。
+
+### 统计测试员
+
+用开通账号时的 Windows 用户在仓库根目录复制密码，以 `campus-statistics` 登录[本机管理页](http://127.0.0.1:8080/admin/index.html)。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/copy-web-password.ps1 -Statistics
+```
+
+1. 默认显示首个授权辖区近 7 天的数据，可切换今日、近 30 天或自选日期，日期含首尾。页面顶部显示北京时间。点「更新统计」获取新的统计时点。
+2. 点击完成率查看已完成班次，点击按期完成率查看按期完成班次，点击关闭率查看已关闭工单。没有分母时显示横线。已有分母但没有完成记录时显示 0.0%。
+3. 选择九项计数中的任意一项查看记录。点「漏巡点位」可见当时漏巡但已补查的点位，点「尚未补巡」仅列出截至统计时点仍未查的点位。核对时保留相同辖区、日期与时点。
+4. 此账号仅能查看统计和记录摘要。任务点位附所属班次编号，工单附单号。查看照片或处理业务需另有相应权限。
+
+### 工单处置测试员
+
+账号为 `campus-resolution`。使用开通时的 Windows 用户复制密码并登录[本机管理页](http://127.0.0.1:8080/admin/index.html)。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/copy-web-password.ps1 -Resolution
+```
+
+1. **先看影响**　在「工单管理 → 待派单」选择一张工单。点「合并工单」或「作废工单」查看影响。查看现有记录时用「返回工单」退出。两种操作都要填写原因并再次确认，确认会写入开发库并通知上报人。
+2. **合并重复单**　用独立测试数据，在同一点位以同一类别提交两条上报，分别受理建单。选择需要作废的来源单，再选保留工单。对照双方编号、原始上报和照片，核对方向与合并后的上报数量。提交后来源单已作废，所有关联上报转到保留单，双方「处理记录」均可核对去向。
+3. **单独作废**　另选一张待派测试单。注明核实依据后确认，工单不再派发，原上报与照片仍在原单。当前未提供撤销操作。
+4. 合并目标只显示同点位、同类别的其他待派、整改中或待复查工单。若无候选或候选变化，请刷新核对。目标版本发生变化时必须重新读取，不会自动替换。
+
+### 复查测试员
+
+账号为 `campus-review`。在开通时的 Windows 用户下执行以下命令，把密码粘贴到[本机管理页](http://127.0.0.1:8080/admin/index.html)。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/copy-web-password.ps1 -Review
+```
+
+1. **只看材料**　在「工单管理 → 待复查」选择工单，点「复查整改」。左侧按上报编号查看原始描述及照片，右侧按轮次查看整改说明、材料和历史结论。窄屏上下排列。点照片放大，按 Esc、点遮罩或关闭按钮退出。样例附件可能缺少实图，完整演示用新拍摄的测试照片。
+2. **先核对**　只有最新未处理轮次可填写意见。点「核对结论」后仍可返回修改。确认会写入实际开发库并通知整改员，请用独立测试工单。查看已有工单后可直接返回，放弃未提交的意见。
+3. **退回再通过**　整改员在小程序提交一轮材料。复查员选「退回整改」，填写具体原因并确认。原负责人在小程序核对意见与原期限，补拍并提交新一轮。复查员刷新后核对两轮材料，选「通过关闭」并确认。工单转为已关闭，上报人可查看处理进度。
+4. **账号边界**　该账号不能派单或转派。本人曾提交过任意一轮整改时，即使已换人，也需其他授权管理员复查。并发冲突会显示最新状态，重读后再核对。网络超时可保持原输入重试，刷新后须先按工单号回查。
+
+### 派单测试员
+
+账号为 `campus-dispatch`。在开通时的 Windows 用户下运行以下命令，在[本机管理页](http://127.0.0.1:8080/admin/index.html)粘贴密码。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/copy-web-password.ps1 -Dispatch
+```
+
+1. **只读检查**　在「工单管理」切换阶段，输入工单号或地点，选择创建日期或勾选「仅逾期」后查询。点选工单，在详情里切换「原始上报」「整改轮次」「处理记录」。照片点开时才读取，可按 Esc、点遮罩或右上角关闭。早期样例可能只有附件编号。
+2. **准备独立记录**　用师生小程序账号上报，受理测试员建单，记下回执里的工单号。退出后用派单测试员登录。以下确认动作会写入开发库并通知相关人员，试用时请保留已有工单。
+3. **派单**　在待派单中选中测试工单，点「安排整改」，选整改员、未来的北京时间和优先级，核对后确认。回查工单、负责人和截止时间。整改员应在小程序看到同一单。
+4. **转派**　在整改中的测试工单点「转派工单」，选其他整改员并填写交接原因。核对原期限与优先级后确认。旧负责人失去由原指派获得的工单和照片访问权，独立管理权限仍按辖区判断。核对步骤见 [21 工单联调](../docs/21-工单派单与转派联调.md)。
+5. **冲突与超时**　其他人已修改时重读工单。网络超时时保留输入并重试，刷新后先按工单号查最新处理记录。派单账号只读复查结果，提交结论使用独立复查账号。
+
+### 受理测试员
+
+账号为 `campus-intake`。在开通账号的 Windows 用户下执行以下命令，再到[本机管理页](http://127.0.0.1:8080/admin/index.html)登录。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/copy-web-password.ps1 -Intake
+```
+
+1. **只读查看**　默认打开「待受理」。点选一条上报，核对地点、说明和现场照片。点照片放大，按 Esc、点遮罩或关闭按钮返回。查看其他状态时可输入上报编号跨状态查询。
+2. **测试前准备**　用小程序师生账号在授权区域提交两条同点位、同类别的测试上报，记下各自编号。以下确认操作会写入实际数据库并通知上报人，请用独立测试记录。
+3. **创建和关联**　对第一条选「受理建单」，核对后确认。记下工单号。打开第二条，在候选工单中对照原说明、时间及状态，选中同一工单并填写关联原因。确认后按上报编号查回两条记录，应指向同一工单。小程序可在本人上报查看受理进度。
+4. **驳回**　对另一条需要补充信息的测试记录填写具体原因。确认前可返回修改。驳回原因向上报人展示。关联原因仅供管理端核查。
+5. **并发**　对方已受理、撤回或修改目标工单时，重新读取上报，核对最新结果。网络超时保留页面和原输入重试。刷新后先按编号确认结果。此角色不能派单或修改人员授权。
+
+### 标准与路线测试员
+
+使用 `campus-standards` 登录。以下命令在当前 Windows 用户下复制该账号的密码。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/copy-web-password.ps1 -Standards
+```
+
+1. **只读核对**　在「检查标准」选模板，查看检查项编号、分类、标准及异常照片要求。「巡检路线」按顺序显示位置与所用的检查标准版本。存在多个版本时可选择查看版本及对比基准，核对增减、顺序、内容和版本变化。历史版本只读。
+2. **创建独立测试模板**　选择区域及名称，核对后先保存空模板。选择「编写首版」，填写检查项唯一编号、名称、分类、检查标准和 1 至 6 张异常照片要求。核对后确认发布。修改已有标准时从最新版进入，保留同一检查项的编号以便对照。编辑中的内容未自动存为在线草稿。
+3. **创建测试路线**　选定区域，逐站选择区域内已启用的点位和已发布的标准版本。可上移、下移或移除站点。同一路线不能重复选点。核对后发布。新标准不会自动替换路线上的旧标准，更换前请核查版本与排序。
+4. **排班核对**　退出后用排班测试员选择相同计划区域，在新建计划里选择新版路线。旧计划继续使用原先的顺序和标准。停用路线后不能再用它新建计划，已有草稿仍可发布，已经启用的计划不会自动暂停。停用没有恢复入口，仅对专门的测试路线操作。
 
 ### 点位测试员
 
@@ -62,12 +155,26 @@ mvn.cmd -B -ntp -f server/pom.xml clean package
 
 - **只在首次开通时执行。** 先核对本人授权、实际姓名、账号编号、微信绑定与 admin 辖区。请勿按示例姓名、序号开通。使用本机已有的 mysql login-path campus-admin。下面命令仅适用于空的若依权限表，账号编号须替换为已核实的内部编号。
 - 脚本检查指定账号已审核、已绑定微信、未映射且具有管理辖区。若尚未安装五张若依权限表，自动执行 [21 号脚本](../sql/21_web_access.sql)。本机凭据加密保存在当前 Windows 用户的 `%LOCALAPPDATA%\CampusGuard\web-reader.xml`。已有凭据或若依用户时拒绝覆盖。数据库事务提交失败时先核实库中映射和凭据文件，再由维护人员处理。
-- 已有若依系统由维护人员核对表结构和同库授权，显式设置 ci_account.sys_user_id，按需授予有效角色 campus:task:read、campus:people:read 或 campus:point:read 作为登录入口。禁止导入默认用户和密码。服务运行账号只需对五表读取。
+- 已有若依系统由维护人员核对表结构和同库授权，显式设置 ci_account.sys_user_id，按需授予有效角色 campus:task:read、campus:people:read、campus:point:read、campus:standard:read、campus:report:read 或 campus:order:read 作为登录入口。禁止导入默认用户和密码。服务运行账号只需对五表读取。
 
 ```powershell
 $account = Read-Host 'Verified internal campus account ID'
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/init-web-local.ps1 -AccountId $account -Username campus-reader
 ```
+
+审计复用现有只读查询权限。经授权执行一次 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/init-web-audit.ps1`，凭据本机加密保存在 web-audit.xml。仅增加独立的 campus:audit:read 菜单和账号。
+
+统计使用现有业务表。经授权执行一次 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/init-web-statistics.ps1`，本机加密保存 web-statistics.xml。仅增加独立的 campus:statistics:read 菜单和账号。
+
+工单处置使用已有上报、工单、事件及通知权限。开通派单模块后，经授权执行一次 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/init-web-resolution.ps1`，凭据加密保存在同目录下的 web-resolution.xml。角色复用工单查询和证据查看菜单，独立开通合并与作废，不授予派单及复查权限。
+
+复查模块复用移动端 [13 号授权](../sql/13_round_grants.sql) 以及派单模块的查询和证据菜单。演示库已开通派单模块后，经授权执行一次 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/init-web-review.ps1`，在同目录下加密保存 web-review.xml。仅新建复查角色并关联所需菜单，不改变原派单角色。
+
+工单模块复用已有业务表和移动端派单写权限。完成 W1 后经确认可运行一次 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/init-web-dispatch.ps1` 开通独立派单测试员，凭据保存为 web-dispatch.xml。该账号不会获得人员目录、上报受理或排班权限。
+
+受理模块复用上报、工单、附件、事件和通知表。新演示库完成 W1 并确认开通后一次性运行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/init-web-intake.ps1`，凭据加密保存在同一目录下的 web-intake.xml。需要已有移动端上报受理权限所对应的数据库授权，无需新表。
+
+标准与路线模块复用已有表。新演示库在 W1 后经确认执行一次 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/init-web-standards.ps1`，在同目录加密存放 web-standards.xml。无需另加数据库授权脚本。
 
 点位模块使用原业务表。在新演示库完成 W1 后，按开通授权执行一次 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/init-web-catalog.ps1`，自动应用 [23 号授权](../sql/23_catalog_grants.sql) 并建立独立账号。凭据同目录存为 web-catalog.xml。须配置原有的点位签名密钥，浏览器仅接收服务端签发的标签内容。
 
@@ -81,6 +188,20 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/init-web-planner.p
 
 | 后台权限 | 允许操作 |
 |---|---|
+| campus:order:read | 读取辖区工单、来源、整改和事件，为以下六项的前置权限 |
+| campus:order:evidence | 读取当前工单关联的现场和整改照片 |
+| campus:order:assign | 查询待派工单的可用整改员并首次派单 |
+| campus:order:transfer | 查询整改中工单的可用整改员并转派，须填写原因 |
+| campus:order:review | 查看原始材料并复查最新整改，另需工单证据权限，禁止参与者自审 |
+| campus:order:merge | 查询合并候选并把待派单并入同点位的同类未结工单 |
+| campus:order:void | 单独作废待派工单，保留其原有上报 |
+| campus:report:read | 读取辖区上报和处理结果，为以下两项的前置权限 |
+| campus:report:evidence | 查看绑定在该上报的现场照片 |
+| campus:report:decide | 比对同点位同类候选、受理建单、关联或驳回 |
+| campus:standard:read | 查看模板、标准版本、路线及点位。以下三项要求此权限 |
+| campus:standard:publish | 创建检查模板并发布检查项版本 |
+| campus:route:publish | 创建启用路线或发布新版本 |
+| campus:route:retire | 填写原因并停用路线 |
 | campus:point:read | 读取辖区区域树、点位及停用影响，为以下四项的前置权限 |
 | campus:area:edit | 新增楼栋与楼层、修改区域名 |
 | campus:point:edit | 修改名称、标定和启停。新建点位同时需要打印权限 |
@@ -100,12 +221,12 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/init-web-planner.p
 
 ## 登录与查询约定
 
-[管理端 OpenAPI 1.3.0](../docs/admin-openapi.json) 共 36 项，引用[移动端契约](../docs/openapi.json)中的班次与区域结构。统一前缀 /api/admin/v1。所有 ID 在响应中按字符串传递。
+[管理端 OpenAPI 1.10.0](../docs/admin-openapi.json) 共 64 项，引用[移动端契约](../docs/openapi.json)中的班次与区域结构。统一前缀 /api/admin/v1。所有 ID 在响应中按字符串传递。
 
 1. GET /csrf，保留同源 Cookie，将 token 作为 X-CSRF-TOKEN 请求头。POST /sessions 使用表单 username、password。凭据错误、未映射、无权限统一返回 401。同名失败 5 次后 10 分钟窗口内返回 429。成功返回 204，并更新会话标识。
 2. GET /me 返回显示名、管理辖区和功能权限。GET /areas 分页读取可选区域。GET /tasks 使用 from、to，含首尾不超过 31 个日历日，支持 page、size、areaId、status、overdue。按北京时间开始日归属。查询区域精确匹配班次所属区域，跨楼班次可选全部授权区域查找。GET /tasks/{id} 仅返回当前可见点位。切换条件丢弃旧响应。
 3. 退出前重新 GET /csrf，再 POST /sessions/logout。空闲超时 30 分钟，服务重启后重登。每次业务请求重查用户、角色、菜单、校园映射及辖区。权限撤销后的请求清除旧视图。即使是若依超级管理员，也必须显式映射并拥有功能授权与校园辖区。
-4. 管理会话保存在服务器内存，限本机。Web 登录不替换移动令牌。排班操作沿用原请求日志、版本和任务事件。暂未提供多浏览器接管、找回管理密码或独立审计页面。已有 QA 批次保持不变。
+4. 管理会话保存在服务器内存，限本机。Web 登录不替换移动令牌。排班操作沿用原请求日志、版本和任务事件。操作记录使用 GET /audit。暂未提供多浏览器接管或找回管理密码。已有 QA 批次保持不变。
 
 ## 回归
 
@@ -116,7 +237,7 @@ npm.cmd install --prefix .vendor/browser playwright-core@1.66.1
 node tools/verify-mysql.cjs --campus --contract --web --web-browser
 ```
 
-覆盖登录前拒绝、CSRF、错误凭据、登录限流、会话轮换、撤权、跨区列表和详情、跨岗隐藏、手机会话共存、点位交接、翻周和空态、筛选、刷新及退出。[排班用例](../tools/verify-planning.cjs)另测路线换版、重复请求、跨端任务核对、暂停和取消。浏览器验证跨日发布、点位自选、回执回跳及补发。[人员回归](../tools/verify-people.cjs)覆盖脱敏、候选版本、审核后重登、撤权、进行中工作与幂等回执。[点位回归](../tools/verify-catalog.cjs)另测跨区、重复请求、二维码与小程序可见性。标签样张保存在 .vendor/catalog-label.pdf。截图保存在 .vendor/web-catalog-宽度.png、.vendor/web-live-宽度.png、.vendor/web-people-宽度.png 和 .vendor/plan-*.png，仅使用隔离样例。
+覆盖登录前拒绝、CSRF、错误凭据、登录限流、会话轮换、撤权、跨区列表和详情、跨岗隐藏、手机会话共存、点位交接、翻周和空态、筛选、刷新及退出。[排班用例](../tools/verify-planning.cjs)另测路线换版、重复请求、跨端任务核对、暂停和取消。浏览器验证跨日发布、点位自选、回执回跳及补发。[人员回归](../tools/verify-people.cjs)覆盖脱敏、候选版本、审核后重登、撤权、进行中工作与幂等回执。[审计回归](../tools/verify-audit.cjs)核对十类对象、范围隔离、脱敏、分页和撤权，截图位于 .vendor/web-audit-宽度.png。[统计回归](../tools/verify-statistics.cjs)逐项核对与移动端相同的时点、明细、越权、空数据和分页。浏览器截图位于 .vendor/web-statistics-宽度.png。[处置回归](../tools/verify-resolution.cjs)验证候选范围、重复请求、附件归属和作废后的上报进度。截图位于 .vendor/web-resolution-宽度.png。[复查回归](../tools/verify-review.cjs)覆盖退回、跨轮自审、并发复查和结果回查，截图位于 .vendor/web-round-场景-宽度.png。[工单回归](../tools/verify-dispatch.cjs)验证工单范围、重复派单、转派前后材料权限和原期限，浏览器截图保存在 .vendor/web-dispatch-场景-宽度.png。[上报回归](../tools/verify-intake.cjs)覆盖跨区访问、附件错配、撤权、重复受理、关联冲突和移动端回查，浏览器截图位于 .vendor/web-intake-宽度.png。[标准路线回归](../tools/verify-standards.cjs)验证发布、撤权、重复请求及跨版任务快照。[点位回归](../tools/verify-catalog.cjs)另测跨区、重复请求、二维码与小程序可见性。标签样张保存在 .vendor/catalog-label.pdf。截图保存在 .vendor/web-catalog-宽度.png、.vendor/web-live-宽度.png、.vendor/web-people-宽度.png、.vendor/plan-*.png 和[标准与路线截图](../docs/29-Web管理端视觉与动效规范.md#标准与路线实装)，仅使用隔离样例。
 
 ## 已引入依赖
 

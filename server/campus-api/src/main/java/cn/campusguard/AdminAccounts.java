@@ -40,7 +40,7 @@ class AdminAccounts implements AuthenticationProvider {
           AND EXISTS(SELECT 1 FROM sys_user_role ur JOIN sys_role r ON r.role_id=ur.role_id
             JOIN sys_role_menu rm ON rm.role_id=r.role_id JOIN sys_menu m ON m.menu_id=rm.menu_id
             WHERE ur.user_id=u.user_id AND r.status='0' AND r.del_flag='0'
-              AND m.status='0' AND m.perms IN ('campus:task:read','campus:people:read','campus:point:read'))
+              AND m.status='0' AND m.perms IN ('campus:task:read','campus:people:read','campus:point:read','campus:standard:read','campus:report:read','campus:order:read','campus:statistics:read','campus:audit:read'))
           AND EXISTS(SELECT 1 FROM ci_account_role ar JOIN ci_account_area g ON g.account_role_id=ar.id
             WHERE ar.user_id=c.id AND ar.role_code='admin')
         """;
@@ -80,10 +80,14 @@ class AdminAccounts implements AuthenticationProvider {
               AND m.perms IN ('campus:task:read','campus:plan:read','campus:plan:create',
                               'campus:plan:publish','campus:plan:pause','campus:task:cancel',
                               'campus:people:read','campus:people:grant','campus:binding:review',
-                              'campus:point:read','campus:area:edit','campus:point:edit','campus:point:print','campus:point:reissue')
+                              'campus:point:read','campus:area:edit','campus:point:edit','campus:point:print','campus:point:reissue',
+                              'campus:standard:read','campus:standard:publish','campus:route:publish','campus:route:retire',
+                              'campus:report:read','campus:report:evidence','campus:report:decide',
+                              'campus:order:read','campus:order:evidence','campus:order:assign','campus:order:transfer','campus:order:review',
+                              'campus:order:merge','campus:order:void','campus:statistics:read','campus:audit:read')
             ORDER BY m.perms
             """,String.class,who.user());
-        if(grants.isEmpty()||Collections.disjoint(permissions,List.of("campus:task:read","campus:people:read","campus:point:read"))) return null;
+        if(grants.isEmpty()||Collections.disjoint(permissions,List.of("campus:task:read","campus:people:read","campus:point:read","campus:standard:read","campus:report:read","campus:order:read","campus:statistics:read","campus:audit:read"))) return null;
         return new Profile(Long.toString(who.account()),names.get(0),grants,permissions);
     }
 }

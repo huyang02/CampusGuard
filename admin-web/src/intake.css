@@ -1,0 +1,61 @@
+.intake .filters,.intake .filters form,.intake nav,.intake .options,.intake .receipt,.intake .commit,.intake .report-meta{display:flex;align-items:center;gap:8px}
+.intake .filters{margin:20px 0 16px;padding:14px 20px;gap:14px}
+.intake .filters form{width:min(330px,100%)}
+.intake .filters .el-input{min-width:0}
+.intake nav{padding:4px;gap:2px;background:#f3f4f6;border-radius:28px;max-width:100%;flex-wrap:wrap}
+.intake button:not(.el-button){background:transparent;font:inherit;color:inherit;border:0;cursor:pointer;transition:background .18s,transform .18s,color .18s}
+.intake button:not(.el-button):disabled{opacity:.48;cursor:default}
+.intake button:not(.el-button):active:not(:disabled){transform:scale(.98)}
+.intake nav button,.intake .options button{border-radius:24px;padding:7px 14px}
+.intake nav button[aria-pressed=true],.intake .options button[aria-pressed=true]{color:white;background:#202329}
+.intake .desk{display:grid;grid-template-columns:minmax(270px,.9fr) minmax(0,1.35fr) minmax(320px,1fr);align-items:start;gap:16px;overflow-wrap:anywhere}
+.intake .queue{overflow:hidden}
+.intake .queue>button{display:block;width:100%;text-align:left;border-top:1px solid var(--line);padding:16px 20px;outline-offset:-3px}
+.intake .queue>button:hover{background:#f8f9fa}
+.intake .queue>button[aria-pressed=true]{box-shadow:inset 4px 0 #24292f;background:#eef2f6}
+.intake .queue b,.intake .queue p{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.intake .queue b{margin:6px 0 3px;font-size:15px}
+.intake .queue p{font-size:13px}
+.intake .queue small{display:flex;justify-content:space-between;flex-wrap:wrap;margin:0;gap:4px}
+.intake .original,.intake .decision{padding:22px;animation:report-in .26s ease-out}
+@keyframes report-in{from{opacity:0;transform:translateY(5px)}}
+.intake .report-meta,.intake .receipt{justify-content:space-between;flex-wrap:wrap;font-size:13px;color:var(--sub)}
+.intake .report-meta strong{color:#2259ac;background:#e6efff;padding:4px 11px;border-radius:20px}
+.intake .original h2{font-size:23px;margin:14px 0 4px}
+.intake .original .el-icon{vertical-align:middle}
+.intake .statement{margin:18px 0;padding:16px;background:#f5f6f8;border-radius:14px;font-size:16px;white-space:pre-wrap}
+.intake .proofs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(110px,100%),1fr));gap:8px}
+.intake .proofs button{border-radius:12px;background:#f3f4f6;padding:0;overflow:hidden;min-height:84px;color:var(--sub)}
+.intake .proofs img{display:block;width:100%;height:150px;object-fit:contain;transition:transform .2s;cursor:zoom-in}
+.intake .proofs img:hover{transform:scale(1.035)}
+.intake .decision h2{margin-bottom:8px}
+.intake .matches{max-height:320px;overflow:auto;margin-top:15px;padding:2px}
+.intake .matches button{display:block;width:100%;border-radius:12px;border:1px solid var(--line);text-align:left;padding:12px;margin-bottom:6px;outline-offset:-2px}
+.intake .matches button:hover{background:#f5f6f8}
+.intake .matches button[aria-pressed=true]{border-color:#126b53;box-shadow:inset 0 0 0 1px #126b53;background:#eff8f4}
+.intake .options{margin:18px 0 14px;gap:5px;flex-wrap:wrap}
+.intake .options button{font-size:13px;padding:8px 10px;background:#f3f4f6;flex:auto}
+.intake textarea{font:inherit;display:block;margin-top:6px;width:100%;border:1px solid #ced4dd;border-radius:12px;resize:vertical;padding:10px}
+.intake .commit{margin:20px 0 0;width:100%}
+.intake .commit .el-button{flex:1;border-radius:20px;height:38px;margin:0}
+.intake .receipt{background:#e8f5ee;color:#126b53;font-weight:600;border-radius:14px;padding:12px 18px;margin-bottom:14px}
+.intake .receipt button{display:inline-flex;align-items:center;gap:3px}
+.intake .blank{padding:72px 16px;text-align:center}
+.intake .blank>.el-icon{font-size:36px;color:#646b74;margin-bottom:14px}
+.intake .blank p{margin-top:6px}
+.intake .photo-viewer{border:0;padding:0;border-radius:18px;overflow:hidden;background:#151619}
+.intake .photo-viewer::backdrop{background:#0a101abb;backdrop-filter:blur(10px)}
+.intake .photo-viewer button{position:absolute;right:12px;top:12px}
+.intake .photo-viewer img{display:block;object-fit:contain;width:min(86vw,1080px);height:82vh}
+@media(max-width:1160px){
+  .intake .desk{grid-template-columns:32% minmax(0,1fr)}
+  .intake .queue{grid-row:span 2}
+  .intake .decision{grid-column:2}
+}
+@media(max-width:800px){
+  .intake .desk{display:flex;flex-direction:column;align-items:stretch;gap:12px}
+  .intake .queue{max-height:260px;overflow:auto}
+  .intake .filters,.intake .original,.intake .decision{padding:14px}
+  .intake .filters form,.intake nav{width:100%}
+  .intake nav button{font-size:13px;flex:auto;padding:7px 4px}
+}

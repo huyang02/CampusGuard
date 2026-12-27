@@ -1,8 +1,52 @@
 # Only for the local demonstration campus. Add an isolated Web-only profile, never change existing roles.
-param([Parameter(Mandatory)][ValidateSet('planner','people','catalog')][string]$ProfileName)
+param([Parameter(Mandatory)][ValidateSet('planner','people','catalog','standards','intake','dispatch','review','resolution','statistics','audit')][string]$ProfileName)
 $Username = "campus-$ProfileName"
 $RoleKey = "campus_$ProfileName"
-if ($ProfileName -eq 'catalog') {
+if ($ProfileName -eq 'audit') {
+  $nameHex = 'e5aea1e8aea1e6b58be8af95e59198'
+  $menus = [ordered]@{
+    'campus:audit:read'='Read scoped audit records'
+  }
+} elseif ($ProfileName -eq 'statistics') {
+  $nameHex = 'e7bb9fe8aea1e6b58be8af95e59198'
+  $menus = [ordered]@{
+    'campus:statistics:read'='Read statistics and metric records'
+  }
+} elseif ($ProfileName -eq 'resolution') {
+  $nameHex = 'e5b7a5e58d95e5a484e7bdaee6b58be8af95e59198'
+  $menus = [ordered]@{
+    'campus:order:merge'='Merge duplicate orders'
+    'campus:order:void'='Void unassigned orders'
+  }
+} elseif ($ProfileName -eq 'review') {
+  $nameHex = 'e5a48de69fa5e6b58be8af95e59198'
+  $menus = [ordered]@{
+    'campus:order:review'='Review repair rounds'
+  }
+} elseif ($ProfileName -eq 'dispatch') {
+  $nameHex = 'e6b4bee58d95e6b58be8af95e59198'
+  $menus = [ordered]@{
+    'campus:order:read'='Read orders'
+    'campus:order:evidence'='View order evidence'
+    'campus:order:assign'='Assign orders'
+    'campus:order:transfer'='Transfer orders'
+  }
+} elseif ($ProfileName -eq 'intake') {
+  $nameHex = 'e58f97e79086e6b58be8af95e59198'
+  $menus = [ordered]@{
+    'campus:report:read'='Read managed reports'
+    'campus:report:evidence'='View report evidence'
+    'campus:report:decide'='Accept link or reject reports'
+  }
+} elseif ($ProfileName -eq 'standards') {
+  $nameHex = 'e6a087e58786e4b88ee8b7afe7babfe6b58be8af95e59198'
+  $menus = [ordered]@{
+    'campus:standard:read'='Read standards and routes'
+    'campus:standard:publish'='Publish checklists'
+    'campus:route:publish'='Publish routes'
+    'campus:route:retire'='Retire routes'
+  }
+} elseif ($ProfileName -eq 'catalog') {
   $nameHex = 'e782b9e4bd8de6b58be8af95e59198'
   $menus = [ordered]@{
     'campus:point:read'='Read catalog'
@@ -28,10 +72,15 @@ if ($ProfileName -eq 'catalog') {
     'campus:task:cancel'='Cancel tasks'
   }
 }
+if ($nameHex -notmatch '^(?:[0-9a-f]{2})+$') { throw 'Invalid profile display name encoding.' }
 $keys = ($menus.Keys | ForEach-Object { "'$_'" }) -join ','
 $rows = ($menus.Keys | ForEach-Object { "('$($menus[$_])','F','$_')" }) -join ','
 $permissions = $keys
 $count = $menus.Count
+if ($ProfileName -in @('review','resolution')) {
+  $permissions += ",'campus:order:read','campus:order:evidence'"
+  $count += 2
+}
 if ($ProfileName -eq 'planner') {
   $permissions += ",'campus:task:read'"
   $count++
@@ -49,6 +98,9 @@ function Invoke-CampusWebSql([string]$Statement) {
   return $result
 }
 
+if ($ProfileName -in @('review','resolution') -and (Invoke-CampusWebSql "SELECT COUNT(DISTINCT perms) FROM sys_menu WHERE status='0' AND perms IN ('campus:order:read','campus:order:evidence')") -ne '2') {
+  throw 'Provision the independent dispatch role first.'
+}
 $eligible = @"
 SELECT (SELECT COUNT(*) FROM ci_area WHERE kind='campus' AND BINARY name=0xe6bc94e7a4bae6a0a1e58cba)=1
  AND NOT EXISTS(SELECT 1 FROM sys_user WHERE user_name='$Username')

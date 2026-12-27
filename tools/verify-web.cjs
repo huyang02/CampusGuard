@@ -3,7 +3,7 @@ const assert=require('node:assert/strict')
 const {randomUUID}=require('node:crypto')
 const bcrypt=require('../admin-web/node_modules/bcryptjs')
 
-module.exports=async function verifyWeb({url,run,request,m,i,wxLogin}){
+module.exports=async function verifyWeb({url,run,request,m,i,wxLogin,student,login:mobileLogin}){
   const password=randomUUID()
   const hash=bcrypt.hashSync(password,10)
   run(`INSERT INTO sys_user(user_id,user_name,nick_name,password) VALUES(101,'reviewer','Reviewer','${hash}');
@@ -27,8 +27,11 @@ module.exports=async function verifyWeb({url,run,request,m,i,wxLogin}){
       assert.match(next,/SameSite=Strict/i)
       cookie=next.split(';')[0]
     }
-    assert.equal(r.status,status,route+' returned '+r.status)
-    const data=status===200?await r.json():undefined
+    assert.ok([].concat(status).includes(r.status),route+' returned '+r.status)
+    status=r.status
+    const type=r.headers.get('content-type')?.split(';')[0]
+    if(type?.startsWith('image/'))assert.match(r.headers.get('cache-control'),/no-store/)
+    const data=status===200?(type?.startsWith('image/')?{type,bytes:Buffer.from(await r.arrayBuffer())}:await r.json()):undefined
     if(r.ok)contract?.check(route,status,data,body?'post':'get')
     return data
   }
@@ -60,6 +63,13 @@ module.exports=async function verifyWeb({url,run,request,m,i,wxLogin}){
   await require('./verify-planning.cjs')({run,call,request,m,i})
   await require('./verify-people.cjs')({run,call,request,wxLogin})
   await require('./verify-catalog.cjs')({call,run,request,m})
+  await require('./verify-standards.cjs')({call,run,request,i})
+  const {submit,upload}=await require('./verify-intake.cjs')({url,run,request,call,student})
+  await require('./verify-dispatch.cjs')({run,request,call,submit,login:mobileLogin})
+  await require('./verify-review.cjs')({run,request,call,submit,upload,login:mobileLogin,m,student})
+  await require('./verify-resolution.cjs')({call,run,submit,request,student})
+  await require('./verify-statistics.cjs')({call,run,request,m})
+  await require('./verify-audit.cjs')({call,run})
   await call('/sessions/logout',204,new URLSearchParams())
   await call('/me',401)
   for(const [table,col,off,on] of [['sys_role','status',1,0],['sys_user','status',1,0],['ci_account','binding','disabled','approved']]){

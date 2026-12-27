@@ -36,6 +36,14 @@ class AdminPlanning {
         return who.account();
     }
 
+    private long reference(Identity who,HttpSession session,boolean point){
+        var rights=admin.me(who,session).permissions();
+        if(rights.contains("campus:standard:read")||
+            point&&rights.contains("campus:point:read")||
+            rights.contains("campus:task:read")&&rights.contains("campus:plan:read"))return who.account();
+        throw new Problem(403,"PERMISSION_REQUIRED","没有此资源的查看权限");
+    }
+
     @GetMapping("/assignees")
     public Object assignees(@AuthenticationPrincipal Identity who,HttpSession session,@RequestParam long areaId,
             @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="100") int size) {
@@ -45,29 +53,25 @@ class AdminPlanning {
     @GetMapping("/routes")
     public Object routes(@AuthenticationPrincipal Identity who,HttpSession session,
             @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="100") int size) {
-        return planning.routes(require(who,session,"plan:read"),null,page,size);
+        return planning.routes(reference(who,session,false),null,page,size);
     }
 
     @GetMapping("/routes/{id}")
     public Object route(@AuthenticationPrincipal Identity who,HttpSession session,@PathVariable long id,
             @RequestParam(required=false) Integer version) {
-        return planning.routeDetail(require(who,session,"plan:read"),id,version);
+        return planning.routeDetail(reference(who,session,false),id,version);
     }
 
     @GetMapping("/points")
     public Object points(@AuthenticationPrincipal Identity who,HttpSession session,
             @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="100") int size) {
-        var rights=admin.me(who,session).permissions();
-        if(!rights.contains("campus:point:read")&&
-            !(rights.contains("campus:task:read")&&rights.contains("campus:plan:read")))
-            throw new Problem(403,"PERMISSION_REQUIRED","没有点位查看权限");
-        return catalog.points(who.account(),null,null,page,size);
+        return catalog.points(reference(who,session,true),null,null,page,size);
     }
 
     @GetMapping("/templates")
     public Object templates(@AuthenticationPrincipal Identity who,HttpSession session,
             @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="100") int size) {
-        return queries.list(require(who,session,"plan:read"),null,page,size,false);
+        return queries.list(reference(who,session,false),null,page,size,false);
     }
 
     @GetMapping("/plans")

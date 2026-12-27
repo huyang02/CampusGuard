@@ -594,7 +594,7 @@ async function checkCampus({work,password,port,start,run,delay}) {
       run(schema)
       run(read('sql/22_people_grants.sql').replaceAll('campus_guard.ci_','campuscheck.ci_'))
       run(read('sql/23_catalog_grants.sql').replaceAll('campus_guard.ci_','campuscheck.ci_'))
-      await require('./verify-web.cjs')({url,run,request,m,i,wxLogin})
+      await require('./verify-web.cjs')({url,run,request,m,i,wxLogin,student:await login('S1'),login})
     }
     assert.equal((await request('/tasks/600',m)).total,1)
     await request('/tasks/600?scope=managed',m,403)
