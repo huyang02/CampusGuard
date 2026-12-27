@@ -24,8 +24,9 @@ function start(cmd,args,env={}){
   return child
 }
 async function main(){
-  if(recovery && !['--campus','--web'].every(flag=>process.argv.includes(flag)))
-    throw Error('Use --campus --web --recovery together')
+  if(process.argv.includes('--slow-upload')&&!process.argv.includes('--joint'))throw Error('Use --joint with --slow-upload')
+  if((recovery || process.argv.includes('--joint')) && !['--campus','--web'].every(flag=>process.argv.includes(flag)))
+    throw Error('Use --campus --web with --recovery or --joint')
   console.log('Temporary instance:',work)
   execFileSync('mysqld',['--no-defaults','--initialize-insecure','--datadir='+work+'/data','--console'],opts)
   const init=path.join(work,'init.sql')
@@ -133,6 +134,7 @@ async function boot({root,work,password,port,start,run,read,delay,query}){
 }
 
 const sends=[]
+const opened=new WeakSet()
 let simulate=''
 async function waitUntil(check){
   for(let k=0;k<70;k++){
@@ -152,9 +154,10 @@ async function subscribe(request,token,scene){
   assert.equal(results.filter(r=>r.code==='VERSION_CONFLICT').length,1)
 }
 async function sent(request,token,scene,person,id){
-  const match=()=>sends.find(m=>m.template_id==='fixture-'+scene&&m.touser==='fixture-'+person)
+  const match=()=>sends.find(m=>!opened.has(m)&&m.template_id==='fixture-'+scene&&m.touser==='fixture-'+person)
   await waitUntil(match)
   const msg=match()
+  opened.add(msg)
   assert.equal(msg.miniprogram_state,'developer')
   assert.match(msg.page,/^pages\/home\/index\?mode=live&reminder=\d+$/)
   assert.deepEqual(Object.keys(msg.data).sort(),['phrase2','thing1','time3'])
@@ -602,7 +605,7 @@ async function checkCampus({work,password,port,start,run,delay}) {
       run(schema)
       run(read('sql/22_people_grants.sql').replaceAll('campus_guard.ci_','campuscheck.ci_'))
       run(read('sql/23_catalog_grants.sql').replaceAll('campus_guard.ci_','campuscheck.ci_'))
-      checkWebRestore=await require('./verify-web.cjs')({url,run,request,m,i,wxLogin,student:await login('S1'),login})
+      checkWebRestore=await require('./verify-web.cjs')({url,run,request,m,i,wxLogin,student:await login('S1'),login,subscribe,sent})
     }
     assert.equal((await request('/tasks/600',m)).total,1)
     await request('/tasks/600?scope=managed',m,403)
@@ -1562,7 +1565,8 @@ async function testDispatch(request,run,login,image,admin,outside,upload){
   const returned=await request(review(r1),admin,200,reject)
   await sent(request,second,'returned','W2',target.id)
   await request(reviewLink,admin,403)
-  assert.equal(sends.length,6)
+  // W5 adds one Web-originated assignment to the six mobile events.
+  assert.equal(sends.length,process.argv.includes('--joint')?7:6)
   console.log('PASS WeChat push: takeover, report, assignment, transfer, review, return, owner and version checks')
   assert.equal(returned.status,'assigned')
   assert.deepEqual(await request(review(r1),admin,200,reject),returned)

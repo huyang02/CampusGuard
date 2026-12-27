@@ -134,3 +134,76 @@ test('无法进入点位版本已变化，清除旧说明及本地照片',async(
   assert.equal(files.size,0)
   assert.equal(storage.size,0)
 })
+
+test('大图先缩小再保存，超时重试复用同一文件和请求号',async()=>{
+  const {files}=setup()
+  const page=open(3)
+  const uploads=[]
+  const fs=wx.getFileSystemManager()
+  let compressed=0
+  wx.chooseMedia=o=>o.success({tempFiles:[{size:6*1024*1024,tempFilePath:'large.jpg'}]})
+  wx.getImageInfo=o=>o.success({width:3000,height:4000})
+  wx.compressImage=o=>{
+    assert.equal(o.src,'large.jpg')
+    assert.equal(o.compressedWidth,1200)
+    assert.equal(o.compressedHeight,1600)
+    compressed++
+    o.success({tempFilePath:'small.jpg'})
+  }
+  let source
+  wx.getFileSystemManager=()=>({...fs,getFileInfo:o=>o.success({size:390000}),
+    copyFile:o=>{source=o.srcPath;fs.copyFile(o)}})
+  wx.uploadFile=o=>{
+    uploads.push(o)
+    if(uploads.length===1)return o.fail({errMsg:'uploadFile:fail timeout'})
+    o.success({statusCode:200,data:JSON.stringify({fileId:'55',expiresAt:'2099-01-01T00:00:00Z'})})
+  }
+  await evidence.photo.call(page,tap({}))
+  assert.match(page.error,/超时/)
+  assert.equal(uploads[0].timeout,90000)
+  assert.equal(source,'small.jpg')
+  assert.equal(files.size,1)
+  const id=page.data.photos[0].requestId
+  const resumed=open(3)
+  await evidence.photo.call(resumed,tap({id}))
+  assert.equal(compressed,1)
+  assert.equal(uploads[1].formData.requestId,id)
+  assert.equal(resumed.data.photos[0].fileId,'55')
+  assert.equal(files.size,0)
+})
+
+test('压缩失败或结果变大用原图，小图跳过，超限文件不上传',async()=>{
+  setup()
+  const choose=require('../miniprogram/api/choose-photo')
+  const file={tempFilePath:'original',size:670000}
+  wx.chooseMedia=o=>o.success({tempFiles:[file]})
+  let attempts=0
+  wx.compressImage=o=>{attempts++;o.fail({})}
+  wx.getFileSystemManager=()=>({getFileInfo:o=>o.success({size:800000})})
+  assert.equal(await choose(true),file)
+  wx.compressImage=o=>{attempts++;o.success({tempFilePath:'larger'})}
+  assert.equal(await choose(true),file)
+  file.size=512
+  assert.equal(await choose(false),file)
+  assert.equal(attempts,2)
+  delete wx.compressImage
+  file.size=6000000
+  await assert.rejects(choose(true),/5 MB/)
+})
+
+test('选图后会话失效不会把旧照片上传给下一个账号，权限失败释放上传状态',async()=>{
+  setup()
+  const page=open(3)
+  let sent=0
+  wx.uploadFile=o=>{sent++;o.success({statusCode:401,data:'{}'})}
+  const picking=evidence.photo.call(page,tap({}))
+  page.session='next'
+  await picking
+  assert.equal(sent,0)
+  const other=open(4)
+  other.fail=()=>{other.session=null;other.setData({photos:[]})}
+  await evidence.photo.call(other,tap({}))
+  assert.equal(sent,1)
+  assert.equal(other.data.uploading,false)
+  assert.deepEqual(other.data.photos,[])
+})

@@ -1,3 +1,4 @@
+const choosePhoto=require('./choose-photo')
 const feedback=require('../utils/feedback')
 const drafts=require('./drafts')
 function persist(page,form){
@@ -107,13 +108,8 @@ module.exports=(request,upload)=>({
     try{
       if(!photo){
         if(form.photos.length>=6)return
-        const file=await new Promise((resolve,reject)=>wx.chooseMedia({
-          count:1,mediaType:['image'],sourceType:['camera'],sizeType:['compressed'],
-          success:r=>resolve(r.tempFiles[0]),
-          fail:r=>/cancel/i.test(r.errMsg||'')?resolve(null):reject(new Error('请检查相机权限'))
-        }))
+        const file=await choosePhoto(true)
         if(!file||!current(this,form))return
-        if(file.size>5242880)throw new Error('照片超过 5 MB，请重新拍摄')
         photo={path:file.tempFilePath,requestId:'photo-'+Date.now()+'-'+Math.random()}
         if(this.draftOwner&&await drafts.copy(photo)){
           if(!current(this,form)){drafts.release(photo.requestId);return}

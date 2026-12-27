@@ -97,7 +97,7 @@ function request(route, token, data) {
 }
 function upload(token,photo){
   return new Promise((resolve,reject)=>wx.uploadFile({
-    url:base()+'/attachments',name:'file',filePath:photo.path,timeout:30000,
+    url:base()+'/attachments',name:'file',filePath:photo.path,timeout:90000,
     header:headers(token),formData:{requestId:photo.requestId},
     success({statusCode,data}){
       let body
@@ -106,7 +106,7 @@ function upload(token,photo){
       if(statusCode===401)sessionProblem(token,body)
       reject(Object.assign(new Error(body?.message||'上传失败，请重试'),{statusCode,code:body?.code}))
     },
-    fail:()=>reject(new Error('网络异常，请重试'))
+    fail:({errMsg=''}={})=>reject(new Error(/timeout|timed.out/i.test(errMsg)?'照片上传超时，请在网络恢复后重试':'网络异常，请重试'))
   }))
 }
 const cache=require('./session-cache')

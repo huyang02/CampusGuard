@@ -1,3 +1,4 @@
+const choosePhoto=require('./choose-photo')
 const feedback=require('../utils/feedback')
 const {place}=require('./campus')
 // Only the WeChat runtime uses this transport. No local demo fallback.
@@ -225,13 +226,8 @@ module.exports={
     try{
       if(!photo){
         if(item.photos.length>=6||!token)return
-        const file=await new Promise((resolve,reject)=>wx.chooseMedia({
-          count:1,mediaType:['image'],sourceType:['camera'],sizeType:['compressed'],
-          success:r=>resolve(r.tempFiles[0]),
-          fail:r=>/cancel/i.test(r.errMsg||'')?resolve(null):reject(new Error('请检查相机权限'))
-        }))
+        const file=await choosePhoto(true)
         if(!file||seq!==this.seq||this.session!==token)return
-        if(file.size>5242880)throw new Error('照片超过 5 MB，请重新拍摄')
         photo={path:file.tempFilePath,idx,requestId:'photo-'+Date.now()+'-'+Math.random(),error:''}
         item.photos.push(photo)
         const kept=await drafts.keep(this,point,photo)

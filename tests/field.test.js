@@ -148,11 +148,12 @@ test('空间不足或本地文件损坏不伪报照片可恢复',async t=>{
 })
 test('拷贝期间切换账号，迟到回调不写新账号且不上传',async t=>{
   const {page,fs,files,snap,storage}=offline(t)
-  let finish,uploads=0
+  let copying,uploads=0
+  const started=new Promise(resolve=>{copying=resolve})
   wx.uploadFile=o=>{uploads++;o.fail()}
-  fs.copyFile=o=>{files.add(o.destPath);finish=o.success}
+  fs.copyFile=o=>{files.add(o.destPath);copying(o.success)}
   const pending=snap()
-  await Promise.resolve()
+  const finish=await started
   page.session='second'
   page.draftOwner='mock:2'
   finish()

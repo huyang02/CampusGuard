@@ -7,7 +7,7 @@ const write=/^\/api\/v1\/(?:sessions\/(?:wechat|student|resume|recover|logout|co
 function gateway(config,port=8080){
   const local='http://127.0.0.1:'+port
   const secret=Buffer.from(config.access)
-  return http.createServer({requestTimeout:35000,headersTimeout:10000},(req,res)=>{
+  return http.createServer({requestTimeout:105000,headersTimeout:10000},(req,res)=>{
     res.setHeader('Cache-Control','private, no-store')
     const fail=(status,code)=>{
       if(res.headersSent)return res.destroy()

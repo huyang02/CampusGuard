@@ -15,6 +15,8 @@ node tools/verify-mysql.cjs --campus
 
 同步验证 Web 和移动端数据恢复时，执行 `node tools/verify-mysql.cjs --campus --web --recovery`。需要同版本 mysqldump 和管理端测试依赖，详见 [W5 演练与故障核对](../docs/31-空库搭建与数据库照片联合恢复.md)。
 
+验证 Web 排班、移动网关、照片、模拟订阅及复查时执行 `node tools/verify-mysql.cjs --campus --web --joint --slow-upload`。本机业务数据另用只读脚本核对，详见 [真机验收和弱网测试](../docs/32-微信真机与Web联合验收.md)。
+
 ## 常驻开发环境
 
 1. 在独立空库 campus_guard 执行 [建表](../sql/01_schema.sql)。仅在空白演示环境导入 [样例](../sql/02_demo.sql)。开发库账号默认为 campus_guard，读取班次只需查询权限，绑定功能还需下文的列级授权。此前临时测试库不可复用。

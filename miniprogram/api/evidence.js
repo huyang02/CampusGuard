@@ -1,3 +1,4 @@
+const choosePhoto=require('./choose-photo')
 const {upload}=require('./transport')
 const key=()=>Date.now()+'-'+Math.random()
 
@@ -41,8 +42,10 @@ function discardForm(){
 module.exports={
   save,restore,clear,discardForm,previewLocal,
   async photo(e){
-    if(this.data.uploading||this.data.writing)return
+    if(!this.session||this.data.uploading||this.data.writing)return
     const {id,remove}=e.currentTarget.dataset
+    const token=this.session,form=this.formKey
+    const current=()=>!this.gone&&this.session===token&&this.formKey===form
     const photos=this.data.photos
     let photo=photos.find(p=>p.requestId===id)
     if(remove){this.setData({photos:photos.filter(p=>p!==photo),error:''});save(this);return}
@@ -50,19 +53,14 @@ module.exports={
     try{
       if(!photo){
         if(photos.length>=6)return
-        const file=await new Promise((resolve,reject)=>wx.chooseMedia({
-          count:1,mediaType:['image'],sourceType:['camera','album'],sizeType:['compressed'],
-          success:r=>resolve(r.tempFiles[0]),
-          fail:r=>/cancel/i.test(r.errMsg||'')?resolve(null):reject(new Error('请检查照片权限'))
-        }))
-        if(!file||this.gone)return
-        if(file.size>5242880)throw new Error('照片超过 5 MB，请重新选择')
+        const file=await choosePhoto(false)
+        if(!file||!current())return
         photo={requestId:'photo-'+key(),path:file.tempFilePath}
         if(this.formKey&&await files.copy(photo)){
-          if(this.gone||!this.session){files.release(photo.requestId);return}
+          if(!current()){files.release(photo.requestId);return}
           photo.localId=photo.requestId
         }
-        if(this.gone||!this.session)return
+        if(!current())return
         photos.push(photo)
       }
       photo.failed=false
@@ -71,16 +69,18 @@ module.exports={
         files.release(photo.localId)
         delete photo.localId
       }
-      Object.assign(photo,await upload(this.session,photo))
-      if(!this.gone){
+      Object.assign(photo,await upload(token,photo))
+      if(current()){
         this.setData({photos})
         save(this)
       }
     }catch(err){
+      if(!current())return
       if(photo)photo.failed=true
       this.fail(err)
     }finally{
-      if(!this.gone)this.setData({uploading:false,photos:this.session?photos:[]})
+      if(current())this.setData({uploading:false,photos})
+      else if(!this.gone&&!this.session)this.setData({uploading:false})
     }
   },
 }

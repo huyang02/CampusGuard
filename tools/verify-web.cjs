@@ -3,7 +3,7 @@ const assert=require('node:assert/strict')
 const {randomUUID}=require('node:crypto')
 const bcrypt=require('../admin-web/node_modules/bcryptjs')
 
-module.exports=async function verifyWeb({url,run,request,m,i,wxLogin,student,login:mobileLogin}){
+module.exports=async function verifyWeb({url,run,request,m,i,wxLogin,student,login:mobileLogin,subscribe,sent}){
   const password=randomUUID()
   const hash=bcrypt.hashSync(password,10)
   run(`INSERT INTO sys_user(user_id,user_name,nick_name,password) VALUES(101,'reviewer','Reviewer','${hash}');
@@ -70,6 +70,7 @@ module.exports=async function verifyWeb({url,run,request,m,i,wxLogin,student,log
   await require('./verify-resolution.cjs')({call,run,submit,request,student})
   await require('./verify-statistics.cjs')({call,run,request,m})
   await require('./verify-audit.cjs')({call,run})
+  if(process.argv.includes('--joint'))await require('./verify-joint.cjs')({url,call,run,inspector:i,worker:await mobileLogin('W1'),subscribe,sent})
   await call('/sessions/logout',204,new URLSearchParams())
   await call('/me',401)
   for(const [table,col,off,on] of [['sys_role','status',1,0],['sys_user','status',1,0],['ci_account','binding','disabled','approved']]){

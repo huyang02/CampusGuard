@@ -29,6 +29,7 @@ const modules={
   '../utils/list-fade':'utils/list-fade.js','../../utils/list-fade':'utils/list-fade.js',
   '../../api/order-map':'api/order-map.js','./geo':'api/geo.js','./campus':'api/campus.js','../../api/campus':'api/campus.js',
   '../utils/feedback':'utils/feedback.js','../../utils/feedback':'utils/feedback.js',
+  './choose-photo':'api/choose-photo.js',
   './transport':'api/transport.js','./session-cache':'api/session-cache.js'
 }
 const code=Object.entries(modules).map(([k,file])=>'modules['+JSON.stringify(k)+']=(function(module){'+read(file)+'\nreturn module.exports})({})').reverse().join(';\n')

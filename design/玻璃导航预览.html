@@ -1976,7 +1976,7 @@ function request(route, token, data) {
 }
 function upload(token,photo){
   return new Promise((resolve,reject)=>wx.uploadFile({
-    url:base()+'/attachments',name:'file',filePath:photo.path,timeout:30000,
+    url:base()+'/attachments',name:'file',filePath:photo.path,timeout:90000,
     header:headers(token),formData:{requestId:photo.requestId},
     success({statusCode,data}){
       let body
@@ -1985,7 +1985,7 @@ function upload(token,photo){
       if(statusCode===401)sessionProblem(token,body)
       reject(Object.assign(new Error(body?.message||'上传失败，请重试'),{statusCode,code:body?.code}))
     },
-    fail:()=>reject(new Error('网络异常，请重试'))
+    fail:({errMsg=''}={})=>reject(new Error(/timeout|timed.out/i.test(errMsg)?'照片上传超时，请在网络恢复后重试':'网络异常，请重试'))
   }))
 }
 const cache=require('./session-cache')
@@ -2069,6 +2069,51 @@ function storageOwner(id){
   return id?'campus:live:v1:'+deployment+':'+id:null
 }
 module.exports={savedLogin,resume,saveLogin:cache.save,authenticate,storageOwner,get base(){return base()},configurePreview,request,upload,login,childSession,previewPhoto,signedOut,markSignedOut}
+
+return module.exports})({});
+modules["./choose-photo"]=(function(module){// Prepare only on selection. Persist and retry the same bytes under one requestId.
+const limit=5*1024*1024
+async function smaller(file){
+  if(!wx.compressImage||!wx.getFileSystemManager)return
+  const fs=wx.getFileSystemManager()
+  if(!fs.getFileInfo)return
+  const src=file.tempFilePath
+  const dimensions={}
+  if(wx.getImageInfo){
+    const info=await new Promise(resolve=>wx.getImageInfo({src,success:resolve,fail:()=>resolve(null)}))
+    if(info?.width>0&&info.height>0){
+      const scale=1600/Math.max(info.width,info.height)
+      if(scale<1){
+        dimensions.compressedWidth=Math.max(1,Math.round(info.width*scale))
+        dimensions.compressedHeight=Math.max(1,Math.round(info.height*scale))
+      }
+    }
+  }
+  const result=await new Promise((resolve,reject)=>wx.compressImage({
+    src,quality:78,...dimensions,success:resolve,fail:reject
+  }))
+  const path=result.tempFilePath
+  if(!path||path===src)return
+  const {size}=await new Promise((resolve,reject)=>fs.getFileInfo({filePath:path,success:resolve,fail:reject}))
+  if(size>0&&size<file.size&&size<=limit)return {tempFilePath:path,size}
+}
+
+module.exports=async function choosePhoto(cameraOnly){
+  const file=await new Promise((resolve,reject)=>wx.chooseMedia({
+    count:1,mediaType:['image'],sourceType:cameraOnly?['camera']:['camera','album'],sizeType:['compressed'],
+    success:r=>resolve(r.tempFiles[0]),
+    fail:r=>/cancel/i.test(r.errMsg||'')?resolve(null):reject(new Error(cameraOnly?'请检查相机权限':'请检查照片权限'))
+  }))
+  if(!file)return null
+  if(file.size>512*1024){
+    try{
+      const candidate=await smaller(file)
+      if(candidate)return candidate
+    }catch{/* Older clients may only support chooseMedia compression. */}
+  }
+  if(file.size>limit)throw new Error(cameraOnly?'照片超过 5 MB，请重新拍摄':'照片超过 5 MB，请重新选择')
+  return file
+}
 
 return module.exports})({});
 modules["../../utils/feedback"]=(function(module){// Only confirmed results reach this cue. The page retains the business record.
@@ -2900,7 +2945,8 @@ function blockKey(page,id){
 module.exports={archive,summary,submissionItems,save,clear,restore,list,keep,copy,release,restoreFile,blockKey,clearForm,readForm,saveForm,formUnavailable}
 
 return module.exports})({});
-modules["./point-changes"]=(function(module){const feedback=require('../utils/feedback')
+modules["./point-changes"]=(function(module){const choosePhoto=require('./choose-photo')
+const feedback=require('../utils/feedback')
 const drafts=require('./drafts')
 function persist(page,form){
   if(form.action!=='block'||!current(page,form)||!page.session)return
@@ -3009,13 +3055,8 @@ module.exports=(request,upload)=>({
     try{
       if(!photo){
         if(form.photos.length>=6)return
-        const file=await new Promise((resolve,reject)=>wx.chooseMedia({
-          count:1,mediaType:['image'],sourceType:['camera'],sizeType:['compressed'],
-          success:r=>resolve(r.tempFiles[0]),
-          fail:r=>/cancel/i.test(r.errMsg||'')?resolve(null):reject(new Error('请检查相机权限'))
-        }))
+        const file=await choosePhoto(true)
         if(!file||!current(this,form))return
-        if(file.size>5242880)throw new Error('照片超过 5 MB，请重新拍摄')
         photo={path:file.tempFilePath,requestId:'photo-'+Date.now()+'-'+Math.random()}
         if(this.draftOwner&&await drafts.copy(photo)){
           if(!current(this,form)){drafts.release(photo.requestId);return}
@@ -4258,7 +4299,8 @@ module.exports={
 }
 
 return module.exports})({});
-modules["../../api/live"]=(function(module){const feedback=require('../utils/feedback')
+modules["../../api/live"]=(function(module){const choosePhoto=require('./choose-photo')
+const feedback=require('../utils/feedback')
 const {place}=require('./campus')
 // Only the WeChat runtime uses this transport. No local demo fallback.
 const statistics=require('./statistics')
@@ -4485,13 +4527,8 @@ module.exports={
     try{
       if(!photo){
         if(item.photos.length>=6||!token)return
-        const file=await new Promise((resolve,reject)=>wx.chooseMedia({
-          count:1,mediaType:['image'],sourceType:['camera'],sizeType:['compressed'],
-          success:r=>resolve(r.tempFiles[0]),
-          fail:r=>/cancel/i.test(r.errMsg||'')?resolve(null):reject(new Error('请检查相机权限'))
-        }))
+        const file=await choosePhoto(true)
         if(!file||seq!==this.seq||this.session!==token)return
-        if(file.size>5242880)throw new Error('照片超过 5 MB，请重新拍摄')
         photo={path:file.tempFilePath,idx,requestId:'photo-'+Date.now()+'-'+Math.random(),error:''}
         item.photos.push(photo)
         const kept=await drafts.keep(this,point,photo)
@@ -4892,7 +4929,8 @@ module.exports={
 }
 
 return module.exports})({});
-modules["../../api/evidence"]=(function(module){const {upload}=require('./transport')
+modules["../../api/evidence"]=(function(module){const choosePhoto=require('./choose-photo')
+const {upload}=require('./transport')
 const key=()=>Date.now()+'-'+Math.random()
 
 const files=require('./drafts')
@@ -4935,8 +4973,10 @@ function discardForm(){
 module.exports={
   save,restore,clear,discardForm,previewLocal,
   async photo(e){
-    if(this.data.uploading||this.data.writing)return
+    if(!this.session||this.data.uploading||this.data.writing)return
     const {id,remove}=e.currentTarget.dataset
+    const token=this.session,form=this.formKey
+    const current=()=>!this.gone&&this.session===token&&this.formKey===form
     const photos=this.data.photos
     let photo=photos.find(p=>p.requestId===id)
     if(remove){this.setData({photos:photos.filter(p=>p!==photo),error:''});save(this);return}
@@ -4944,19 +4984,14 @@ module.exports={
     try{
       if(!photo){
         if(photos.length>=6)return
-        const file=await new Promise((resolve,reject)=>wx.chooseMedia({
-          count:1,mediaType:['image'],sourceType:['camera','album'],sizeType:['compressed'],
-          success:r=>resolve(r.tempFiles[0]),
-          fail:r=>/cancel/i.test(r.errMsg||'')?resolve(null):reject(new Error('请检查照片权限'))
-        }))
-        if(!file||this.gone)return
-        if(file.size>5242880)throw new Error('照片超过 5 MB，请重新选择')
+        const file=await choosePhoto(false)
+        if(!file||!current())return
         photo={requestId:'photo-'+key(),path:file.tempFilePath}
         if(this.formKey&&await files.copy(photo)){
-          if(this.gone||!this.session){files.release(photo.requestId);return}
+          if(!current()){files.release(photo.requestId);return}
           photo.localId=photo.requestId
         }
-        if(this.gone||!this.session)return
+        if(!current())return
         photos.push(photo)
       }
       photo.failed=false
@@ -4965,16 +5000,18 @@ module.exports={
         files.release(photo.localId)
         delete photo.localId
       }
-      Object.assign(photo,await upload(this.session,photo))
-      if(!this.gone){
+      Object.assign(photo,await upload(token,photo))
+      if(current()){
         this.setData({photos})
         save(this)
       }
     }catch(err){
+      if(!current())return
       if(photo)photo.failed=true
       this.fail(err)
     }finally{
-      if(!this.gone)this.setData({uploading:false,photos:this.session?photos:[]})
+      if(current())this.setData({uploading:false,photos})
+      else if(!this.gone&&!this.session)this.setData({uploading:false})
     }
   },
 }
