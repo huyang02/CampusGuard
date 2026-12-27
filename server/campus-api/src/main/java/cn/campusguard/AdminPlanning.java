@@ -98,6 +98,20 @@ class AdminPlanning {
         return planning.plan(require(who,session,"plan:create"),input);
     }
 
+    @PostMapping("/plans/{id}/draft")
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public Object editDraft(@AuthenticationPrincipal Identity who,HttpSession session,@PathVariable long id,
+            @RequestParam long version,@Valid @RequestBody Plan input) {
+        return planning.editDraft(require(who,session,"plan:create"),id,version,input);
+    }
+
+    @PostMapping("/plans/{id}/resume")
+    @Transactional(isolation=Isolation.READ_COMMITTED)
+    public Object resume(@AuthenticationPrincipal Identity who,HttpSession session,@PathVariable long id,
+            @Valid @RequestBody Stop input) {
+        return planning.resume(require(who,session,"plan:publish"),id,input);
+    }
+
     @PostMapping("/plans/{id}/publish")
     @Transactional(isolation=Isolation.READ_COMMITTED)
     public Object publish(@AuthenticationPrincipal Identity who,HttpSession session,@PathVariable long id,

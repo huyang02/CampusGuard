@@ -230,41 +230,89 @@ public class Planning {
     }
 
     public Object plan(long admin,Plan input) {
-        long area=Long.parseLong(input.areaId()),owner=Long.parseLong(input.ownerId());
-        return write(admin,area,"createPlan",input.requestId(),input,()->{
-            Schedule schedule=input.schedule();
-            boolean once=schedule.type().equals("once");
-            LocalDate start=once?schedule.serviceDate():schedule.from();
-            LocalDate end=once?start:schedule.to();
-            List<Integer> days=schedule.weekdays();
-            if(start==null||end==null||end.isBefore(start)||input.startLocal().equals(input.endLocal()))
-                throw invalid("请检查计划日期和班次时间");
-            if(once) {
-                if(schedule.from()!=null||schedule.to()!=null||days!=null) throw invalid("单次计划仅填写执行日");
-            } else {
-                if(schedule.serviceDate()!=null||days==null||days.isEmpty()||days.size()!=new HashSet<>(days).size())
-                    throw invalid("请检查每周执行日");
-                if(days.stream().noneMatch(d->(d-start.getDayOfWeek().getValue()+7)%7<=ChronoUnit.DAYS.between(start,end)))
-                    throw invalid("计划范围内没有执行日");
-            }
-            var stops=resolveStops(input,area);
-            uniqueStops(stops);
+        long area=Long.parseLong(input.areaId());
+        return write(admin,area,"createPlan",input.requestId(),input,()->saveDraft(area,null,0,input,false));
+    }
+
+    private record DraftEdit(long version,Plan plan) {}
+
+    public Object editDraft(long admin,long id,long version,Plan input) {
+        long area=area("SELECT area_id FROM ci_plan WHERE id=?",id);
+        return write(admin,area,"editPlan/"+id,input.requestId(),new DraftEdit(version,input),()->{
+            if(version<0 || area!=Long.parseLong(input.areaId()))
+                throw invalid("请核对草稿版本和计划区域，跨区域请新建计划");
+            var rows=sql.queryForList("""
+                SELECT route_id,route_version FROM ci_plan
+                WHERE id=? AND status='draft' AND version=? FOR UPDATE
+                """,id,version);
+            if(rows.isEmpty()) throw conflict();
+            var row=rows.get(0);
+            // A schedule-only edit must not promote or detach an already pinned version.
+            boolean keep=input.points()==null && input.routeId()!=null && input.routeVersion()!=null
+                && input.routeId().equals(String.valueOf(row.get("route_id")))
+                && input.routeVersion().toString().equals(String.valueOf(row.get("route_version")));
+            return saveDraft(area,id,version,input,keep);
+        });
+    }
+
+    private Change saveDraft(long area,Long existing,long version,Plan input,boolean keep) {
+        Schedule schedule=input.schedule();
+        boolean once=schedule.type().equals("once");
+        LocalDate start=once?schedule.serviceDate():schedule.from();
+        LocalDate end=once?start:schedule.to();
+        List<Integer> days=schedule.weekdays();
+        if(start==null||end==null||end.isBefore(start)||input.startLocal().equals(input.endLocal()))
+            throw invalid("请检查计划日期和班次时间");
+        if(once) {
+            if(schedule.from()!=null||schedule.to()!=null||days!=null) throw invalid("单次计划仅填写执行日");
+        } else {
+            if(schedule.serviceDate()!=null||days==null||days.isEmpty()||days.size()!=new HashSet<>(days).size())
+                throw invalid("请检查每周执行日");
+            if(days.stream().noneMatch(d->(d-start.getDayOfWeek().getValue()+7)%7<=ChronoUnit.DAYS.between(start,end)))
+                throw invalid("计划范围内没有执行日");
+        }
+        var stops=keep?List.<RoutePoint>of():resolveStops(input,area);
+        uniqueStops(stops);
+        long owner=dispatch.owner(Long.parseLong(input.ownerId()),area);
+        long id;
+        if(existing==null) {
             sql.update("""
                 INSERT INTO ci_plan(area_id,owner_id,shift_key,schedule_kind,start_date,end_date,weekdays,start_local,end_local,route_id,route_version)
                 VALUES(?,?,?,?,?,?,?,?,?,?,?)
-                """,area,dispatch.owner(owner,area),input.shiftKey().strip(),schedule.type(),start,end,
+                """,area,owner,input.shiftKey().strip(),schedule.type(),start,end,
                 once?null:encode(days),input.startLocal(),input.endLocal(),input.routeId(),input.routeVersion());
-            long id=lastId();
-            for(RoutePoint p:stops) {
-                long point=Long.parseLong(p.pointId()),revision=Long.parseLong(p.templateVersionId());
-                if(sql.update("""
-                    INSERT INTO ci_plan_point(plan_id,point_id,template_version_id,seq)
-                    SELECT ?,p.id,v.id,? FROM ci_point p CROSS JOIN ci_template_version v
-                    WHERE p.id=? AND v.id=?
-                    """,id,p.seq(),point,revision)!=1) throw invalid("点位或模板版本不存在");
-            }
+            id=lastId();
+        } else {
+            id=existing;
+            if(sql.update("""
+                UPDATE ci_plan SET owner_id=?,shift_key=?,schedule_kind=?,start_date=?,end_date=?,weekdays=?,
+                    start_local=?,end_local=?,route_id=?,route_version=?,version=version+1
+                WHERE id=? AND status='draft' AND version=?
+                """,owner,input.shiftKey().strip(),schedule.type(),start,end,once?null:encode(days),
+                input.startLocal(),input.endLocal(),input.routeId(),input.routeVersion(),id,version)!=1)throw conflict();
+            if(!keep)sql.update("DELETE FROM ci_plan_point WHERE plan_id=?",id);
+        }
+        for(RoutePoint p:stops) {
+            long point=Long.parseLong(p.pointId()),revision=Long.parseLong(p.templateVersionId());
+            if(sql.update("""
+                INSERT INTO ci_plan_point(plan_id,point_id,template_version_id,seq)
+                SELECT ?,p.id,v.id,? FROM ci_point p CROSS JOIN ci_template_version v
+                WHERE p.id=? AND v.id=?
+                """,id,p.seq(),point,revision)!=1) throw invalid("点位或模板版本不存在");
+        }
+        dispatch.validateRoute(id,area);
+        return new Change(id,existing==null?0:version+1,"draft");
+    }
+
+    public Object resume(long admin,long id,Stop input) {
+        long area=area("SELECT area_id FROM ci_plan WHERE id=?",id);
+        return write(admin,area,"resumePlan/"+id,input.requestId(),input,()->{
+            if(sql.update("""
+                UPDATE ci_plan SET status='active',version=version+1 WHERE id=? AND version=? AND status='paused'
+                """,id,input.version())!=1) throw conflict();
+            dispatch.owner(sql.queryForObject("SELECT owner_id FROM ci_plan WHERE id=?",Long.class,id),area);
             dispatch.validateRoute(id,area);
-            return new Change(id,0,"draft");
+            return new Change(id,input.version()+1,"active");
         });
     }
 

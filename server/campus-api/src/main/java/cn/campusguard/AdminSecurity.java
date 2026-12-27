@@ -46,6 +46,7 @@ class AdminSecurity {
                     ROOT+"/orders/*/merge-targets",ROOT+"/statistics/overview",ROOT+"/statistics/details",ROOT+"/audit")
                     .hasAuthority("campus:admin:session")
                 .requestMatchers(HttpMethod.POST,ROOT+"/plans",ROOT+"/plans/*/publish",ROOT+"/plans/*/pause",
+                    ROOT+"/plans/*/draft",ROOT+"/plans/*/resume",
                     ROOT+"/tasks/*/cancel",ROOT+"/people/*/preview",ROOT+"/people/*/grants",
                     ROOT+"/bindings/*/review",ROOT+"/areas",ROOT+"/areas/*/rename",ROOT+"/points",
                     ROOT+"/points/*/rename",ROOT+"/points/*/location",ROOT+"/points/*/disable",

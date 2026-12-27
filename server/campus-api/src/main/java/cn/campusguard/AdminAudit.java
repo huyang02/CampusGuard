@@ -81,7 +81,8 @@ class AdminAudit {
           UNION ALL
           SELECT 'plan',p.id,NULL,'receipt',l.id,l.created_at,l.user_id,SUBSTRING_INDEX(l.operation,'/',1),NULL,NULL,NULL
           FROM ci_request_log l JOIN ci_plan p ON p.id=l.result_id JOIN managed m ON m.id=p.area_id
-          WHERE l.operation IN ('createPlan',CONCAT('publishPlan/',p.id),CONCAT('pausePlan/',p.id))
+          WHERE l.operation IN ('createPlan',CONCAT('editPlan/',p.id),CONCAT('publishPlan/',p.id),
+            CONCAT('pausePlan/',p.id),CONCAT('resumePlan/',p.id))
           UNION ALL
           SELECT 'route',r.id,NULL,'receipt',l.id,l.created_at,l.user_id,SUBSTRING_INDEX(l.operation,'/',1),NULL,NULL,NULL
           FROM ci_request_log l JOIN ci_route r ON r.id=l.result_id JOIN managed m ON m.id=r.area_id

@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "CampusGuard 本机管理端",
-    "version": "1.10.0"
+    "version": "1.11.0"
   },
   "servers": [
     {
@@ -5634,6 +5634,147 @@
             "description": "查询参数无效"
           }
         }
+      }
+    },
+    "/plans/{id}/draft": {
+      "post": {
+        "operationId": "admin_editPlan",
+        "summary": "修改未发布的计划草稿",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20,
+              "pattern": "^[1-9][0-9]{0,19}$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-TOKEN",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./openapi.json#/components/schemas/MutationResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "会话失效"
+          },
+          "403": {
+            "description": "权限不足"
+          },
+          "404": {
+            "description": "记录不可用"
+          },
+          "409": {
+            "description": "状态或请求号冲突"
+          },
+          "422": {
+            "description": "输入无效"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./openapi.json#/components/schemas/CreatePlanInput"
+              }
+            }
+          }
+        },
+        "description": "需要 plan:create。原区域不可变。保留原路线及版本时沿用已保存点位，改选路线时须使用启用的当前版本。"
+      }
+    },
+    "/plans/{id}/resume": {
+      "post": {
+        "operationId": "admin_resumePlan",
+        "summary": "恢复已暂停的巡检计划",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20,
+              "pattern": "^[1-9][0-9]{0,19}$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-TOKEN",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./openapi.json#/components/schemas/MutationResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "会话失效"
+          },
+          "403": {
+            "description": "权限不足"
+          },
+          "404": {
+            "description": "记录不可用"
+          },
+          "409": {
+            "description": "状态或请求号冲突"
+          },
+          "422": {
+            "description": "输入无效"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./openapi.json#/components/schemas/PausePlanInput"
+              }
+            }
+          }
+        },
+        "description": "需要 plan:publish。复核负责人和点位，恢复当天及后续调度，不自动补发往日班次，不重开已取消班次。"
       }
     }
   }

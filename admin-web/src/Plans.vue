@@ -15,7 +15,7 @@ const plans=ref<Plan[]>([]),selected=ref<FullPlan>()
 const routeName=ref('')
 const owner=ref(''),area=ref(''),from=ref(''),to=ref('')
 const error=ref(''),notice=ref('')
-const busy=ref(false),editing=ref(false),working=ref(false)
+const busy=ref(false),editing=ref<'new'|'edit'>(),working=ref(false)
 const preview=ref<Slot[]>(),receipt=ref<Task[]>([])
 const life=new AbortController()
 let reading:AbortController|undefined
@@ -86,8 +86,8 @@ function choose(id?:string){
   void select(id)
 }
 function created(id:string){
-  editing.value=false
-  area.value=''
+  if(editing.value==='new')area.value=''
+  editing.value=undefined
   notice.value='草稿 #'+id+' 已保存，请核对日期后发布'
   void load(id)
 }
@@ -122,6 +122,10 @@ async function publish(){
   }catch(e){if(!life.signal.aborted)fail(e)}
   finally{working.value=false}
 }
+function resumed(){
+  notice.value='计划已恢复，已取消班次保持原状'
+  void load(selected.value?.id)
+}
 function paused(){
   notice.value='计划已暂停，已生成的班次继续保留'
   void load(selected.value?.id)
@@ -137,10 +141,11 @@ onUnmounted(()=>{life.abort();reading?.abort()})
     <div v-if="!editing" class="actions">
       <ElButton :disabled="working" @click="emit('view')">返回班次</ElButton>
       <ElButton :disabled="working||busy" @click="notice='';load(selected?.id)">刷新</ElButton>
-      <ElButton v-if="can('create')" :disabled="working||busy||!catalog" type="primary" @click="editing=true">新建计划</ElButton>
+      <ElButton v-if="can('create')" :disabled="working||busy||!catalog" type="primary" @click="editing='new'">新建计划</ElButton>
     </div>
   </div>
-  <PlanEditor v-if="editing && catalog" :catalog="catalog" @created="created" @close="editing=false" @expired="emit('expired',$event)"/>
+  <PlanEditor v-if="editing && catalog" :catalog="catalog" :draft="editing==='edit'?selected:undefined" :route-name="routeName"
+    @created="created" @close="editing=undefined" @expired="emit('expired',$event)"/>
   <template v-else>
     <p v-if="notice" class="result" role="status">{{notice}}</p>
     <p v-if="error" class="error" role="alert">{{error}}</p>
@@ -165,6 +170,7 @@ onUnmounted(()=>{life.abort();reading?.abort()})
           <p>{{describe(selected.schedule)}}</p>
           <h3>{{selected.routeId?routeName+' · v'+selected.routeVersion:'指定点位'}}</h3>
           <ol><li v-for="p in selected.points" :key="p.seq">{{point(p.pointId)}} · 模板版本 #{{p.templateVersionId}}</li></ol>
+          <ElButton v-if="selected.status==='draft'&&can('create')" :disabled="working" @click="editing='edit';preview=undefined">编辑草稿</ElButton>
           <section v-if="selected.status!=='paused'&&can('publish')" class="publish">
             <h3>{{selected.status==='draft'?'发布计划':'补发班次'}}</h3>
             <div class="fields" v-if="selected.schedule.type==='weekly'">
@@ -185,6 +191,8 @@ onUnmounted(()=>{life.abort();reading?.abort()})
           <div v-if="receipt.length" class="actions">
             <ElButton v-for="t in receipt" :key="t.id" @click="emit('view',t)">{{t.serviceDate}} · {{state[t.status]}} #{{t.id}}</ElButton>
           </div>
+          <StopAction v-if="can('publish')&&selected.status==='paused'" :key="'resume:'+selected.id+':'+selected.version" :id="selected.id"
+            :version="selected.version" kind="resume" :ended="bounds[1]<today()" :disabled="working" @done="resumed" @busy="working=$event" @expired="emit('expired',$event)"/>
           <StopAction v-if="can('pause')&&selected.status==='active'" :key="selected.id+':'+selected.version" :id="selected.id"
             :version="selected.version" kind="plan" :disabled="working" @done="paused" @busy="working=$event" @expired="emit('expired',$event)"/>
         </template>

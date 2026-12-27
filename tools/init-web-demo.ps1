@@ -110,6 +110,9 @@ SELECT (SELECT COUNT(*) FROM ci_area WHERE kind='campus' AND BINARY name=0xe6bc9
  AND NOT EXISTS(SELECT 1 FROM sys_menu WHERE perms IN ($keys))
 "@
 if ((Invoke-CampusWebSql $eligible) -ne '1') { throw 'Expected the W1 demonstration campus without the requested role.' }
+if ($ProfileName -eq 'planner') {
+  Invoke-CampusWebSql (Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\sql\24_plan_edit_grants.sql') -Raw -Encoding UTF8)
+}
 if ($ProfileName -eq 'people') {
   Invoke-CampusWebSql (Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\sql\22_people_grants.sql') -Raw -Encoding UTF8)
 }

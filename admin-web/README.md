@@ -138,10 +138,11 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/copy-web-password.
 
 1. 登录后点击「巡检计划 → 新建计划」。选择计划区域和该区域的巡检员。已有启用路线时选择路线和当前版本。没有路线时可直接添加点位、选模板、调整顺序。点位与模板须在计划区域及其下级范围内。
 2. **本机 C14 示例**　选择 C14 宿舍，指定有该区域巡检岗位的本人账号，输入容易识别的班次名称。单次选开始日期和时间，选择已有点位和检查模板。点「保存草稿」后只生成计划。刷新页面仍可在列表找到。发布前注意这一步之后的操作将写入实际开发库。
+   选择已保存的草稿，点「编辑草稿」修改负责人、时间、执行日或站点。计划区域固定，切换区域需新建计划。原路线即使已换版仍按原版本回填，也可主动选择启用中的新版。「保存修改」沿用计划编号，保存后需重新核对发布。
 3. 核对负责人、跨日提示、站点顺序和模板版本。每周计划可分段发布，单次含首尾最多 31 天。点「核对发布」检查匹配日期和其他计划中的重叠班次。点「确认发布」后按回执里的任务编号查看具体班次。补发时已存在的任务沿用原编号，已取消的班次不会恢复。
 4. 微信开发者工具用 pages/home/index 和 mode=live，切换到对应巡检员，选择班次开始日并下拉刷新。按任务编号、时间和站点顺序核对。排班发布不触发微信订阅消息。结束时刻早于开始时刻时，按次日结束。
-5. 暂停计划仅停止后续生成，已有班次保留。取消单班需要该班次未实查且仍待执行或进行中。两种操作都必须填原因，当前没有恢复入口。需要测试变更时使用独立批次。
-6. 超时后保留页面和原输入，再点原按钮会复用同一请求号。刷新或退出会丢失内存中的请求号，此时先核对已保存的计划和班次。冲突后刷新重读版本。现阶段不支持修改已保存的草稿或恢复已暂停的计划。
+5. 暂停计划保留已有班次。选中已暂停计划，点「恢复计划」，写明原因并确认。系统重新校验负责人和路线，恢复有效期内今天及后续的调度，过期计划只能手动补发。暂停和取消也须填原因。取消单班要求未实查且仍待执行或进行中，取消后无法重开。
+6. 超时后保留页面和原输入，再点原按钮会复用同一请求号。刷新或退出会丢失内存中的请求号，此时先核对已保存的计划和班次。冲突后刷新重读版本。
 
 ## 首次搭建
 
@@ -180,7 +181,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/init-web-local.ps1
 
 人员模块使用原业务表。新演示库在 W1 之后经授权执行一次 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/init-web-people.ps1`，自动应用 [22 号数据库授权](../sql/22_people_grants.sql) 并创建独立账号，凭据同目录存为 web-people.xml。其他环境按[权限表](../docs/30-Web管理端架构接口与验收.md)分配菜单，禁止照搬演示账号。
 
-W2 不新增业务表。新的本机演示库如需专用排班账号，先完成 W1 只读登录，再经维护人员确认执行以下命令一次。脚本只适用于名为「演示校区」的本机开发库，创建独立校园测试档案、若依账号、角色及菜单记录。不会更改原账号，也不绑定微信或设置学号密码。已有排班权限配置时请核对当前角色，避免重复导入。
+W2 不新增业务表。已有排班账号的本机开发库升级时，由数据库管理员执行一次 [24 号授权](../sql/24_plan_edit_grants.sql)，允许服务更新计划内容和替换草稿点位。无需重建账号。新库的排班初始化脚本会自动应用该授权。新的本机演示库如需专用排班账号，先完成 W1 只读登录，再经维护人员确认执行以下命令一次。脚本只适用于名为「演示校区」的本机开发库，创建独立校园测试档案、若依账号、角色及菜单记录。不会更改原账号，也不绑定微信或设置学号密码。已有排班权限配置时请核对当前角色，避免重复导入。
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/init-web-planner.ps1
@@ -212,8 +213,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/init-web-planner.p
 | campus:people:grant | 预览并保存普通人员的岗位与辖区，另需人员查询权限 |
 | campus:task:read | 读取辖区班次与点位，排班模块前置权限 |
 | campus:plan:read | 查询计划、路线版本、可选巡检员、模板、点位和重叠候选 |
-| campus:plan:create | 保存新草稿，另需计划查询权限 |
-| campus:plan:publish | 发布、补发，另需计划查询权限 |
+| campus:plan:create | 新建和修改草稿，另需计划查询权限 |
+| campus:plan:publish | 发布、补发和恢复计划，另需计划查询权限 |
 | campus:plan:pause | 暂停已启用计划，另需计划查询权限 |
 | campus:task:cancel | 取消辖区内符合条件的班次 |
 
@@ -221,7 +222,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/init-web-planner.p
 
 ## 登录与查询约定
 
-[管理端 OpenAPI 1.10.0](../docs/admin-openapi.json) 共 64 项，引用[移动端契约](../docs/openapi.json)中的班次与区域结构。统一前缀 /api/admin/v1。所有 ID 在响应中按字符串传递。
+[管理端 OpenAPI 1.11.0](../docs/admin-openapi.json) 共 66 项，引用[移动端契约](../docs/openapi.json)中的班次与区域结构。统一前缀 /api/admin/v1。所有 ID 在响应中按字符串传递。
 
 1. GET /csrf，保留同源 Cookie，将 token 作为 X-CSRF-TOKEN 请求头。POST /sessions 使用表单 username、password。凭据错误、未映射、无权限统一返回 401。同名失败 5 次后 10 分钟窗口内返回 429。成功返回 204，并更新会话标识。
 2. GET /me 返回显示名、管理辖区和功能权限。GET /areas 分页读取可选区域。GET /tasks 使用 from、to，含首尾不超过 31 个日历日，支持 page、size、areaId、status、overdue。按北京时间开始日归属。查询区域精确匹配班次所属区域，跨楼班次可选全部授权区域查找。GET /tasks/{id} 仅返回当前可见点位。切换条件丢弃旧响应。
@@ -237,7 +238,7 @@ npm.cmd install --prefix .vendor/browser playwright-core@1.66.1
 node tools/verify-mysql.cjs --campus --contract --web --web-browser
 ```
 
-覆盖登录前拒绝、CSRF、错误凭据、登录限流、会话轮换、撤权、跨区列表和详情、跨岗隐藏、手机会话共存、点位交接、翻周和空态、筛选、刷新及退出。[排班用例](../tools/verify-planning.cjs)另测路线换版、重复请求、跨端任务核对、暂停和取消。浏览器验证跨日发布、点位自选、回执回跳及补发。[人员回归](../tools/verify-people.cjs)覆盖脱敏、候选版本、审核后重登、撤权、进行中工作与幂等回执。[审计回归](../tools/verify-audit.cjs)核对十类对象、范围隔离、脱敏、分页和撤权，截图位于 .vendor/web-audit-宽度.png。[统计回归](../tools/verify-statistics.cjs)逐项核对与移动端相同的时点、明细、越权、空数据和分页。浏览器截图位于 .vendor/web-statistics-宽度.png。[处置回归](../tools/verify-resolution.cjs)验证候选范围、重复请求、附件归属和作废后的上报进度。截图位于 .vendor/web-resolution-宽度.png。[复查回归](../tools/verify-review.cjs)覆盖退回、跨轮自审、并发复查和结果回查，截图位于 .vendor/web-round-场景-宽度.png。[工单回归](../tools/verify-dispatch.cjs)验证工单范围、重复派单、转派前后材料权限和原期限，浏览器截图保存在 .vendor/web-dispatch-场景-宽度.png。[上报回归](../tools/verify-intake.cjs)覆盖跨区访问、附件错配、撤权、重复受理、关联冲突和移动端回查，浏览器截图位于 .vendor/web-intake-宽度.png。[标准路线回归](../tools/verify-standards.cjs)验证发布、撤权、重复请求及跨版任务快照。[点位回归](../tools/verify-catalog.cjs)另测跨区、重复请求、二维码与小程序可见性。标签样张保存在 .vendor/catalog-label.pdf。截图保存在 .vendor/web-catalog-宽度.png、.vendor/web-live-宽度.png、.vendor/web-people-宽度.png、.vendor/plan-*.png 和[标准与路线截图](../docs/29-Web管理端视觉与动效规范.md#标准与路线实装)，仅使用隔离样例。
+覆盖登录前拒绝、CSRF、错误凭据、登录限流、会话轮换、撤权、跨区列表和详情、跨岗隐藏、手机会话共存、点位交接、翻周和空态、筛选、刷新及退出。[排班用例](../tools/verify-planning.cjs)另测草稿编辑、路线换版、失败回滚、重复请求、跨端任务核对、暂停、恢复和取消。浏览器验证跨日发布、点位自选、回执回跳及补发。[人员回归](../tools/verify-people.cjs)覆盖脱敏、候选版本、审核后重登、撤权、进行中工作与幂等回执。[审计回归](../tools/verify-audit.cjs)核对十类对象、范围隔离、脱敏、分页和撤权，截图位于 .vendor/web-audit-宽度.png。[统计回归](../tools/verify-statistics.cjs)逐项核对与移动端相同的时点、明细、越权、空数据和分页。浏览器截图位于 .vendor/web-statistics-宽度.png。[处置回归](../tools/verify-resolution.cjs)验证候选范围、重复请求、附件归属和作废后的上报进度。截图位于 .vendor/web-resolution-宽度.png。[复查回归](../tools/verify-review.cjs)覆盖退回、跨轮自审、并发复查和结果回查，截图位于 .vendor/web-round-场景-宽度.png。[工单回归](../tools/verify-dispatch.cjs)验证工单范围、重复派单、转派前后材料权限和原期限，浏览器截图保存在 .vendor/web-dispatch-场景-宽度.png。[上报回归](../tools/verify-intake.cjs)覆盖跨区访问、附件错配、撤权、重复受理、关联冲突和移动端回查，浏览器截图位于 .vendor/web-intake-宽度.png。[标准路线回归](../tools/verify-standards.cjs)验证发布、撤权、重复请求及跨版任务快照。[点位回归](../tools/verify-catalog.cjs)另测跨区、重复请求、二维码与小程序可见性。标签样张保存在 .vendor/catalog-label.pdf。截图保存在 .vendor/web-catalog-宽度.png、.vendor/web-live-宽度.png、.vendor/web-people-宽度.png、.vendor/plan-*.png 和[标准与路线截图](../docs/29-Web管理端视觉与动效规范.md#标准与路线实装)，仅使用隔离样例。
 
 ## 已引入依赖
 

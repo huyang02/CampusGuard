@@ -18,7 +18,7 @@
 
 ## 2　管理端身份和接入边界
 
-**现状**　当前 `campus-api` 只扫描校园业务包。[服务端说明](../server/README.md)和 [MobileApi](../server/campus-api/src/main/java/cn/campusguard/MobileApi.java) 中的登录入口处理微信及学号会话。若依底层模块已引入，[管理安全链](../server/campus-api/src/main/java/cn/campusguard/AdminSecurity.java)独立处理本机管理登录，以若依五表和已审核校园档案共同授权。移动端 71 项操作包含登录、找回和受会话保护的业务操作。管理端 1.10.0 有 64 项操作，两个入口分别验收。
+**现状**　当前 `campus-api` 只扫描校园业务包。[服务端说明](../server/README.md)和 [MobileApi](../server/campus-api/src/main/java/cn/campusguard/MobileApi.java) 中的登录入口处理微信及学号会话。若依底层模块已引入，[管理安全链](../server/campus-api/src/main/java/cn/campusguard/AdminSecurity.java)独立处理本机管理登录，以若依五表和已审核校园档案共同授权。移动端 71 项操作包含登录、找回和受会话保护的业务操作。管理端 1.11.0 有 66 项操作，两个入口分别验收。
 
 **接入方案**　同一 Spring Boot 应用通过 `/api/admin/v1` 提供受保护的管理入口，保留 `/api/v1` 现有语义。管理控制器适配身份和参数，领域查询、业务校验、幂等及事务复用现有服务。凡有逻辑留在移动控制器中，先抽取并跑原测试，避免维护两套状态机。
 
@@ -50,7 +50,7 @@ flowchart LR
 | 人员与审核 | GET /bindings、POST /bindings/{id}/review、GET /assignees | 已接入辖区分页、人员详情、普通岗位与区域成对授予、撤权影响查询、授权留痕和绑定审核。账号停用待实施 |
 | 区域与点位 | GET /areas、GET 和 POST /points、位置 /location 与换码 /reissue | 已接入区域增改、点位编辑和停用、停用影响、二维码打印与补打。区域树逐页读取，批量打印待实施 |
 | 标准与路线 | GET 和 POST /templates、/templates/{id}/versions、/routes，GET /routes/{id}?version=，POST /routes/{id}/versions 和 /routes/{id}/retire | 已实现组合编辑、历史版本目录与版本比较。创建计划只能引用当前启用版本 |
-| 排班 | /plans、/plans/{id}、/plans/{id}/publish、/plans/{id}/pause | 已实现候选日期预览、发布回执回查、跨计划重叠提示。当前缺少修改已有草稿与恢复已暂停计划的操作 |
+| 排班 | /plans、/plans/{id}、/plans/{id}/draft、/plans/{id}/publish、/plans/{id}/pause、/plans/{id}/resume | 已实现草稿编辑、候选日期预览、发布回执回查、跨计划重叠提示、暂停和恢复。恢复时复核负责人和点位 |
 | 执行 | GET /tasks、/tasks/{id}、/inspections/{id}，取消、交接、补巡 | 周视图批量执行人摘要、操作条件与结果回查。核验、上传、实查仍由移动端发起 |
 | 上报与工单 | /reports 系列受理、关联、驳回，/orders 系列派单、转派、合并、作废，/rounds/{id}/review | 已实现辖区上报、照片鉴权、候选对照与受理。工单查询、整改历史、派单和转派已接入。已实现复查通过与退回、合并与作废 |
 | 统计与记录 | GET /statistics/overview、/statistics/details，已有业务事件 | 统计概览、九项明细和独立只读审计已实现。汇总导出仍待完成，联合恢复见 [W5 演练](31-空库搭建与数据库照片联合恢复.md) |
@@ -72,7 +72,7 @@ flowchart LR
 | POST /plans/{id}/publish | PublishPlanInput | 返回 planId、version、taskIds。校验计划版本与日期，生成新任务时再检查执行人和计划点位 |
 | POST /plans/{id}/pause、/tasks/{id}/cancel | requestId、目标 version、reason | 分别返回暂停或取消结果。暂停仅允许 active 计划，取消单个任务不改变计划 |
 
-W1 已实现 GET /csrf、POST /sessions、POST /sessions/logout、GET /me、GET /areas、GET /tasks 和 GET /tasks/{id}。登录使用表单，登录和退出成功为 204。W2 在 [AdminPlanning](../server/campus-api/src/main/java/cn/campusguard/AdminPlanning.java) 增加计划列表、详情、建草稿、重复发布、暂停、未实查取消、人员与资源查询及重叠候选，共 12 项。W3 在 [AdminPeople](../server/campus-api/src/main/java/cn/campusguard/AdminPeople.java) 增加人员查询、详情、变更预览、保存、微信待审队列和审核 6 项。区域与点位在 [AdminCatalog](../server/campus-api/src/main/java/cn/campusguard/AdminCatalog.java) 再增 11 项，[AdminStandards](../server/campus-api/src/main/java/cn/campusguard/AdminStandards.java) 增加标准与路线 8 项。W4 在 [AdminReports](../server/campus-api/src/main/java/cn/campusguard/AdminReports.java) 增加上报受理 7 项，[AdminOrders](../server/campus-api/src/main/java/cn/campusguard/AdminOrders.java) 增加工单调度 6 项、复查 1 项、合并与作废 3 项，[AdminApi](../server/campus-api/src/main/java/cn/campusguard/AdminApi.java) 增加统计 2 项，[AdminAudit](../server/campus-api/src/main/java/cn/campusguard/AdminAudit.java) 增加操作记录 1 项，管理端共 64 项。正式周历汇总暂未实施。使用 [Web 联调验证](../tools/verify-web.cjs) 检查权限与响应契约。
+W1 已实现 GET /csrf、POST /sessions、POST /sessions/logout、GET /me、GET /areas、GET /tasks 和 GET /tasks/{id}。登录使用表单，登录和退出成功为 204。W2 在 [AdminPlanning](../server/campus-api/src/main/java/cn/campusguard/AdminPlanning.java) 增加计划列表、详情、新建和编辑草稿、重复发布、暂停、恢复、未实查取消、人员与资源查询及重叠候选，共 14 项。W3 在 [AdminPeople](../server/campus-api/src/main/java/cn/campusguard/AdminPeople.java) 增加人员查询、详情、变更预览、保存、微信待审队列和审核 6 项。区域与点位在 [AdminCatalog](../server/campus-api/src/main/java/cn/campusguard/AdminCatalog.java) 再增 11 项，[AdminStandards](../server/campus-api/src/main/java/cn/campusguard/AdminStandards.java) 增加标准与路线 8 项。W4 在 [AdminReports](../server/campus-api/src/main/java/cn/campusguard/AdminReports.java) 增加上报受理 7 项，[AdminOrders](../server/campus-api/src/main/java/cn/campusguard/AdminOrders.java) 增加工单调度 6 项、复查 1 项、合并与作废 3 项，[AdminApi](../server/campus-api/src/main/java/cn/campusguard/AdminApi.java) 增加统计 2 项，[AdminAudit](../server/campus-api/src/main/java/cn/campusguard/AdminAudit.java) 增加操作记录 1 项，管理端共 66 项。正式周历汇总暂未实施。使用 [Web 联调验证](../tools/verify-web.cjs) 检查权限与响应契约。
 
 ### 写入与错误处理
 
@@ -90,7 +90,7 @@ W1、W2 已启用 campus:task:read、campus:plan:read 和下表的计划写入�
 | 候选权限 | 允许的动作 | 必测拒绝路径 |
 |---|---|---|
 | campus:task:read | 查询可见班次和点位 | 仅有巡检岗、仅有其他楼栋管理岗、篡改详情编号 |
-| campus:plan:create / campus:plan:publish / campus:plan:pause | 各自负责建草稿、发布、暂停 | 建草稿者无发布权，核对后授权被收回 |
+| campus:plan:create / campus:plan:publish / campus:plan:pause | 分别负责新建与编辑草稿、发布与恢复、暂停 | 建草稿者无发布权，核对后授权被收回 |
 | campus:task:cancel | 取消未实查任务 | 已实查任一点、范围只覆盖部分点位、版本落后 |
 | campus:people:read | 查询辖区人员、详情 | 人员账号试读班次，排班账号试读人员 |
 | campus:binding:review / campus:people:grant | 审核申请、维护岗位辖区分别授权 | 审核人尝试自行提权或授予超出自身管理范围的辖区 |
@@ -200,12 +200,12 @@ GET /people 按姓名或档案 ID 分页，GET /people/{id} 仅展示辖区内�
 
 ### W2 从草稿到手机的对账
 
-使用[排班操作说明](../admin-web/README.md)复测。GET /plans/{id}/overlaps 按授权点位的当前执行人筛出其他计划在相邻日内的有效班次，前端再按执行星期与北京时间比较半开时间区间。重叠只提示，允许人工确认。计划启用后调度器仍按当天执行日补发。历史草稿继续使用已保存点位。复查写入的自动用例见 [verify-planning](../tools/verify-planning.cjs)。
+使用[排班操作说明](../admin-web/README.md)复测。GET /plans/{id}/overlaps 按授权点位的当前执行人筛出其他计划在相邻日内的有效班次，前端再按执行星期与北京时间比较半开时间区间。重叠只提示，允许人工确认。计划启用后调度器仍按当天执行日补发。历史草稿继续使用已保存点位。排班写入的自动用例见 [verify-planning](../tools/verify-planning.cjs)。
 
 1. 从 [20 的隔离样例](20-巡检计划联调与验收.md)取得 A 栋、巡检员和模板版本。按原例用 101、103 创建显式点位计划，再以独立请求号测试引用路线的计划。两个输入分支分别验证，避免将样稿里的 B 栋和数据库中的 A 栋混用。
-2. 按 [Planning](../server/campus-api/src/main/java/cn/campusguard/Planning.java) 核对创建时的区域、当前路线版本、执行人和模板。旧版本创建应冲突。建好草稿后改版路线，重读草稿仍按原有序点位展示。草稿编号和版本来自创建回执。
+2. 按 [Planning](../server/campus-api/src/main/java/cn/campusguard/Planning.java) 核对创建时的区域、当前路线版本、执行人和模板。旧版本创建应冲突。建好草稿后改版路线，重读草稿仍按原有序点位展示。草稿编号和版本来自创建回执。用 POST /plans/{id}/draft?version=N 提交与新建相同的完整表单和新请求号。区域固定，保留原路线版本时复用点位，切换路线时校验当前版本。保存后核对编号不变、版本递增、旧版本修改被拒绝。
 3. 按 [Dispatch](../server/campus-api/src/main/java/cn/campusguard/Dispatch.java) 发布 7–13 日的周一、周三夜班。用返回的 taskIds 重读两份任务，核对服务日、跨日截止、执行人、点位顺序和检查标准。管理员看 managed，巡检员看 mine。手机切至对应开始日后主动刷新。现有微信订阅没有排班发布事件。
-4. 模拟发布已提交但响应丢失。原请求重试回执一致。另用最新版本和新请求号重发同一区间，已有编号不变。取消其中未实查的一班后重发，仍须读回 cancelled。暂停计划后现有班次可查，新增发布应失败。
+4. 模拟发布已提交但响应丢失。原请求重试回执一致。另用最新版本和新请求号重发同一区间，已有编号不变。取消其中未实查的一班后重发，仍须读回 cancelled。暂停计划后现有班次可查，新增发布应失败。用 POST /plans/{id}/resume 提交 version、reason 和 requestId。确认恢复后不会自动补发往日班次，原取消状态不变。
 5. 单独覆盖执行人撤权、点位停用、无匹配星期和两人同时发布。候选日期为零时界面拦截。失败时核实计划版本、任务数和事件无部分写入。保留账号代号、请求号、计划编号及版本、两端任务编号、实测结果和脱敏证据。
 
 ## 5　开发顺序与验收
@@ -214,7 +214,7 @@ GET /people 按姓名或档案 ID 分页，GET /people/{id} 仅展示辖区内�
 |---|---|---|
 | W0 设计评审 | 打开[排班样稿](../design/Web巡检排班评审.html)，核对 29 的比例、状态和键盘操作，记录待改项 | 仅模拟数据，不计为实现 |
 | W1 登录与只读 | 登录后按区域查看真实班次清单与点位详情 | 同账号移动会话仍有效。无映射拒绝；跨区详情、附件、数量均受限 |
-| W2 排班闭环 | 从已有人员、路线和标准创建并发布计划，小程序同步读取 | 重复发布、跨日、版本冲突、无效执行人、暂停与取消各测一次。按 [20](20-巡检计划联调与验收.md) 对账 |
+| W2 排班闭环 | 从已有人员、路线和标准创建并发布计划，小程序同步读取 | 重复发布、跨日、版本冲突、无效执行人、编辑失败回滚、暂停、恢复与取消各测一次。按 [20](20-巡检计划联调与验收.md) 对账 |
 | W3 基础配置 | 完成人员授权、身份审核、区域、点位、标准和路线维护 | 跨岗权限、旧码失效、路线改版后旧任务保持、停用影响可查 |
 | W4 隐患和统计 | 上报到复查关闭，提供可下钻统计及审计 | 转派后旧人不可读、本人整改不能自审、并发复查仅一份结果、零分母正确 |
 | W5 交付 | [微信真机与 Web 联合演示](32-微信真机与Web联合验收.md)，[空库搭建和备份恢复](31-空库搭建与数据库照片联合恢复.md) | 数据库与照片同时恢复，按编号核实材料、事件及统计。演示环境禁用共享初始密码 |

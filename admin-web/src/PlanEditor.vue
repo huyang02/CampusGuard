@@ -2,20 +2,27 @@
 import {computed,onUnmounted,ref,watch} from 'vue'
 import {ElButton} from 'element-plus'
 import {request} from './api'
-import {all,mutation,period,problem,today,weekDays,within,type Catalog,type Cycle,type Inspector,type Stop} from './planning'
+import {all,dates,mutation,period,problem,today,weekDays,within,type Catalog,type Cycle,type FullPlan,type Inspector,type Stop} from './planning'
 
-const props=defineProps<{catalog:Catalog}>()
+const props=defineProps<{catalog:Catalog;draft?:FullPlan;routeName?:string}>()
 const emit=defineEmits<{created:[id:string];close:[];expired:[message:string]}>()
-const areaId=ref(''),ownerId=ref(''),routeId=ref(''),shiftKey=ref('')
-const startLocal=ref('08:00'),endLocal=ref('09:00')
-const from=ref(today()),to=ref(today()),weekly=ref(false),weekdays=ref<number[]>([])
+const draft=props.draft
+const cycle=draft?.schedule
+const [start,end]=cycle?dates(cycle):[today(),today()]
+const areaId=ref(draft?.areaId||''),ownerId=ref(draft?.ownerId||''),shiftKey=ref(draft?.shiftKey||'')
+const routeId=ref(draft?.routeId?'saved':'')
+const startLocal=ref(draft?.startLocal||'08:00'),endLocal=ref(draft?.endLocal||'09:00')
+const from=ref(start),to=ref(end),weekly=ref(cycle?.type==='weekly')
+const weekdays=ref(cycle?.type==='weekly'?[...cycle.weekdays]:[])
 const owners=ref<Inspector[]>([]),points=ref<Stop[]>([])
 const reading=ref(false),saving=ref(false),error=ref('')
 const send=mutation()
 const life=new AbortController()
 let choice:AbortController|undefined
-const routes=computed(()=>props.catalog.routes.filter(r=>r.areaId===areaId.value&&r.status==='active'))
-const route=computed(()=>routes.value.find(r=>r.id===routeId.value))
+const routes=computed(()=>props.catalog.routes.filter(r=>r.areaId===areaId.value&&r.status==='active'
+  &&!(r.id===draft?.routeId&&r.version===draft.routeVersion)))
+const route=computed(()=>routeId.value==='saved'&&draft?.routeId
+  ?{id:draft.routeId,version:draft.routeVersion}:routes.value.find(r=>r.id===routeId.value))
 const scope=computed(()=>within(props.catalog.areas,areaId.value))
 const places=computed(()=>props.catalog.points.filter(p=>p.enabled&&scope.value.has(p.areaId)))
 const standards=computed(()=>props.catalog.standards.filter(t=>t.latestVersionId&&scope.value.has(t.areaId)))
@@ -46,15 +53,17 @@ watch([areaId,routeId],async()=>{
     const selected=route.value
     const [people,path]=await Promise.all([
       all<Inspector>('/assignees?areaId='+areaId.value,signal),
-      selected?request<{points:Stop[]}>('/routes/'+selected.id+'?version='+selected.version,{signal}):undefined
+      routeId.value==='saved'?draft:selected?request<{points:Stop[]}>('/routes/'+selected.id+'?version='+selected.version,{signal}):undefined
     ])
     if(signal.aborted)return
     owners.value=people
+    if(!people.some(p=>p.id===ownerId.value))ownerId.value=''
     if(path)points.value=path.points
+    else if(draft&&!draft.routeId)points.value=draft.points.map(p=>({...p}))
     else add()
   }catch(e){if(!signal.aborted)fail(e)}
   finally{if(!signal.aborted)reading.value=false}
-})
+},{immediate:!!draft})
 async function save(){
   if(saving.value||reading.value)return
   error.value=''
@@ -70,7 +79,8 @@ async function save(){
     {points:points.value.map((p,i)=>({...p,seq:i+1}))}
   saving.value=true
   try{
-    const result=await send<{id:string}>('/plans',{areaId:areaId.value,ownerId:ownerId.value,
+    const target=draft?'/plans/'+draft.id+'/draft?version='+draft.version:'/plans'
+    const result=await send<{id:string}>(target,{areaId:areaId.value,ownerId:ownerId.value,
       shiftKey:shiftKey.value.trim(),startLocal:startLocal.value,endLocal:endLocal.value,schedule,...stops},life.signal)
     emit('created',result.id)
   }catch(e){if(!life.signal.aborted)fail(e)}
@@ -80,11 +90,11 @@ onUnmounted(()=>{life.abort();choice?.abort()})
 </script>
 <template>
 <form class="panel editor" @submit.prevent="save">
-  <h2>新建计划</h2>
+  <h2>{{draft?'编辑草稿 #'+draft.id:'新建计划'}}</h2>
   <p>先保存草稿，再核对发布日期。保存时不会生成班次。</p>
   <fieldset :disabled="saving">
     <div class="fields">
-      <label>计划区域<select required v-model="areaId" id="plan-area">
+      <label>计划区域<select required v-model="areaId" id="plan-area" :disabled="!!draft">
         <option disabled value="">选择管理区域</option>
         <option v-for="a in catalog.areas" :key="a.id" :value="a.id">{{a.parentId?label(a.parentId)+' / ':''}}{{a.name}}</option>
       </select></label>
@@ -106,6 +116,7 @@ onUnmounted(()=>{life.abort();choice?.abort()})
     <template v-if="areaId">
       <label>路线与检查标准<select v-model="routeId" id="plan-route">
         <option value="">直接选择点位和模板</option>
+        <option v-if="draft?.routeId" value="saved">保留原路线 · {{routeName}} · v{{draft.routeVersion}}</option>
         <option v-for="r in routes" :key="r.id" :value="r.id">{{r.name}} · v{{r.version}}</option>
       </select></label>
       <p v-if="reading">正在读取路线与执行人…</p>
@@ -116,9 +127,11 @@ onUnmounted(()=>{life.abort();choice?.abort()})
           <strong>{{i+1}}</strong>
           <select v-model="p.pointId" required aria-label="巡检点位">
             <option value="" disabled>选择点位</option>
+            <option v-if="p.pointId&&!places.some(q=>q.id===p.pointId)" :value="p.pointId" disabled>点位 #{{p.pointId}} 已不可用，请更换</option>
             <option v-for="q in places" :key="q.id" :value="q.id">{{label(q.areaId)}} · {{q.name}}（{{q.code}}）</option>
           </select>
           <select required v-model="p.templateVersionId" aria-label="检查模板">
+            <option v-if="p.templateVersionId&&!standards.some(t=>t.latestVersionId===p.templateVersionId)" :value="p.templateVersionId">保留原模板版本 #{{p.templateVersionId}}</option>
             <option v-for="t in standards" :key="t.id" :value="t.latestVersionId">{{t.name}} · 版本 #{{t.latestVersionId}}</option>
           </select>
           <button type="button" :disabled="!i" @click="earlier(i)">上移</button>
@@ -131,7 +144,7 @@ onUnmounted(()=>{life.abort();choice?.abort()})
   <p class="error" v-if="error" role="alert">{{error}}</p>
   <div class="actions">
     <ElButton :disabled="saving" @click="emit('close')">放弃编辑</ElButton>
-    <ElButton type="primary" native-type="submit" :loading="saving" :disabled="reading||!ownerId||!points.length||(!route&&!standards.length)">保存草稿</ElButton>
+    <ElButton type="primary" native-type="submit" :loading="saving" :disabled="reading||!ownerId||!points.length||(!route&&!standards.length)">{{draft?'保存修改':'保存草稿'}}</ElButton>
   </div>
 </form>
 </template>

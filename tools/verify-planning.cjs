@@ -28,6 +28,8 @@ module.exports=async function verifyPlanning({run,call,request,m,i}){
   await write('/plans',{...plan,points,areaId:'3'},403)
   await write('/plans',{...plan,points,ownerId:'3'},422)
   await write('/plans',{...plan,points:[]},422)
+  await write('/plans/4/draft?version=0',{...plan,points},403)
+  await write('/plans/4/resume',{version:0,reason:'跨区'},403)
   const input={...plan,...ref,requestId:randomUUID()}
   const draft=await write('/plans',input)
   assert.deepEqual(await write('/plans',input),draft)
@@ -37,7 +39,17 @@ module.exports=async function verifyPlanning({run,call,request,m,i}){
   await write('/plans',{...plan,...ref},409)
   assert.deepEqual((await call(path)).points,points)
   assert.equal((await call('/plans?areaId=2')).items[0].id,draft.id)
-  const publish={from,to,version:draft.version,requestId:randomUUID()}
+  const change=path+'/draft?version='+draft.version
+  const revised={...plan,...ref,shiftKey:'WEB-EDIT',requestId:randomUUID()}
+  const edited=await write(change,revised)
+  assert.deepEqual(edited,{id:draft.id,status:'draft',version:draft.version+1})
+  assert.deepEqual(await write(change,revised),edited)
+  await write(change,{...revised,shiftKey:'other'},409)
+  await write(change,{...plan,...ref},409)
+  const pinned=await call(path)
+  assert.equal(pinned.routeVersion,1)
+  assert.deepEqual(pinned.points,points)
+  const publish={from,to,version:edited.version,requestId:randomUUID()}
   run("UPDATE sys_menu SET status='1' WHERE menu_id=2012")
   await write(path+'/publish',publish,403)
   run("UPDATE sys_menu SET status='0' WHERE menu_id=2012")
@@ -54,6 +66,26 @@ module.exports=async function verifyPlanning({run,call,request,m,i}){
   const manual=await write('/plans',{...plan,points})
   const overlaps=await call('/plans/'+manual.id+'/overlaps?from='+from+'&to='+to)
   assert.equal(overlaps.length,2)
+  const other='/plans/'+manual.id
+  const edit=other+'/draft?version='+manual.version
+  const original=await call(other)
+  const replacement={...plan,points:[{...points[1],seq:1}],ownerId:'2',schedule:{type:'once',serviceDate:from}}
+  await write(edit,{...replacement,ownerId:'3'},422)
+  await write(edit,{...replacement,areaId:'3'},422)
+  await write(edit,{...replacement,points:[points[0],{...points[1],pointId:'999999'}]},422)
+  assert.deepEqual(await call(other),original)
+  run("UPDATE sys_menu SET status='1' WHERE menu_id=2011")
+  await write(edit,replacement,403)
+  run("UPDATE sys_menu SET status='0' WHERE menu_id=2011")
+  const retry={...replacement,requestId:randomUUID()}
+  const [a,b]=await Promise.all([write(edit,retry),write(edit,retry)])
+  assert.deepEqual(a,b)
+  const changed=await call(other)
+  assert.equal(changed.version,manual.version+1)
+  assert.equal(changed.ownerId,'2')
+  assert.equal(changed.schedule.type,'once')
+  assert.deepEqual(changed.points,replacement.points)
+  assert.equal((await request('/tasks?from='+from+'&to='+to,i)).items.length,2)
   const cancel={version:first.version,reason:'测试撤销'}
   await write('/tasks/600/cancel',cancel,403)
   await write('/tasks/300/cancel',cancel,409)
@@ -66,5 +98,25 @@ module.exports=async function verifyPlanning({run,call,request,m,i}){
   assert.equal((await call(path)).status,'paused')
   assert.equal((await request('/tasks/'+receipt.taskIds[1],i)).points.length,2)
   await write(path+'/publish',{from,to,version:again.version+1},409)
-  console.log('PASS W2 Web → inspector, pinned route, schedule, permissions, replay, pause and cancellation')
+  const paused=await call(path)
+  await write(path+'/draft?version='+paused.version,replacement,409)
+  const resume=path+'/resume'
+  const reason={version:paused.version,reason:'重新执行',requestId:randomUUID()}
+  await write(resume,{...reason,reason:''},422)
+  run("UPDATE sys_menu SET status='1' WHERE menu_id=2012")
+  await write(resume,reason,403)
+  run("UPDATE sys_menu SET status='0' WHERE menu_id=2012; UPDATE ci_point SET enabled=0 WHERE id=101")
+  await write(resume,reason,422)
+  assert.deepEqual(await call(path),paused)
+  run("UPDATE ci_point SET enabled=1 WHERE id=101")
+  const active=await write(resume,reason)
+  assert.deepEqual(active,{id:draft.id,status:'active',version:paused.version+1})
+  assert.deepEqual(await write(resume,reason),active)
+  await write(resume,{...reason,reason:'不同原因'},409)
+  await write(resume,{version:active.version,reason:'重复恢复'},409)
+  await write(path+'/draft?version='+active.version,replacement,409)
+  assert.deepEqual((await write(path+'/publish',{from,to,version:active.version})).taskIds,receipt.taskIds)
+  assert.equal((await call(task)).status,'cancelled')
+  assert.equal((await request('/tasks/'+receipt.taskIds[1],i)).points.length,2)
+  console.log('PASS W2 draft editing, pinned route, rollback, permissions, replay, pause, resume and cancellation')
 }

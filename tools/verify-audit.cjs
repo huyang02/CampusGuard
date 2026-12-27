@@ -29,6 +29,7 @@ module.exports=async function({call,run}){
     const data=await call('/audit?kind='+k+'&size=100')
     assert.ok(data.total>0,k)
     assert.ok(data.items.every(x=>x.kind===k))
+    if(k==='plan')for(const action of ['editPlan','resumePlan'])assert.ok(data.items.some(x=>x.action===action),action)
     assert.doesNotMatch(JSON.stringify(data),/qrContent|snapshot|requestId|personNo|reason|payload|W3-00001|UNMATCHED/i)
   }
   const grants=await call('/audit?kind=person')
