@@ -99,4 +99,18 @@ module.exports=async function verifyWeb({url,run,request,m,i,wxLogin,student,log
   contract?.finish()
   console.log('PASS Web session, CSRF, lockout, scope, shared tasks, per-point assignee, logout and revocation')
   run("UPDATE ci_account SET sys_user_id=NULL WHERE id=5")
+  // Keep the random password inside this fixture. The restored server needs a new session.
+  return async function checkWebRestore(stats,photos){
+    await call('/me',401)
+    await csrf()
+    await login()
+    const order=await call('/orders/620')
+    assert.deepEqual(order.rounds.map(r=>r.decision),['approve','return'])
+    for(const [id,bytes] of photos)assert.deepEqual((await call('/orders/620/files/'+id)).bytes,bytes)
+    const audit=await call('/audit?kind=order&number=A201')
+    assert.deepEqual(audit.items.map(e=>e.action),['approve','submit','return','submit','assign'])
+    assert.deepEqual(await call(stats.route),stats.snapshot)
+    await csrf()
+    await call('/sessions/logout',204,new URLSearchParams())
+  }
 }

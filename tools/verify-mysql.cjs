@@ -10,6 +10,7 @@ const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 const opts={cwd:work,windowsHide:true,encoding:'utf8',stdio:['pipe','pipe','pipe']}
 const password=randomUUID()
 const port=34179
+const recovery=process.argv.includes('--recovery')
 const client=['--no-defaults','--protocol=tcp','-h127.0.0.1','-P'+port,'-uroot','--default-character-set=utf8mb4','-NB']
 function query(sql,db){
   return execFileSync('mysql',db?[...client,db]:client,{...opts,input:sql,env:{...process.env,MYSQL_PWD:password}}).trim()
@@ -23,6 +24,8 @@ function start(cmd,args,env={}){
   return child
 }
 async function main(){
+  if(recovery && !['--campus','--web'].every(flag=>process.argv.includes(flag)))
+    throw Error('Use --campus --web --recovery together')
   console.log('Temporary instance:',work)
   execFileSync('mysqld',['--no-defaults','--initialize-insecure','--datadir='+work+'/data','--console'],opts)
   const init=path.join(work,'init.sql')
@@ -246,16 +249,21 @@ async function checkCampus({work,password,port,start,run,delay}) {
     await delay(1000)
     assert.equal(redis.exitCode,null)
     const url='http://127.0.0.1:38197'
-    const app=start('java',['-Dfile.encoding=UTF-8','-jar',path.join(root,'server/campus-api/target/campus-api.jar'),
-      '--server.port=38197','--campus.subscription-file=./subscriptions.json','--campus.push.delay-ms=130','--campus.support-file=./support.json','--spring.data.redis.port=36379','--spring.datasource.username=campus_guard',
-      '--spring.datasource.url=jdbc:mysql://127.0.0.1:'+port+'/campuscheck?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true',
-      '--campus.public-origin='+url,'--campus.preview-seconds=4','--campus.photos=./photos','--campus.photos-cleanup-ms=500','--campus.missed.delay-ms=700','--campus.missed.initial-ms=500','--campus.dispatch.delay-ms=700','--campus.dispatch.initial-ms=500','--campus.integration-port='+stub.address().port,'--campus.wechat.appid=','--campus.wechat.secret='],
-      {CAMPUS_QR_KEY:randomUUID(),CAMPUS_DB_PASSWORD:apiPassword,SPRING_DATASOURCE_PASSWORD:apiPassword})
-    for(let i=0;i<180 && app.exitCode===null;i++){
-      await delay(1000)
-      try{if(await (await fetch(url)).text()==='CampusGuard')break}catch{}
+    const qrKey=randomUUID()
+    async function bootApi(db,photos,redisIndex){
+      const app=start('java',['-Dfile.encoding=UTF-8','-jar',path.join(root,'server/campus-api/target/campus-api.jar'),
+        '--server.port=38197','--campus.subscription-file=./subscriptions.json','--campus.push.delay-ms=130','--campus.support-file=./support.json','--spring.data.redis.port=36379','--spring.datasource.username=campus_guard',
+        '--spring.datasource.url=jdbc:mysql://127.0.0.1:'+port+'/'+db+'?connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true',
+        '--spring.data.redis.database='+redisIndex,'--campus.public-origin='+url,'--campus.preview-seconds=4','--campus.photos=./'+photos,'--campus.photos-cleanup-ms=500','--campus.missed.delay-ms=700','--campus.missed.initial-ms=500','--campus.dispatch.delay-ms=700','--campus.dispatch.initial-ms=500','--campus.integration-port='+stub.address().port,'--campus.wechat.appid=','--campus.wechat.secret='],
+        {CAMPUS_QR_KEY:qrKey,CAMPUS_DB_PASSWORD:apiPassword,SPRING_DATASOURCE_PASSWORD:apiPassword})
+      for(let i=0;i<180 && app.exitCode===null;i++){
+        await delay(1000)
+        try{if(await (await fetch(url)).text()==='CampusGuard')return app}catch{}
+      }
+      throw Error('CampusGuard startup failed: '+db)
     }
-    assert.equal(app.exitCode,null,'CampusGuard startup failed')
+    const app=await bootApi('campuscheck','photos',0)
+    let checkWebRestore
     const validate=process.argv.includes('--contract')?await contractCheck():null
     let validated=0
     async function request(route,token,status=200,body){
@@ -594,7 +602,7 @@ async function checkCampus({work,password,port,start,run,delay}) {
       run(schema)
       run(read('sql/22_people_grants.sql').replaceAll('campus_guard.ci_','campuscheck.ci_'))
       run(read('sql/23_catalog_grants.sql').replaceAll('campus_guard.ci_','campuscheck.ci_'))
-      await require('./verify-web.cjs')({url,run,request,m,i,wxLogin,student:await login('S1'),login})
+      checkWebRestore=await require('./verify-web.cjs')({url,run,request,m,i,wxLogin,student:await login('S1'),login})
     }
     assert.equal((await request('/tasks/600',m)).total,1)
     await request('/tasks/600?scope=managed',m,403)
@@ -700,6 +708,12 @@ async function checkCampus({work,password,port,start,run,delay}) {
     run("UPDATE ci_account SET binding='disabled' WHERE id=2")
     await request('/me',other,401)
     console.log('PASS CampusGuard M1 HTTP: simulated WeChat, grants, dates, ownership, snapshots, revocation')
+    if(recovery){
+      const stopped=require('node:events').once(app,'exit',{signal:AbortSignal.timeout(15000)})
+      app.kill()
+      await stopped
+      await require('./verify-recovery.cjs')({work,run,query,read,client,opts,password,bootApi,checkWebRestore,request,wxLogin,m})
+    }
   } finally {stub.close()}
 }
 

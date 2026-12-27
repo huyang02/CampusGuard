@@ -13,6 +13,8 @@ node tools/verify-mysql.cjs --campus
 
 测试脚本使用 34179、36379、38197 三个本地端口与临时回环 HTTP 服务。仅在测试进程使用随机端口模拟微信 code 换取身份，真实 API、Redis 会话和 SQL 参与验证。campus.integration-port 仅限脚本传入，平时保持为 0。勿与 --boot 同时使用。成功后测试实例关闭。
 
+同步验证 Web 和移动端数据恢复时，执行 `node tools/verify-mysql.cjs --campus --web --recovery`。需要同版本 mysqldump 和管理端测试依赖，详见 [W5 演练与故障核对](../docs/31-空库搭建与数据库照片联合恢复.md)。
+
 ## 常驻开发环境
 
 1. 在独立空库 campus_guard 执行 [建表](../sql/01_schema.sql)。仅在空白演示环境导入 [样例](../sql/02_demo.sql)。开发库账号默认为 campus_guard，读取班次只需查询权限，绑定功能还需下文的列级授权。此前临时测试库不可复用。
