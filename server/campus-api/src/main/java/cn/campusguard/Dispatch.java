@@ -31,6 +31,11 @@ public class Dispatch {
     }
 
     void validateRoute(long plan,long area) {
+        // Serialize activation of a plan with retirement of any of its stops.
+        sql.queryForList("""
+            SELECT p.id FROM ci_plan_point s JOIN ci_point p ON p.id=s.point_id
+            WHERE s.plan_id=? ORDER BY p.id FOR SHARE OF p
+            """,Long.class,plan);
         Integer valid=sql.queryForObject("""
             WITH RECURSIVE scope(id) AS (
               SELECT id FROM ci_area WHERE id=?

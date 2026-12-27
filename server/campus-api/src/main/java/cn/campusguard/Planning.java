@@ -34,13 +34,13 @@ public class Planning {
         catch(java.io.IOException e) { throw new IllegalStateException(e); }
     }
 
-    private record Change(long id,Object response) {
+    record Change(long id,Object response) {
         Change(long id,long version,String status) {
             this(id,Map.of("id",Long.toString(id),"version",version,"status",status));
         }
     }
 
-    private Object write(long admin,long area,String operation,String requestId,Object input,Supplier<Change> action) {
+    Object write(long admin,long area,String operation,String requestId,Object input,Supplier<Change> action) {
         // Serialize writes from the same operator before taking the transaction's first snapshot.
         catalog.lock(admin);
         catalog.requireArea(admin,area);
@@ -55,7 +55,7 @@ public class Planning {
             },payload,admin,operation,requestId);
         if(!rows.isEmpty()) return rows.get(0);
         Change change=action.get();
-        String reason=input instanceof Stop stop ? stop.reason() : null;
+        String reason=input instanceof Stop stop ? stop.reason() : input instanceof CatalogMaintenance.Rename rename ? rename.reason() : null;
         sql.update("""
             INSERT INTO ci_request_log(user_id,operation,request_id,payload_summary,result_id,response_snapshot)
             VALUES(?,?,?,SHA2(?,256),?,JSON_OBJECT('response',CAST(? AS JSON),'reason',?))
@@ -149,6 +149,11 @@ public class Planning {
             var stops=input.points().stream().sorted(Comparator.comparingInt(RoutePoint::seq)).toList();
             uniqueStops(stops);
             String raw=encode(stops);
+            // Hold the point rows until this route revision is committed.
+            sql.queryForList("""
+                SELECT p.id FROM ci_point p JOIN JSON_TABLE(?, '$[*]' COLUMNS(pid BIGINT PATH '$.pointId')) s
+                ON p.id=s.pid ORDER BY p.id FOR SHARE OF p
+                """,Long.class,raw);
             Integer valid=sql.queryForObject("""
                 WITH RECURSIVE scope(id) AS (
                   SELECT CAST(? AS SIGNED) UNION DISTINCT SELECT a.id FROM ci_area a JOIN scope s ON s.id=a.parent_id

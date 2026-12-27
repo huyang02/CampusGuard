@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "CampusGuard 本机管理端",
-    "version": "1.2.0"
+    "version": "1.3.0"
   },
   "servers": [
     {
@@ -369,6 +369,238 @@
           "version",
           "status"
         ]
+      },
+      "CatalogArea": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "campus",
+              "building",
+              "floor"
+            ]
+          },
+          "parentId": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[1-9][0-9]{0,18}$"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "code",
+          "name",
+          "type"
+        ]
+      },
+      "AddArea": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "parentId": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "requestId",
+          "parentId",
+          "code",
+          "name"
+        ]
+      },
+      "Rename": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "requestId",
+          "version",
+          "name",
+          "reason"
+        ]
+      },
+      "PointAction": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "requestId",
+          "version",
+          "reason"
+        ]
+      },
+      "PointImpact": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "orders": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "tasks": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "plans": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reports": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "routes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "drafts": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "orders",
+          "tasks",
+          "plans",
+          "reports",
+          "routes",
+          "drafts"
+        ]
+      },
+      "CatalogResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "enabled",
+              "disabled",
+              "renamed",
+              "created",
+              "cleared",
+              "located"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "status"
+        ]
+      },
+      "Label": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "pointId": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "qrVersion": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "qrContent": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        },
+        "required": [
+          "pointId",
+          "version",
+          "qrVersion",
+          "qrContent"
+        ]
       }
     }
   },
@@ -641,6 +873,61 @@
           },
           "422": {
             "description": "查询参数无效"
+          }
+        }
+      },
+      "post": {
+        "operationId": "catalog_add",
+        "summary": "新增楼栋或楼层",
+        "parameters": [
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "会话失效"
+          },
+          "403": {
+            "description": "权限不足"
+          },
+          "404": {
+            "description": "对象不存在"
+          },
+          "409": {
+            "description": "版本、授权或移交冲突"
+          },
+          "422": {
+            "description": "参数无效"
+          },
+          "503": {
+            "description": "服务或签发配置不可用"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddArea"
+              }
+            }
           }
         }
       }
@@ -999,6 +1286,127 @@
           },
           "422": {
             "description": "输入无效"
+          }
+        }
+      },
+      "post": {
+        "operationId": "catalog_create",
+        "summary": "创建楼层点位并首次签发",
+        "parameters": [
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 20,
+                      "pattern": "^[1-9][0-9]{0,19}$"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "enabled"
+                      ]
+                    },
+                    "version": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "记录版本，换码时传入此字段"
+                    },
+                    "qrVersion": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "qrContent": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512,
+                      "pattern": "\\S"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "status",
+                    "version",
+                    "qrVersion",
+                    "qrContent"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "会话失效"
+          },
+          "403": {
+            "description": "权限不足"
+          },
+          "404": {
+            "description": "对象不存在"
+          },
+          "409": {
+            "description": "版本、授权或移交冲突"
+          },
+          "422": {
+            "description": "参数无效"
+          },
+          "503": {
+            "description": "服务或签发配置不可用"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "requestId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "areaId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "^[1-9][0-9]{0,18}$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "code": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  }
+                },
+                "required": [
+                  "requestId",
+                  "areaId",
+                  "name",
+                  "code"
+                ]
+              }
+            }
           }
         }
       }
@@ -2083,6 +2491,623 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/Review"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/catalog/areas": {
+      "get": {
+        "operationId": "catalog_areas",
+        "summary": "维护区域分页与版本",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "page": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/CatalogArea"
+                      }
+                    }
+                  },
+                  "required": [
+                    "page",
+                    "total",
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "会话失效"
+          },
+          "403": {
+            "description": "权限不足"
+          },
+          "404": {
+            "description": "对象不存在"
+          },
+          "409": {
+            "description": "版本、授权或移交冲突"
+          },
+          "422": {
+            "description": "参数无效"
+          },
+          "503": {
+            "description": "服务或签发配置不可用"
+          }
+        }
+      }
+    },
+    "/areas/{id}/rename": {
+      "post": {
+        "operationId": "catalog_renameArea",
+        "summary": "修改区域名称",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "会话失效"
+          },
+          "403": {
+            "description": "权限不足"
+          },
+          "404": {
+            "description": "对象不存在"
+          },
+          "409": {
+            "description": "版本、授权或移交冲突"
+          },
+          "422": {
+            "description": "参数无效"
+          },
+          "503": {
+            "description": "服务或签发配置不可用"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Rename"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/points/{id}/rename": {
+      "post": {
+        "operationId": "catalog_renamePoint",
+        "summary": "修改点位名称",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "会话失效"
+          },
+          "403": {
+            "description": "权限不足"
+          },
+          "404": {
+            "description": "对象不存在"
+          },
+          "409": {
+            "description": "版本、授权或移交冲突"
+          },
+          "422": {
+            "description": "参数无效"
+          },
+          "503": {
+            "description": "服务或签发配置不可用"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Rename"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/points/{id}/location": {
+      "post": {
+        "operationId": "catalog_locate",
+        "summary": "标定或清除 GCJ-02 坐标",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "会话失效"
+          },
+          "403": {
+            "description": "权限不足"
+          },
+          "404": {
+            "description": "对象不存在"
+          },
+          "409": {
+            "description": "版本、授权或移交冲突"
+          },
+          "422": {
+            "description": "参数无效"
+          },
+          "503": {
+            "description": "服务或签发配置不可用"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "requestId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "latitude": {
+                    "type": "number",
+                    "minimum": -90,
+                    "maximum": 90
+                  },
+                  "longitude": {
+                    "type": "number",
+                    "minimum": -180,
+                    "maximum": 180
+                  },
+                  "clear": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "requestId",
+                  "version"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/points/{id}/impact": {
+      "get": {
+        "operationId": "catalog_impact",
+        "summary": "核对停用影响",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PointImpact"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "会话失效"
+          },
+          "403": {
+            "description": "权限不足"
+          },
+          "404": {
+            "description": "对象不存在"
+          },
+          "409": {
+            "description": "版本、授权或移交冲突"
+          },
+          "422": {
+            "description": "参数无效"
+          },
+          "503": {
+            "description": "服务或签发配置不可用"
+          }
+        }
+      }
+    },
+    "/points/{id}/disable": {
+      "post": {
+        "operationId": "catalog_disable",
+        "summary": "停用并作废原码",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "会话失效"
+          },
+          "403": {
+            "description": "权限不足"
+          },
+          "404": {
+            "description": "对象不存在"
+          },
+          "409": {
+            "description": "版本、授权或移交冲突"
+          },
+          "422": {
+            "description": "参数无效"
+          },
+          "503": {
+            "description": "服务或签发配置不可用"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PointAction"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/points/{id}/enable": {
+      "post": {
+        "operationId": "catalog_enable",
+        "summary": "重新启用点位",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "会话失效"
+          },
+          "403": {
+            "description": "权限不足"
+          },
+          "404": {
+            "description": "对象不存在"
+          },
+          "409": {
+            "description": "版本、授权或移交冲突"
+          },
+          "422": {
+            "description": "参数无效"
+          },
+          "503": {
+            "description": "服务或签发配置不可用"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PointAction"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/points/{id}/label": {
+      "get": {
+        "operationId": "catalog_label",
+        "summary": "核对版本并取得当前标签，不换码",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Label"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "会话失效"
+          },
+          "403": {
+            "description": "权限不足"
+          },
+          "404": {
+            "description": "对象不存在"
+          },
+          "409": {
+            "description": "版本、授权或移交冲突"
+          },
+          "422": {
+            "description": "参数无效"
+          },
+          "503": {
+            "description": "服务或签发配置不可用"
+          }
+        }
+      }
+    },
+    "/points/{id}/reissue": {
+      "post": {
+        "operationId": "catalog_reissue",
+        "summary": "换发点位码",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Label"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "会话失效"
+          },
+          "403": {
+            "description": "权限不足"
+          },
+          "404": {
+            "description": "对象不存在"
+          },
+          "409": {
+            "description": "版本、授权或移交冲突"
+          },
+          "422": {
+            "description": "参数无效"
+          },
+          "503": {
+            "description": "服务或签发配置不可用"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PointAction"
               }
             }
           }

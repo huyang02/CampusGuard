@@ -57,7 +57,11 @@ class AdminPlanning {
     @GetMapping("/points")
     public Object points(@AuthenticationPrincipal Identity who,HttpSession session,
             @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="100") int size) {
-        return catalog.points(require(who,session,"plan:read"),null,null,page,size);
+        var rights=admin.me(who,session).permissions();
+        if(!rights.contains("campus:point:read")&&
+            !(rights.contains("campus:task:read")&&rights.contains("campus:plan:read")))
+            throw new Problem(403,"PERMISSION_REQUIRED","没有点位查看权限");
+        return catalog.points(who.account(),null,null,page,size);
     }
 
     @GetMapping("/templates")

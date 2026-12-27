@@ -59,3 +59,6 @@ summary span{margin:0 0 0 6px;font-size:13px}
   .brand span{display:none}.titlebar{padding:0 6px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
+
+.account{flex-wrap:wrap;min-width:0;gap:4px}
+.account .el-button+.el-button{margin-left:0}

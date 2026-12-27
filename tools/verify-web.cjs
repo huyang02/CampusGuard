@@ -59,6 +59,7 @@ module.exports=async function verifyWeb({url,run,request,m,i,wxLogin}){
   await csrf()
   await require('./verify-planning.cjs')({run,call,request,m,i})
   await require('./verify-people.cjs')({run,call,request,wxLogin})
+  await require('./verify-catalog.cjs')({call,run,request,m})
   await call('/sessions/logout',204,new URLSearchParams())
   await call('/me',401)
   for(const [table,col,off,on] of [['sys_role','status',1,0],['sys_user','status',1,0],['ci_account','binding','disabled','approved']]){

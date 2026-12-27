@@ -7,25 +7,29 @@ import 'element-plus/es/components/icon/style/css'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import {CircleCheckFilled, User as Person, Lock, SwitchButton} from '@element-plus/icons-vue'
 import {api,HttpError,type User} from './api'
+import Catalog from './Catalog.vue'
 import People from './People.vue'
 import Plans from './Plans.vue'
 import type {Task} from './api'
 import Schedule from './Schedule.vue'
 
 const user=ref<User>()
-const people=ref(false)
+type Section='tasks'|'people'|'catalog'
+const section=ref<Section>('tasks')
 const personnel=ref<InstanceType<typeof People>>()
-function switchSection(){
-  if(people.value){
-    if(personnel.value?.cancel())showTasks()
-  }else people.value=true
+const resources=ref<InstanceType<typeof Catalog>>()
+function switchSection(next:Section){
+  if(personnel.value&&!personnel.value.cancel())return
+  if(resources.value&&!resources.value.cancel())return
+  showTasks()
+  section.value=next
 }
 const planning=ref(false)
 const target=ref<Task>()
 function showTasks(task?:Task){
   target.value=task
   planning.value=false
-  people.value=false
+  section.value='tasks'
 }
 const username=ref('')
 const password=ref('')
@@ -57,7 +61,8 @@ async function authenticate(action:'resume'|'login'|'logout'){
       channel.postMessage('login')
     }
     user.value=await api.me()
-    people.value=!user.value.permissions.includes('campus:task:read')
+    const rights=user.value.permissions
+    section.value=rights.includes('campus:task:read')?'tasks':rights.includes('campus:people:read')?'people':'catalog'
   } catch(e){
     if(action==='logout'){
       message.value='退出尚未确认，请重试退出'
@@ -81,13 +86,15 @@ onMounted(()=>authenticate('resume'))
   <header>
     <div class="brand"><ElIcon><CircleCheckFilled/></ElIcon>校安巡检<span>管理端</span></div>
     <div v-if="user" class="account">
-      <ElButton v-if="user.permissions.includes('campus:people:read') && user.permissions.includes('campus:task:read')" text
-        @click="switchSection">{{people?'返回班次':'人员与授权'}}</ElButton>
+      <ElButton v-if="section!=='tasks' && user.permissions.includes('campus:task:read')" text @click="switchSection('tasks')">返回班次</ElButton>
+      <ElButton v-if="section!=='people' && user.permissions.includes('campus:people:read')" text @click="switchSection('people')">人员与授权</ElButton>
+      <ElButton v-if="section!=='catalog' && user.permissions.includes('campus:point:read')" text @click="switchSection('catalog')">区域与点位</ElButton>
       <b>{{user.name}}</b>
       <ElButton :icon="SwitchButton" text @click="authenticate('logout')">退出登录</ElButton>
     </div>
   </header>
-  <People ref="personnel" v-if="user && people" :user="user" @expired="invalidate"/>
+  <Catalog ref="resources" v-if="user && section==='catalog'" :user="user" @expired="invalidate"/>
+  <People ref="personnel" v-else-if="user && section==='people'" :user="user" @expired="invalidate"/>
   <Plans v-else-if="user && planning" :user="user" @view="showTasks" @expired="invalidate"/>
   <Schedule v-else-if="user" :user="user" :target="target" @plans="planning=true" @expired="invalidate"/>
   <main v-else class="login">

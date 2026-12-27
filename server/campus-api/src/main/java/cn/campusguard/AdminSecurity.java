@@ -38,11 +38,14 @@ class AdminSecurity {
                 .requestMatchers(HttpMethod.GET,"/admin/**",ROOT+"/csrf").permitAll()
                 .requestMatchers(HttpMethod.GET,ROOT+"/me",ROOT+"/areas",ROOT+"/tasks",ROOT+"/tasks/*",
                     ROOT+"/plans",ROOT+"/plans/*",ROOT+"/plans/*/overlaps",ROOT+"/points",ROOT+"/templates",
-                    ROOT+"/routes",ROOT+"/routes/*",ROOT+"/assignees",ROOT+"/people",ROOT+"/people/*",ROOT+"/bindings")
+                    ROOT+"/routes",ROOT+"/routes/*",ROOT+"/assignees",ROOT+"/people",ROOT+"/people/*",ROOT+"/bindings",
+                    ROOT+"/catalog/areas",ROOT+"/points/*/impact",ROOT+"/points/*/label")
                     .hasAuthority("campus:admin:session")
                 .requestMatchers(HttpMethod.POST,ROOT+"/plans",ROOT+"/plans/*/publish",ROOT+"/plans/*/pause",
                     ROOT+"/tasks/*/cancel",ROOT+"/people/*/preview",ROOT+"/people/*/grants",
-                    ROOT+"/bindings/*/review")
+                    ROOT+"/bindings/*/review",ROOT+"/areas",ROOT+"/areas/*/rename",ROOT+"/points",
+                    ROOT+"/points/*/rename",ROOT+"/points/*/location",ROOT+"/points/*/disable",
+                    ROOT+"/points/*/enable",ROOT+"/points/*/reissue")
                     .hasAuthority("campus:admin:session")
                 .anyRequest().denyAll())
             .exceptionHandling(c->c.authenticationEntryPoint((req,res,e)->res.setStatus(401))

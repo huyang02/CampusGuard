@@ -72,7 +72,7 @@ flowchart LR
 | POST /plans/{id}/publish | PublishPlanInput | 返回 planId、version、taskIds。校验计划版本与日期，生成新任务时再检查执行人和计划点位 |
 | POST /plans/{id}/pause、/tasks/{id}/cancel | requestId、目标 version、reason | 分别返回暂停或取消结果。暂停仅允许 active 计划，取消单个任务不改变计划 |
 
-W1 已实现 GET /csrf、POST /sessions、POST /sessions/logout、GET /me、GET /areas、GET /tasks 和 GET /tasks/{id}。登录使用表单，登录和退出成功为 204。W2 在 [AdminPlanning](../server/campus-api/src/main/java/cn/campusguard/AdminPlanning.java) 增加计划列表、详情、建草稿、重复发布、暂停、未实查取消、人员与资源查询及重叠候选，共 12 项。W3 在 [AdminPeople](../server/campus-api/src/main/java/cn/campusguard/AdminPeople.java) 增加人员查询、详情、变更预览、保存、微信待审队列和审核 6 项。合计 25 项。正式周历汇总暂未实施。使用 [Web 联调验证](../tools/verify-web.cjs) 检查权限与响应契约。
+W1 已实现 GET /csrf、POST /sessions、POST /sessions/logout、GET /me、GET /areas、GET /tasks 和 GET /tasks/{id}。登录使用表单，登录和退出成功为 204。W2 在 [AdminPlanning](../server/campus-api/src/main/java/cn/campusguard/AdminPlanning.java) 增加计划列表、详情、建草稿、重复发布、暂停、未实查取消、人员与资源查询及重叠候选，共 12 项。W3 在 [AdminPeople](../server/campus-api/src/main/java/cn/campusguard/AdminPeople.java) 增加人员查询、详情、变更预览、保存、微信待审队列和审核 6 项。区域与点位在 [AdminCatalog](../server/campus-api/src/main/java/cn/campusguard/AdminCatalog.java) 再增 11 项，共 36 项。正式周历汇总暂未实施。使用 [Web 联调验证](../tools/verify-web.cjs) 检查权限与响应契约。
 
 ### 写入与错误处理
 
@@ -85,7 +85,7 @@ W1 已实现 GET /csrf、POST /sessions、POST /sessions/logout、GET /me、GET 
 
 [当前安全入口](../server/campus-api/src/main/java/cn/campusguard/CampusGuard.java)采用无状态过滤链和移动端路径清单。W1 已给管理路径单独匹配更高优先级的安全链，未声明的管理路径默认拒绝。先验证登录、会话过期、退出和跨端身份隔离，禁止把管理接口整体加入移动端放行清单。独立开发库中的 sys_user_id 可以为空，启动时不得自动把第一个登录人提升为管理员。
 
-W1、W2 已启用 campus:task:read、campus:plan:read 和下表的计划写入及取消权限，W3 已启用下表人员三项权限。文件和审计权限仍为候选值。每行同时要求账号启用、绑定已批准、后台映射有效且具备对应管理辖区。
+W1、W2 已启用 campus:task:read、campus:plan:read 和下表的计划写入及取消权限，W3 已启用下表人员和点位权限。文件和审计权限仍为候选值。每行同时要求账号启用、绑定已批准、后台映射有效且具备对应管理辖区。
 
 | 候选权限 | 允许的动作 | 必测拒绝路径 |
 |---|---|---|
@@ -94,6 +94,9 @@ W1、W2 已启用 campus:task:read、campus:plan:read 和下表的计划写入�
 | campus:task:cancel | 取消未实查任务 | 已实查任一点、范围只覆盖部分点位、版本落后 |
 | campus:people:read | 查询辖区人员、详情 | 人员账号试读班次，排班账号试读人员 |
 | campus:binding:review / campus:people:grant | 审核申请、维护岗位辖区分别授权 | 审核人尝试自行提权或授予超出自身管理范围的辖区 |
+| campus:point:read | 目录、点位和停用影响 | 跨区查看影响或标签 |
+| campus:area:edit / campus:point:edit | 在管理辖区新增下级区域、更名，点位建档、标定及启停 | 楼层下添加区域、失效版本、未完成事项阻断 |
+| campus:point:print / campus:point:reissue | 打印权限可取得当前标签，新建及换码另需各自操作权限 | 无打印权限获取码值、停用后读码、旧标签复用 |
 | file:read / audit:read | 查看有权读取的对象材料或操作日志 | 凭旧链接读取转派或撤权后的材料，绕过对象范围直接下载 |
 
 读查询以 [CampusMapper.xml](../server/campus-api/src/main/resources/campus/CampusMapper.xml) 为对照。隔离样例 M1 管理 A 栋并在 B 栋巡检。移动端对照请求为 `GET /api/v1/tasks?scope=managed&from=2030-01-07&to=2030-01-13&page=1&size=20`。Web 在服务端固定管理视角。两端按任务 ID 集合与每个可见点位核对，不能混入 B 栋个人任务。
@@ -101,6 +104,10 @@ W1、W2 已启用 campus:task:read、campus:plan:read 和下表的计划写入�
 - 管理辖区沿区域树向下展开并去重，查询得到可见点位后按班次计数。现有 areaId 精确筛班次所属区域。跨楼班次可能只返回部分点位，展示「辖区内已查」，不推断整班已完成。整班操作须单独校验完整范围。
 - 现有分页从 1 开始，默认 20，最大 100。周历须取齐所选范围再统计，某页失败时保留重试入口并标记数据未齐。按任务 ID 去重、按开始时间和 ID 排序，分页期间数据变化导致数量不符时重新读取。测试至少准备 101 班，覆盖重复授权和尾页。
 - overdue 只标记已过截止时间的 pending、in_progress。completed 的按期结果须另查完成时间或统计明细。缺少证据时不标注按期或超时。
+
+### W3 区域与点位验收
+
+GET /catalog/areas 按权限返回带编号、版本及可见父节点的区域分页。GET /points 兼容原排班查询。POST /areas 新增下级区域，/areas/{id}/rename 改名。POST /points 建档，点位子路径 rename、location、disable、enable 和 reissue 使用请求号和版本。GET /points/{id}/impact 只返回影响计数，保存时锁定点位重新计算。停用时作废原码，启用后须打印当前版本。GET /points/{id}/label 必须携带点位 version，返回当前有效标签，补打不换版。具体操作见[点位回归](../tools/verify-catalog.cjs)。
 
 ### W3 人员与绑定审核验收
 

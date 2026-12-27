@@ -5,7 +5,7 @@ import java.util.Map;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-@RestControllerAdvice(assignableTypes={AdminApi.class,AdminPlanning.class,AdminPeople.class})
+@RestControllerAdvice(assignableTypes={AdminApi.class,AdminPlanning.class,AdminPeople.class,AdminCatalog.class})
 class AdminErrors {
     @ExceptionHandler(Problem.class)
     ResponseEntity<?> problem(Problem e) {

@@ -1,4 +1,4 @@
-# CampusGuard 管理端 · W3 人员与排班
+# CampusGuard 管理端 · W3 区域、点位、人员与排班
 
 本机入口为 [巡检班次](http://127.0.0.1:8080/admin/index.html)。从仓库根目录运行以下命令。使用后台账号登录，微信和学号会话独立。当前可按开始周、班次所属区域和状态查询，浏览每页 10 个班次。点选班次可看辖区实查、每站负责人、异常标记、调度说明和检查标准。原只读账号仍只显示班次。具备计划权限的账号可从右上角「巡检计划」进入排班。
 
@@ -9,6 +9,19 @@
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/copy-web-password.ps1
 ```
+
+### 点位测试员
+
+账号为 `campus-catalog`。在同一 Windows 用户下复制密码，进入「区域与点位」。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/copy-web-password.ps1 -Catalog
+```
+
+1. **只读核对**　在全部辖区输入 C14，可按楼栋、楼层、名称或编码定位。点「查看与打印」核对位置、点位编号与码版本。补打保留原码，打印前会重新获取当前有效标签。打印时关闭浏览器自带页眉页脚。点「停用点位」查看影响后取消，不会更改数据。
+2. **新增测试点**　在已授权的校区选择楼栋或新建楼栋，选择楼栋新增楼层，再选楼层新增点位。区域编号和点位编码各自唯一，确认后保存到开发库。改名需原因，保留物理编号和所属层级。名称改动也会反映在引用该名称的历史查询中。
+3. **辅助定位**　填写 GCJ-02 纬度、经度或勾选清除标定。此操作不换码，不改变小程序宽松到场核验规则。
+4. **使用专门测试点操作**　换发需填写原因，确认后旧码立即失效，替换张贴并回收旧标签。停用会再次使旧码失效。活跃路线、有效计划、未完成站点、待受理上报或未结工单需先处理。草稿仅提示。重新启用后重新打印。请勿在现场使用的点位试验换码或停用。
 
 ### 人员测试员
 
@@ -49,12 +62,14 @@ mvn.cmd -B -ntp -f server/pom.xml clean package
 
 - **只在首次开通时执行。** 先核对本人授权、实际姓名、账号编号、微信绑定与 admin 辖区。请勿按示例姓名、序号开通。使用本机已有的 mysql login-path campus-admin。下面命令仅适用于空的若依权限表，账号编号须替换为已核实的内部编号。
 - 脚本检查指定账号已审核、已绑定微信、未映射且具有管理辖区。若尚未安装五张若依权限表，自动执行 [21 号脚本](../sql/21_web_access.sql)。本机凭据加密保存在当前 Windows 用户的 `%LOCALAPPDATA%\CampusGuard\web-reader.xml`。已有凭据或若依用户时拒绝覆盖。数据库事务提交失败时先核实库中映射和凭据文件，再由维护人员处理。
-- 已有若依系统由维护人员核对表结构和同库授权，显式设置 ci_account.sys_user_id，按需授予有效角色 campus:task:read 或 campus:people:read 作为登录入口。禁止导入默认用户和密码。服务运行账号只需对五表读取。
+- 已有若依系统由维护人员核对表结构和同库授权，显式设置 ci_account.sys_user_id，按需授予有效角色 campus:task:read、campus:people:read 或 campus:point:read 作为登录入口。禁止导入默认用户和密码。服务运行账号只需对五表读取。
 
 ```powershell
 $account = Read-Host 'Verified internal campus account ID'
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/init-web-local.ps1 -AccountId $account -Username campus-reader
 ```
+
+点位模块使用原业务表。在新演示库完成 W1 后，按开通授权执行一次 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/init-web-catalog.ps1`，自动应用 [23 号授权](../sql/23_catalog_grants.sql) 并建立独立账号。凭据同目录存为 web-catalog.xml。须配置原有的点位签名密钥，浏览器仅接收服务端签发的标签内容。
 
 人员模块使用原业务表。新演示库在 W1 之后经授权执行一次 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/init-web-people.ps1`，自动应用 [22 号数据库授权](../sql/22_people_grants.sql) 并创建独立账号，凭据同目录存为 web-people.xml。其他环境按[权限表](../docs/30-Web管理端架构接口与验收.md)分配菜单，禁止照搬演示账号。
 
@@ -66,6 +81,11 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/init-web-planner.p
 
 | 后台权限 | 允许操作 |
 |---|---|
+| campus:point:read | 读取辖区区域树、点位及停用影响，为以下四项的前置权限 |
+| campus:area:edit | 新增楼栋与楼层、修改区域名 |
+| campus:point:edit | 修改名称、标定和启停。新建点位同时需要打印权限 |
+| campus:point:print | 取得当前有效标签并打印 |
+| campus:point:reissue | 换发标签，同时需要打印权限 |
 | campus:people:read | 读取辖区人员、脱敏编号与本辖区岗位 |
 | campus:binding:review | 核验普通微信申请，另需人员查询权限 |
 | campus:people:grant | 预览并保存普通人员的岗位与辖区，另需人员查询权限 |
@@ -80,7 +100,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/init-web-planner.p
 
 ## 登录与查询约定
 
-[管理端 OpenAPI 1.2.0](../docs/admin-openapi.json) 共 25 项，引用[移动端契约](../docs/openapi.json)中的班次与区域结构。统一前缀 /api/admin/v1。所有 ID 在响应中按字符串传递。
+[管理端 OpenAPI 1.3.0](../docs/admin-openapi.json) 共 36 项，引用[移动端契约](../docs/openapi.json)中的班次与区域结构。统一前缀 /api/admin/v1。所有 ID 在响应中按字符串传递。
 
 1. GET /csrf，保留同源 Cookie，将 token 作为 X-CSRF-TOKEN 请求头。POST /sessions 使用表单 username、password。凭据错误、未映射、无权限统一返回 401。同名失败 5 次后 10 分钟窗口内返回 429。成功返回 204，并更新会话标识。
 2. GET /me 返回显示名、管理辖区和功能权限。GET /areas 分页读取可选区域。GET /tasks 使用 from、to，含首尾不超过 31 个日历日，支持 page、size、areaId、status、overdue。按北京时间开始日归属。查询区域精确匹配班次所属区域，跨楼班次可选全部授权区域查找。GET /tasks/{id} 仅返回当前可见点位。切换条件丢弃旧响应。
@@ -96,8 +116,8 @@ npm.cmd install --prefix .vendor/browser playwright-core@1.66.1
 node tools/verify-mysql.cjs --campus --contract --web --web-browser
 ```
 
-覆盖登录前拒绝、CSRF、错误凭据、登录限流、会话轮换、撤权、跨区列表和详情、跨岗隐藏、手机会话共存、点位交接、翻周和空态、筛选、刷新及退出。[排班用例](../tools/verify-planning.cjs)另测路线换版、重复请求、跨端任务核对、暂停和取消。浏览器验证跨日发布、点位自选、回执回跳及补发。[人员回归](../tools/verify-people.cjs)覆盖脱敏、候选版本、审核后重登、撤权、进行中工作与幂等回执。截图保存在 .vendor/web-live-宽度.png、.vendor/web-people-宽度.png 和 .vendor/plan-*.png，仅使用隔离样例。
+覆盖登录前拒绝、CSRF、错误凭据、登录限流、会话轮换、撤权、跨区列表和详情、跨岗隐藏、手机会话共存、点位交接、翻周和空态、筛选、刷新及退出。[排班用例](../tools/verify-planning.cjs)另测路线换版、重复请求、跨端任务核对、暂停和取消。浏览器验证跨日发布、点位自选、回执回跳及补发。[人员回归](../tools/verify-people.cjs)覆盖脱敏、候选版本、审核后重登、撤权、进行中工作与幂等回执。[点位回归](../tools/verify-catalog.cjs)另测跨区、重复请求、二维码与小程序可见性。标签样张保存在 .vendor/catalog-label.pdf。截图保存在 .vendor/web-catalog-宽度.png、.vendor/web-live-宽度.png、.vendor/web-people-宽度.png 和 .vendor/plan-*.png，仅使用隔离样例。
 
 ## 已引入依赖
 
-构建版本以 [package-lock.json](package-lock.json) 为准。Vue 3.5.48、Element Plus 2.14.10、Element Plus Icons Vue 2.3.2、Vite 7.3.8、Vue 插件 6.1.2、vue-tsc 3.4.5 为 MIT。TypeScript 5.9.3 为 Apache-2.0。bcryptjs 3.0.3 为 BSD-3-Clause，仅用于本机开通和隔离测试。若依五表结构及 SecurityUtils 的来源与许可见[服务端说明](../server/README.md)。
+构建版本以 [package-lock.json](package-lock.json) 为准。Vue 3.5.48、Element Plus 2.14.10、Element Plus Icons Vue 2.3.2、Vite 7.3.8、Vue 插件 6.1.2、vue-tsc 3.4.5 为 MIT。TypeScript 5.9.3 为 Apache-2.0。qrcode 1.5.4 及 @types/qrcode 1.5.6 为 MIT，按需加载，不向第三方上传标签内容。bcryptjs 3.0.3 为 BSD-3-Clause，仅用于本机开通和隔离测试。若依五表结构及 SecurityUtils 的来源与许可见[服务端说明](../server/README.md)。

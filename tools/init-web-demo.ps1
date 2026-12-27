@@ -1,8 +1,17 @@
 # Only for the local demonstration campus. Add an isolated Web-only profile, never change existing roles.
-param([Parameter(Mandatory)][ValidateSet('planner','people')][string]$ProfileName)
+param([Parameter(Mandatory)][ValidateSet('planner','people','catalog')][string]$ProfileName)
 $Username = "campus-$ProfileName"
 $RoleKey = "campus_$ProfileName"
-if ($ProfileName -eq 'people') {
+if ($ProfileName -eq 'catalog') {
+  $nameHex = 'e782b9e4bd8de6b58be8af95e59198'
+  $menus = [ordered]@{
+    'campus:point:read'='Read catalog'
+    'campus:area:edit'='Maintain areas'
+    'campus:point:edit'='Maintain points'
+    'campus:point:print'='Print current labels'
+    'campus:point:reissue'='Rotate point labels'
+  }
+} elseif ($ProfileName -eq 'people') {
   $nameHex = 'e4babae59198e6b58be8af95e59198'
   $menus = [ordered]@{
     'campus:people:read'='Read people'
@@ -51,6 +60,9 @@ SELECT (SELECT COUNT(*) FROM ci_area WHERE kind='campus' AND BINARY name=0xe6bc9
 if ((Invoke-CampusWebSql $eligible) -ne '1') { throw 'Expected the W1 demonstration campus without the requested role.' }
 if ($ProfileName -eq 'people') {
   Invoke-CampusWebSql (Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\sql\22_people_grants.sql') -Raw -Encoding UTF8)
+}
+if ($ProfileName -eq 'catalog') {
+  Invoke-CampusWebSql (Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\sql\23_catalog_grants.sql') -Raw -Encoding UTF8)
 }
 $bcrypt=Join-Path $PSScriptRoot '..\admin-web\node_modules\bcryptjs'
 $pair=node -e "const password=require('node:crypto').randomBytes(24).toString('base64url');console.log(JSON.stringify({password,hash:require(process.argv[1]).hashSync(password,12)}))" $bcrypt | ConvertFrom-Json
