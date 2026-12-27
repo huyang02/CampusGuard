@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "CampusGuard 本机管理端",
-    "version": "1.11.0"
+    "version": "1.12.0"
   },
   "servers": [
     {
@@ -360,7 +360,8 @@
             "enum": [
               "approved",
               "rejected",
-              "updated"
+              "updated",
+              "disabled"
             ]
           }
         },
@@ -773,6 +774,31 @@
             "pattern": "\\S"
           }
         }
+      },
+      "DisablePersonInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "requestId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "version",
+          "requestId",
+          "reason"
+        ]
       }
     }
   },
@@ -5775,6 +5801,130 @@
           }
         },
         "description": "需要 plan:publish。复核负责人和点位，恢复当天及后续调度，不自动补发往日班次，不重开已取消班次。"
+      }
+    },
+    "/people/{id}/disable-preview": {
+      "post": {
+        "operationId": "previewDisablePerson",
+        "summary": "预览停用影响和待移交事项",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrantImpact"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "会话失效"
+          },
+          "403": {
+            "description": "权限不足"
+          },
+          "409": {
+            "description": "版本、授权或移交冲突"
+          },
+          "422": {
+            "description": "参数无效"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisablePersonInput"
+              }
+            }
+          }
+        },
+        "description": "需要 campus:people:read 和 campus:people:disable。只允许管理完整辖区内的普通档案，保留历史岗位记录。预览中的 removed 表示停用后失效的授权。"
+      }
+    },
+    "/people/{id}/disable": {
+      "post": {
+        "operationId": "disablePerson",
+        "summary": "复核待办并停用普通人员账号",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeopleResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "会话失效"
+          },
+          "403": {
+            "description": "权限不足"
+          },
+          "409": {
+            "description": "版本、授权或移交冲突"
+          },
+          "422": {
+            "description": "参数无效"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisablePersonInput"
+              }
+            }
+          }
+        },
+        "description": "需要 campus:people:read 和 campus:people:disable。只允许管理完整辖区内的普通档案，保留历史岗位记录。预览中的 removed 表示停用后失效的授权。"
       }
     }
   }

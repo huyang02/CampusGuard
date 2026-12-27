@@ -60,6 +60,7 @@ if ($ProfileName -eq 'audit') {
   $menus = [ordered]@{
     'campus:people:read'='Read people'
     'campus:people:grant'='Manage ordinary grants'
+    'campus:people:disable'='Disable ordinary accounts'
     'campus:binding:review'='Review binding requests'
   }
 } else {

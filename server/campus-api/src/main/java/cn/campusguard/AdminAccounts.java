@@ -79,7 +79,7 @@ class AdminAccounts implements AuthenticationProvider {
             WHERE ur.user_id=? AND r.status='0' AND r.del_flag='0' AND m.status='0'
               AND m.perms IN ('campus:task:read','campus:plan:read','campus:plan:create',
                               'campus:plan:publish','campus:plan:pause','campus:task:cancel',
-                              'campus:people:read','campus:people:grant','campus:binding:review',
+                              'campus:people:read','campus:people:grant','campus:people:disable','campus:binding:review',
                               'campus:point:read','campus:area:edit','campus:point:edit','campus:point:print','campus:point:reissue',
                               'campus:standard:read','campus:standard:publish','campus:route:publish','campus:route:retire',
                               'campus:report:read','campus:report:evidence','campus:report:decide',

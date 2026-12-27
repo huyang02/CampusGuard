@@ -16,7 +16,7 @@ const names:Record<string,string>={
   create:'创建工单',assign:'派单',link:'关联工单',approve:'复查通过',return:'退回整改',merge:'合并工单',void:'工单作废',
   accept:'受理建单',reject:'驳回上报',withdraw:'撤回上报',transfer:'转派工单',publish:'发布班次',block:'登记受阻',
   makeup:'安排补巡',missed:'记录漏巡',cancel:'取消班次',verify:'扫码核验',inspect:'提交实查',
-  reviewBinding:'审核绑定',grantPerson:'调整岗位与辖区',createPlan:'新建计划',editPlan:'编辑草稿',publishPlan:'发布计划',pausePlan:'暂停计划',resumePlan:'恢复计划',
+  reviewBinding:'审核绑定',grantPerson:'调整岗位与辖区',disablePerson:'停用人员',createPlan:'新建计划',editPlan:'编辑草稿',publishPlan:'发布计划',pausePlan:'暂停计划',resumePlan:'恢复计划',
   createPoint:'新增点位',renamePoint:'点位改名',locatePoint:'更新点位定位',enablePoint:'启用点位',
   disablePoint:'停用点位',reissuePoint:'换发点位码',createArea:'新建区域',renameArea:'区域改名',
   createRoute:'新建路线',reviseRoute:'修订路线',retireRoute:'停用路线',createTemplate:'创建模板',publishTemplate:'发布模板版本'

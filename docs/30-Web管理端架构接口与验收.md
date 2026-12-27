@@ -18,7 +18,7 @@
 
 ## 2　管理端身份和接入边界
 
-**现状**　当前 `campus-api` 只扫描校园业务包。[服务端说明](../server/README.md)和 [MobileApi](../server/campus-api/src/main/java/cn/campusguard/MobileApi.java) 中的登录入口处理微信及学号会话。若依底层模块已引入，[管理安全链](../server/campus-api/src/main/java/cn/campusguard/AdminSecurity.java)独立处理本机管理登录，以若依五表和已审核校园档案共同授权。移动端 71 项操作包含登录、找回和受会话保护的业务操作。管理端 1.11.0 有 66 项操作，两个入口分别验收。
+**现状**　当前 `campus-api` 只扫描校园业务包。[服务端说明](../server/README.md)和 [MobileApi](../server/campus-api/src/main/java/cn/campusguard/MobileApi.java) 中的登录入口处理微信及学号会话。若依底层模块已引入，[管理安全链](../server/campus-api/src/main/java/cn/campusguard/AdminSecurity.java)独立处理本机管理登录，以若依五表和已审核校园档案共同授权。移动端 71 项操作包含登录、找回和受会话保护的业务操作。管理端 1.12.0 有 68 项操作，两个入口分别验收。
 
 **接入方案**　同一 Spring Boot 应用通过 `/api/admin/v1` 提供受保护的管理入口，保留 `/api/v1` 现有语义。管理控制器适配身份和参数，领域查询、业务校验、幂等及事务复用现有服务。凡有逻辑留在移动控制器中，先抽取并跑原测试，避免维护两套状态机。
 
@@ -47,7 +47,7 @@ flowchart LR
 | 范围 | 可复用的业务能力 | Web 实施范围与进度 |
 |---|---|---|
 | 会话与授权 | GET /me 对应的档案及岗位范围查询 | 已接入独立登录、登出、当前管理身份、功能权限及会话失效处理 |
-| 人员与审核 | GET /bindings、POST /bindings/{id}/review、GET /assignees | 已接入辖区分页、人员详情、普通岗位与区域成对授予、撤权影响查询、授权留痕和绑定审核。账号停用待实施 |
+| 人员与审核 | GET /bindings、POST /bindings/{id}/review、GET /assignees | 已接入辖区分页、人员详情、普通岗位与区域成对授予、撤权影响查询、授权留痕和绑定审核。普通人员停用支持预览影响、阻断未交接事项、结束旧会话 |
 | 区域与点位 | GET /areas、GET 和 POST /points、位置 /location 与换码 /reissue | 已接入区域增改、点位编辑和停用、停用影响、二维码打印与补打。区域树逐页读取，批量打印待实施 |
 | 标准与路线 | GET 和 POST /templates、/templates/{id}/versions、/routes，GET /routes/{id}?version=，POST /routes/{id}/versions 和 /routes/{id}/retire | 已实现组合编辑、历史版本目录与版本比较。创建计划只能引用当前启用版本 |
 | 排班 | /plans、/plans/{id}、/plans/{id}/draft、/plans/{id}/publish、/plans/{id}/pause、/plans/{id}/resume | 已实现草稿编辑、候选日期预览、发布回执回查、跨计划重叠提示、暂停和恢复。恢复时复核负责人和点位 |
@@ -72,7 +72,7 @@ flowchart LR
 | POST /plans/{id}/publish | PublishPlanInput | 返回 planId、version、taskIds。校验计划版本与日期，生成新任务时再检查执行人和计划点位 |
 | POST /plans/{id}/pause、/tasks/{id}/cancel | requestId、目标 version、reason | 分别返回暂停或取消结果。暂停仅允许 active 计划，取消单个任务不改变计划 |
 
-W1 已实现 GET /csrf、POST /sessions、POST /sessions/logout、GET /me、GET /areas、GET /tasks 和 GET /tasks/{id}。登录使用表单，登录和退出成功为 204。W2 在 [AdminPlanning](../server/campus-api/src/main/java/cn/campusguard/AdminPlanning.java) 增加计划列表、详情、新建和编辑草稿、重复发布、暂停、恢复、未实查取消、人员与资源查询及重叠候选，共 14 项。W3 在 [AdminPeople](../server/campus-api/src/main/java/cn/campusguard/AdminPeople.java) 增加人员查询、详情、变更预览、保存、微信待审队列和审核 6 项。区域与点位在 [AdminCatalog](../server/campus-api/src/main/java/cn/campusguard/AdminCatalog.java) 再增 11 项，[AdminStandards](../server/campus-api/src/main/java/cn/campusguard/AdminStandards.java) 增加标准与路线 8 项。W4 在 [AdminReports](../server/campus-api/src/main/java/cn/campusguard/AdminReports.java) 增加上报受理 7 项，[AdminOrders](../server/campus-api/src/main/java/cn/campusguard/AdminOrders.java) 增加工单调度 6 项、复查 1 项、合并与作废 3 项，[AdminApi](../server/campus-api/src/main/java/cn/campusguard/AdminApi.java) 增加统计 2 项，[AdminAudit](../server/campus-api/src/main/java/cn/campusguard/AdminAudit.java) 增加操作记录 1 项，管理端共 66 项。正式周历汇总暂未实施。使用 [Web 联调验证](../tools/verify-web.cjs) 检查权限与响应契约。
+W1 已实现 GET /csrf、POST /sessions、POST /sessions/logout、GET /me、GET /areas、GET /tasks 和 GET /tasks/{id}。登录使用表单，登录和退出成功为 204。W2 在 [AdminPlanning](../server/campus-api/src/main/java/cn/campusguard/AdminPlanning.java) 增加计划列表、详情、新建和编辑草稿、重复发布、暂停、恢复、未实查取消、人员与资源查询及重叠候选，共 14 项。W3 在 [AdminPeople](../server/campus-api/src/main/java/cn/campusguard/AdminPeople.java) 增加人员查询、详情、变更预览、保存、微信待审队列、审核、停用预览和确认共 8 项。区域与点位在 [AdminCatalog](../server/campus-api/src/main/java/cn/campusguard/AdminCatalog.java) 再增 11 项，[AdminStandards](../server/campus-api/src/main/java/cn/campusguard/AdminStandards.java) 增加标准与路线 8 项。W4 在 [AdminReports](../server/campus-api/src/main/java/cn/campusguard/AdminReports.java) 增加上报受理 7 项，[AdminOrders](../server/campus-api/src/main/java/cn/campusguard/AdminOrders.java) 增加工单调度 6 项、复查 1 项、合并与作废 3 项，[AdminApi](../server/campus-api/src/main/java/cn/campusguard/AdminApi.java) 增加统计 2 项，[AdminAudit](../server/campus-api/src/main/java/cn/campusguard/AdminAudit.java) 增加操作记录 1 项，管理端共 68 项。正式周历汇总暂未实施。使用 [Web 联调验证](../tools/verify-web.cjs) 检查权限与响应契约。
 
 ### 写入与错误处理
 
@@ -93,6 +93,7 @@ W1、W2 已启用 campus:task:read、campus:plan:read 和下表的计划写入�
 | campus:plan:create / campus:plan:publish / campus:plan:pause | 分别负责新建与编辑草稿、发布与恢复、暂停 | 建草稿者无发布权，核对后授权被收回 |
 | campus:task:cancel | 取消未实查任务 | 已实查任一点、范围只覆盖部分点位、版本落后 |
 | campus:people:read | 查询辖区人员、详情 | 人员账号试读班次，排班账号试读人员 |
+| campus:people:disable | 预览和确认停用普通档案，另需人员查询 | 撤权、越界、仍有待办、管理员及 Web 映射档案 |
 | campus:binding:review / campus:people:grant | 审核申请、维护岗位辖区分别授权 | 审核人尝试自行提权或授予超出自身管理范围的辖区 |
 | campus:point:read | 目录、点位和停用影响 | 跨区查看影响或标签 |
 | campus:area:edit / campus:point:edit | 在管理辖区新增下级区域、更名，点位建档、标定及启停 | 楼层下添加区域、失效版本、未完成事项阻断 |
@@ -196,7 +197,7 @@ GET /catalog/areas 按权限返回带编号、版本及可见父节点的区域�
 
 ### W3 人员与绑定审核验收
 
-GET /people 按姓名或档案 ID 分页，GET /people/{id} 仅展示辖区内授权。POST /people/{id}/preview 核对受影响班次、有效计划和工单。POST /people/{id}/grants 重新检查权限、版本和工作覆盖，阻断尚需移交的授权变更。GET /bindings 返回脱敏队列，POST /bindings/{id}/review 通过时须携带匹配档案编号及版本。写入使用 CSRF、请求号、版本和原因。详见[隔离回归](../tools/verify-people.cjs)。
+GET /people 按姓名或档案 ID 分页，GET /people/{id} 仅展示辖区内授权。POST /people/{id}/preview 核对受影响班次、有效计划和工单。POST /people/{id}/grants 重新检查权限、版本和工作覆盖，阻断尚需移交的授权变更。POST /people/{id}/disable-preview 和 POST /people/{id}/disable 均提交 version、reason、requestId。预览返回停用后失效的岗位及待移交编号。写入前锁定档案并重新核查，成功后清退会话、保留档案与审计快照。GET /bindings 返回脱敏队列，POST /bindings/{id}/review 通过时须携带匹配档案编号及版本。写入使用 CSRF、请求号、版本和原因。详见[隔离回归](../tools/verify-people.cjs)。
 
 ### W2 从草稿到手机的对账
 

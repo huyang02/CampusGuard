@@ -9,6 +9,7 @@ import {mutation} from './planning'
 const props=defineProps<{user:User}>()
 const emit=defineEmits<{expired:[message:string]}>()
 const canEdit=props.user.permissions.includes('campus:people:grant')
+const canDisable=props.user.permissions.includes('campus:people:disable')
 const canReview=props.user.permissions.includes('campus:binding:review')
 const roles={inspector:'巡检员',worker:'整改员',student:'师生',admin:'管理员'}
 const ordinary=['inspector','worker','student'] as const
@@ -20,12 +21,13 @@ type Application={id:string;number:string;version:number;areaId:string;createdAt
 type Impact={added:Grant[];removed:Grant[];tasks:string[];plans:string[];orders:string[]}
 const people=ref<Summary[]>([]),queue=ref<Application[]>([])
 const areas=ref<Area[]>([])
-const reviewing=ref(false),editing=ref(false),busy=ref(false),saving=ref(false)
+const reviewing=ref(false),editing=ref<'grant'|'disable'>(),busy=ref(false),saving=ref(false)
 const active=ref<Person>(),application=ref<Application>(),impact=ref<Impact>()
 const grants=ref<Grant[]>([])
 const page=ref(1),total=ref(0),size=10
 const search=ref(''),query=ref(''),error=ref(''),notice=ref(''),reason=ref('')
 const decision=ref<'approve'|'reject'>(),verified=ref(false)
+const disabling=computed(()=>editing.value==='disable')
 const blocked=computed(()=>!!impact.value && !!(impact.value.tasks.length+impact.value.orders.length+impact.value.plans.length))
 const send=mutation()
 let controller=new AbortController()
@@ -36,7 +38,8 @@ function areaName(id:string){
   return a?(parent?parent.name+' / ':'')+a.name:'#'+id
 }
 function clear(){
-  editing.value=verified.value=false
+  editing.value=undefined
+  verified.value=false
   decision.value=undefined
   impact.value=undefined
   reason.value=error.value=''
@@ -92,10 +95,10 @@ async function load(n=1,tab=reviewing.value,keep='',message=''){
   }catch(e){if(!signal.aborted)issue(e)}
   finally{if(!signal.aborted)busy.value=false}
 }
-function edit(){
+function edit(mode:'grant'|'disable'){
   clear()
   notice.value=''
-  editing.value=true
+  editing.value=mode
   grants.value=active.value!.grants.map(g=>({...g}))
 }
 function append(){
@@ -118,14 +121,15 @@ async function submit(){
       done='申请 #'+a.id+(approve?' 已通过，申请人可重新登录微信':' 已驳回')
     }else if(active.value&&editing.value){
       const p=active.value
-      const data={version:p.version,grants:grants.value,reason:reason.value.trim()}
+      const data={version:p.version,reason:reason.value.trim(),...(disabling.value?{}:{grants:grants.value})}
+      const base='/people/'+p.id
       if(!impact.value){
-        impact.value=await send<Impact>('/people/'+p.id+'/preview',data,signal)
+        impact.value=await send<Impact>(base+(disabling.value?'/disable-preview':'/preview'),data,signal)
         return
       }
-      if(blocked.value)return
-      await send('/people/'+p.id+'/grants',data,signal)
-      done='已更新 '+p.name+' 的岗位与辖区'
+      if(blocked.value||(disabling.value&&!verified.value))return
+      await send(base+(disabling.value?'/disable':'/grants'),data,signal)
+      done=disabling.value?'已停用 '+p.name+'，原会话已失效':'已更新 '+p.name+' 的岗位与辖区'
     }
   }catch(e){if(!signal.aborted)issue(e)}
   finally{
@@ -177,15 +181,18 @@ onUnmounted(()=>controller.abort())
       <template v-else-if="active">
         <small>档案 #{{active.id}}　·　{{active.number}}</small>
         <h2>{{active.name}}</h2>
-        <p v-if="!active.editable">受保护或跨辖区档案，仅展示本辖区的岗位。</p>
-        <p v-if="active.loginRole">独立学号账号，调整范围时须保留原登录岗位。</p>
+        <p v-if="active.binding==='disabled'" class="error">账号已停用，无法登录。以下岗位仅供回查。</p>
+        <p v-else-if="!active.editable">受保护或跨辖区档案，仅展示本辖区的岗位。</p>
+        <p v-if="active.loginRole&&active.editable">独立学号账号，调整范围时须保留原登录岗位。</p>
         <h3>岗位与辖区</h3>
         <div class="pair" v-for="g in active.grants" :key="g.role+g.areaId">
           <b>{{roles[g.role]}}</b><span>{{areaName(g.areaId)}}</span>
         </div>
-        <ElButton v-if="active.editable&&canEdit&&!editing" type="primary" @click="edit">调整授权</ElButton>
+        <ElButton v-if="active.editable&&canEdit&&!editing" type="primary" @click="edit('grant')">调整授权</ElButton>
+        <ElButton v-if="active.editable&&canDisable&&!editing" type="danger" plain @click="edit('disable')">停用账号</ElButton>
         <form v-if="editing" @submit.prevent="submit">
-          <fieldset v-if="!impact" :disabled="saving">
+          <p v-if="disabling" class="warning">停用后将立即结束当前登录，禁止再次登录。档案和业务记录保留，当前页面无法恢复账号。</p>
+          <fieldset v-if="!impact&&!disabling" :disabled="saving">
             <legend>调整后的岗位</legend>
             <div v-for="(g,i) in grants" :key="i" class="pair">
               <select v-model="g.role" :disabled="!!active.loginRole" aria-label="岗位">
@@ -198,24 +205,26 @@ onUnmounted(()=>controller.abort())
             </div>
             <ElButton :disabled="grants.length>=100" @click="append">添加岗位与辖区</ElButton>
           </fieldset>
-          <div v-else class="impact">
-            <h3>变更预览</h3>
+          <div v-if="impact" class="impact" :class="{warning:disabling||blocked}">
+            <h3>{{disabling?'停用影响':'变更预览'}}</h3>
             <p v-for="g in impact.added" :key="'a'+g.role+g.areaId">新增　{{roles[g.role]}} · {{areaName(g.areaId)}}</p>
-            <p v-for="g in impact.removed" :key="'r'+g.role+g.areaId">移除　{{roles[g.role]}} · {{areaName(g.areaId)}}</p>
+            <p v-for="g in impact.removed" :key="'r'+g.role+g.areaId">{{disabling?'失效':'移除'}}　{{roles[g.role]}} · {{areaName(g.areaId)}}</p>
             <div v-if="blocked" class="error">
               <b>请先处理以下事项后重新核对</b>
-              <p v-if="impact.tasks.length">未完成班次 #{{impact.tasks.join('、#')}}</p>
-              <p v-if="impact.plans.length">启用中计划 #{{impact.plans.join('、#')}}</p>
-              <p v-if="impact.orders.length">待处理工单 #{{impact.orders.join('、#')}}</p>
+              <p v-if="impact.tasks.length">请完成或移交未完成班次 #{{impact.tasks.join('、#')}}</p>
+              <p v-if="impact.plans.length">请暂停启用中计划 #{{impact.plans.join('、#')}}</p>
+              <p v-if="impact.orders.length">请处理或转派工单 #{{impact.orders.join('、#')}}</p>
             </div>
             <p v-else>没有需要先移交的任务、计划或工单。</p>
           </div>
-          <label>变更原因<textarea required maxlength="500" v-model="reason" :readonly="!!impact||saving"/></label>
+          <label>{{disabling?'停用原因':'变更原因'}}<textarea required maxlength="500" v-model="reason" :readonly="!!impact||saving"/></label>
+          <label v-if="disabling&&impact&&!blocked"><input type="checkbox" v-model="verified" :disabled="saving"> 已核对并确认停用 {{active.name}}（档案 #{{active.id}}）</label>
           <div class="actions">
             <ElButton :disabled="saving" @click="clear">取消</ElButton>
-            <ElButton v-if="impact" :disabled="saving" @click="impact=undefined;error=''">返回修改</ElButton>
-            <ElButton type="primary" native-type="submit" :loading="saving" :disabled="!grants.length||!reason.trim()||blocked">
-              {{impact?'确认保存':'预览变更'}}
+            <ElButton v-if="impact" :disabled="saving" @click="impact=undefined;verified=false;error=''">返回修改</ElButton>
+            <ElButton :type="disabling&&impact?'danger':'primary'" native-type="submit" :loading="saving"
+              :disabled="!grants.length||!reason.trim()||blocked||(disabling&&!!impact&&!verified)">
+              {{disabling?(impact?'确认停用':'检查停用影响'):(impact?'确认保存':'预览变更')}}
             </ElButton>
           </div>
         </form>
@@ -272,6 +281,7 @@ select,textarea{font:inherit;color:inherit;background:white;min-width:0;border-r
 select:nth-child(2){flex:1}
 textarea{margin-top:8px;display:block;width:100%;min-height:80px;resize:vertical}
 .impact,.result{margin-top:12px;padding:12px 18px;border-radius:14px;background:#eef7f1}
+.warning{background:#fff4eb;color:#893811;border-radius:12px;padding:12px 16px;line-height:1.6}
 .impact h3{margin-top:0}
 .profile .actions{flex-wrap:wrap;justify-content:flex-end;margin-top:16px}
 .actions .el-button+.el-button{margin-left:0}

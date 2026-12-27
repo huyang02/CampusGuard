@@ -63,6 +63,19 @@ class AdminPeople {
         return people.change(actor(who,session,"people:grant",true),id,input,true);
     }
 
+    @PostMapping("/people/{id}/disable-preview")
+    public Object disablePreview(@AuthenticationPrincipal Identity who,HttpSession session,@PathVariable long id,
+                                 @Valid @RequestBody PlanningInputs.Stop input) throws Exception {
+        return people.disable(actor(who,session,"people:disable",false),id,input,false);
+    }
+
+    @PostMapping("/people/{id}/disable")
+    @Transactional(isolation=Isolation.READ_COMMITTED,rollbackFor=Exception.class)
+    public Object disable(@AuthenticationPrincipal Identity who,HttpSession session,@PathVariable long id,
+                          @Valid @RequestBody PlanningInputs.Stop input) throws Exception {
+        return people.disable(actor(who,session,"people:disable",true),id,input,true);
+    }
+
     @GetMapping("/bindings")
     public Object queue(@AuthenticationPrincipal Identity who,HttpSession session,
             @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="20") int size) {

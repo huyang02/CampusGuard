@@ -35,7 +35,7 @@ class People {
           JOIN managed m ON m.id=g.area_id WHERE r.user_id=u.id)
         """;
     private static final String FULL="""
-        u.binding IN ('approved','unbound') AND u.sys_user_id IS NULL AND NOT EXISTS(
+        u.sys_user_id IS NULL AND NOT EXISTS(
           SELECT 1 FROM ci_account_role r LEFT JOIN ci_account_area g ON g.account_role_id=r.id
           LEFT JOIN managed m ON m.id=g.area_id
           WHERE r.user_id=u.id AND (r.role_code='admin' OR m.id IS NULL))
@@ -55,6 +55,10 @@ class People {
     }
 
     Person detail(long actor,long id) {
+        return detail(actor,id,false);
+    }
+
+    private Person detail(long actor,long id,boolean allowDisabledReplay) {
         var grants=sql.query(PointCatalog.SCOPE+"""
             SELECT r.role_code,g.area_id FROM ci_account_role r JOIN ci_account_area g ON g.account_role_id=r.id
             JOIN managed m ON m.id=g.area_id WHERE r.user_id=? ORDER BY r.role_code,g.area_id
@@ -64,7 +68,9 @@ class People {
             SELECT u.id,u.display_name,u.person_no,u.binding,u.version,
               IFNULL((SELECT p.login_role FROM ci_campus_password p WHERE p.user_id=u.id),''),
             """+FULL+VISIBLE+" AND u.id=?",(rs,n)->new Person(rs.getString(1),rs.getString(2),masked(rs.getString(3)),
-            rs.getString(4),rs.getInt(5),rs.getString(6),actor!=id&&rs.getBoolean(7),grants),actor,id);
+            rs.getString(4),rs.getInt(5),rs.getString(6),actor!=id&&rs.getBoolean(7)
+                &&(Set.of("approved","unbound").contains(rs.getString(4))
+                    ||allowDisabledReplay&&"disabled".equals(rs.getString(4))),grants),actor,id);
         if(people.isEmpty())throw denied();
         return people.get(0);
     }
@@ -83,17 +89,19 @@ class People {
         )
         """;
 
-    private List<String> missing(String next,String role,long id,String work){
-        return sql.queryForList(COVERAGE+" SELECT DISTINCT CAST(w.id AS CHAR) FROM ("+work+
-            ") w JOIN covered old ON old.area=w.area AND old.job=? AND old.stage=1 "+
+    private List<String> missing(String next,boolean disable,String role,long id,String work){
+        // A legacy assignment outside today's grants must block deactivation without disclosing its ID.
+        var ids=sql.queryForList(COVERAGE+" SELECT DISTINCT IF(old.area IS NULL,NULL,CAST(w.id AS CHAR)) FROM ("+work+
+            ") w "+(disable?"LEFT ":"")+"JOIN covered old ON old.area=w.area AND old.job=? AND old.stage=1 "+
             "LEFT JOIN covered c ON c.area=w.area AND c.job=old.job AND c.stage=2 WHERE c.area IS NULL ORDER BY 1",
             String.class,next,id,role);
+        if(ids.contains(null))throw new Problem(409,"WORK_PENDING","存在授权范围外的未移交工作，请联系上级管理员核对");
+        return ids;
     }
 
-    private Impact inspect(Person person,Change change) throws Exception {
+    private Impact inspect(Person person,long version,List<Grant> desired) throws Exception {
         if(!person.editable())throw denied();
-        if(person.version()!=change.version())throw stale();
-        var desired=change.grants();
+        if(person.version()!=version)throw stale();
         if(new HashSet<>(desired).size()!=desired.size())throw invalid("岗位和辖区不能重复");
         if(!person.loginRole().isEmpty()&&desired.stream().anyMatch(g->!person.loginRole().equals(g.role())))
             throw invalid("独立学号账号只能保留原登录岗位");
@@ -102,22 +110,57 @@ class People {
         if(added.isEmpty()&&removed.isEmpty())throw invalid("没有授权变更");
         long id=Long.parseLong(person.id());
         String stages=json.writeValueAsString(List.of(person.grants(),desired));
-        boolean inspector=removed.stream().anyMatch(g->g.role().equals("inspector"));
-        boolean worker=removed.stream().anyMatch(g->g.role().equals("worker"));
-        List<String> tasks=inspector?missing(stages,"inspector",id,"""
+        boolean disable=desired.isEmpty();
+        boolean inspector=disable||removed.stream().anyMatch(g->g.role().equals("inspector"));
+        boolean worker=disable||removed.stream().anyMatch(g->g.role().equals("worker"));
+        List<String> tasks=inspector?missing(stages,disable,"inspector",id,"""
             SELECT t.id,q.area_id AS area FROM ci_task t JOIN ci_task_point x ON x.task_id=t.id
             JOIN ci_point q ON q.id=x.point_id WHERE x.assignee_id=? AND x.status<>'inspected'
               AND t.status IN ('pending','in_progress')
             """):List.of();
-        List<String> plans=inspector?missing(stages,"inspector",id,"""
+        List<String> plans=inspector?missing(stages,disable,"inspector",id,"""
             SELECT id,area_id AS area FROM ci_plan WHERE owner_id=? AND status='active'
               AND end_date>=DATE(UTC_TIMESTAMP()+INTERVAL 8 HOUR)
             """):List.of();
-        List<String> orders=worker?missing(stages,"worker",id,"""
+        List<String> orders=worker?missing(stages,disable,"worker",id,"""
             SELECT w.id,q.area_id AS area FROM ci_work_order w JOIN ci_point q ON q.id=w.point_id
             WHERE w.assignee_id=? AND w.status IN ('assigned','review')
             """):List.of();
         return new Impact(added,removed,tasks,plans,orders);
+    }
+
+    private void requireHandedOver(Impact impact){
+        if(!impact.tasks().isEmpty()||!impact.plans().isEmpty()||!impact.orders().isEmpty())
+            throw new Problem(409,"WORK_PENDING","请先完成或移交任务、暂停受影响计划并处理工单，再重新核对");
+    }
+
+    Object disable(long actor,long id,PlanningInputs.Stop input,boolean save) throws Exception {
+        if(id==actor)throw denied();
+        if(save&&sql.queryForList("SELECT id FROM ci_account WHERE id=? FOR UPDATE",Long.class,id).isEmpty())throw denied();
+        var current=detail(actor,id,save);
+        if(!current.editable())throw denied();
+        String op="disablePerson/"+id;
+        String payload=json.writeValueAsString(input);
+        if(save){
+            Object prior=catalog.receipt(actor,op,input.requestId(),payload);
+            if(prior!=null)return prior;
+        }
+        if("disabled".equals(current.binding()))throw stale();
+        // Evaluate the loss of all effective access without deleting the grant history.
+        Impact impact=inspect(current,input.version(),List.of());
+        if(!save)return impact;
+        requireHandedOver(impact);
+        if(sql.update("""
+            UPDATE ci_account SET binding='disabled',version=version+1
+            WHERE id=? AND version=? AND binding IN ('approved','unbound') AND sys_user_id IS NULL
+            """,id,input.version())!=1)throw stale();
+        sql.update("""
+            UPDATE ci_login_event SET end_reason='expired',ended_at=LEAST(UTC_TIMESTAMP(3),expires_at)
+            WHERE active_user=?
+            """,id);
+        var result=Map.of("id",Long.toString(id),"version",input.version()+1,"status","disabled");
+        recordChange(actor,id,op,input.requestId(),payload,input.reason(),current.grants(),List.of(),result);
+        return result;
     }
 
     Object change(long actor,long id,Change input,boolean save) throws Exception {
@@ -133,10 +176,9 @@ class People {
             Object prior=catalog.receipt(actor,op,input.requestId(),payload);
             if(prior!=null)return prior;
         }
-        Impact impact=inspect(current,input);
+        Impact impact=inspect(current,input.version(),input.grants());
         if(!save)return impact;
-        if(!impact.tasks().isEmpty()||!impact.plans().isEmpty()||!impact.orders().isEmpty())
-            throw new Problem(409,"WORK_PENDING","请先完成或移交任务、暂停受影响计划并处理工单，再重新核对");
+        requireHandedOver(impact);
         if(sql.update("UPDATE ci_account SET version=version+1 WHERE id=? AND version=?",id,input.version())!=1)
             throw stale();
         for(Grant g:impact.removed()) {
@@ -160,12 +202,17 @@ class People {
             WHERE r.user_id=? AND g.id IS NULL
             """,id);
         var result=Map.of("id",Long.toString(id),"version",input.version()+1,"status","updated");
+        recordChange(actor,id,op,input.requestId(),payload,input.reason(),current.grants(),input.grants(),result);
+        return result;
+    }
+
+    private void recordChange(long actor,long id,String op,String requestId,String payload,String reason,
+                              List<Grant> before,List<Grant> after,Object result) throws Exception {
         sql.update("""
             INSERT INTO ci_request_log(user_id,operation,request_id,payload_summary,result_id,response_snapshot)
             VALUES(?,?,?,SHA2(?,256),?,JSON_OBJECT('response',CAST(? AS JSON),'reason',?,
                 'before',CAST(? AS JSON),'after',CAST(? AS JSON)))
-            """,actor,op,input.requestId(),payload,id,json.writeValueAsString(result),input.reason(),
-            json.writeValueAsString(current.grants()),json.writeValueAsString(input.grants()));
-        return result;
+            """,actor,op,requestId,payload,id,json.writeValueAsString(result),reason,
+            json.writeValueAsString(before),json.writeValueAsString(after));
     }
 }

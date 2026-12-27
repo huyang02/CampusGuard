@@ -33,6 +33,7 @@ module.exports=async function({call,run}){
     assert.doesNotMatch(JSON.stringify(data),/qrContent|snapshot|requestId|personNo|reason|payload|W3-00001|UNMATCHED/i)
   }
   const grants=await call('/audit?kind=person')
+  assert.ok(grants.items.some(x=>x.action==='disablePerson'&&x.before==='1'&&x.after==='0'))
   assert.ok(grants.items.some(x=>x.before==='1'&&x.after==='2'))
   const mixed=grants.items[0].objectId
   run("INSERT INTO ci_request_log(user_id,operation,request_id,payload_summary,result_id,response_snapshot) VALUES(5,'grantPerson/"+mixed+"','scope-test','fixture',"+mixed+",JSON_OBJECT('before',JSON_ARRAY(JSON_OBJECT('areaId','3')),'after',JSON_ARRAY(JSON_OBJECT('areaId','2'))))")

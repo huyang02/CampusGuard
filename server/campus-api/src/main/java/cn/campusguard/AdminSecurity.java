@@ -48,6 +48,7 @@ class AdminSecurity {
                 .requestMatchers(HttpMethod.POST,ROOT+"/plans",ROOT+"/plans/*/publish",ROOT+"/plans/*/pause",
                     ROOT+"/plans/*/draft",ROOT+"/plans/*/resume",
                     ROOT+"/tasks/*/cancel",ROOT+"/people/*/preview",ROOT+"/people/*/grants",
+                    ROOT+"/people/*/disable-preview",ROOT+"/people/*/disable",
                     ROOT+"/bindings/*/review",ROOT+"/areas",ROOT+"/areas/*/rename",ROOT+"/points",
                     ROOT+"/points/*/rename",ROOT+"/points/*/location",ROOT+"/points/*/disable",
                     ROOT+"/points/*/enable",ROOT+"/points/*/reissue",ROOT+"/templates",ROOT+"/templates/*/versions",

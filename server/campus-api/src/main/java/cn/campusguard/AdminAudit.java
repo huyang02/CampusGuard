@@ -58,15 +58,16 @@ class AdminAudit {
           FROM ci_binding b JOIN managed m ON m.id=b.organization_id
           WHERE b.status IN ('approved','rejected') AND b.reviewed_at IS NOT NULL
           UNION ALL
-          SELECT 'person',l.result_id,NULL,'receipt',l.id,l.created_at,l.user_id,'grantPerson',
+          SELECT 'person',l.result_id,NULL,'receipt',l.id,l.created_at,l.user_id,SUBSTRING_INDEX(l.operation,'/',1),
             JSON_LENGTH(l.response_snapshot,'$.before'),JSON_LENGTH(l.response_snapshot,'$.after'),NULL
           FROM ci_request_log l
           JOIN JSON_TABLE(JSON_MERGE_PRESERVE(l.response_snapshot->'$.before',l.response_snapshot->'$.after'),
               '$[*]' COLUMNS(area_key VARCHAR(64) PATH '$.areaId' NULL ON ERROR)) g
           JOIN managed m ON CAST(m.id AS CHAR)=g.area_key
-          WHERE l.operation=CONCAT('grantPerson/',l.result_id)
+          WHERE (l.operation=CONCAT('grantPerson/',l.result_id) AND JSON_LENGTH(l.response_snapshot,'$.after')>0
+              OR l.operation=CONCAT('disablePerson/',l.result_id) AND JSON_LENGTH(l.response_snapshot,'$.after')=0)
             AND JSON_TYPE(l.response_snapshot->'$.before')='ARRAY' AND JSON_LENGTH(l.response_snapshot,'$.before')>0
-            AND JSON_TYPE(l.response_snapshot->'$.after')='ARRAY' AND JSON_LENGTH(l.response_snapshot,'$.after')>0
+            AND JSON_TYPE(l.response_snapshot->'$.after')='ARRAY'
           GROUP BY l.id
           HAVING COUNT(*)=MAX(JSON_LENGTH(l.response_snapshot,'$.before')+JSON_LENGTH(l.response_snapshot,'$.after'))
           UNION ALL
