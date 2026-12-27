@@ -68,7 +68,7 @@ class AdminAudit {
             AND ((l.operation='createPerson' AND JSON_LENGTH(l.response_snapshot,'$.before')=0
                    AND JSON_LENGTH(l.response_snapshot,'$.after')>0)
               OR (JSON_LENGTH(l.response_snapshot,'$.before')>0 AND (
-                   l.operation=CONCAT('grantPerson/',l.result_id) AND JSON_LENGTH(l.response_snapshot,'$.after')>0
+                   (l.operation=CONCAT('grantPerson/',l.result_id) OR l.operation=CONCAT('acceptTransfer/',l.result_id)) AND JSON_LENGTH(l.response_snapshot,'$.after')>0
                 OR l.operation=CONCAT('disablePerson/',l.result_id) AND JSON_LENGTH(l.response_snapshot,'$.after')=0)))
           GROUP BY l.id
           HAVING COUNT(*)=MAX(JSON_LENGTH(l.response_snapshot,'$.before')+JSON_LENGTH(l.response_snapshot,'$.after'))

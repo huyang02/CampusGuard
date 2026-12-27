@@ -6,11 +6,14 @@ import {Search, Refresh} from '@element-plus/icons-vue'
 import {api,request,HttpError,type User,type Area,type Page} from './api'
 import {mutation} from './planning'
 import PersonCreate from './PersonCreate.vue'
+import PersonTransfers from './PersonTransfers.vue'
 
 const props=defineProps<{user:User}>()
 const emit=defineEmits<{expired:[message:string]}>()
 const canCreate=props.user.permissions.includes('campus:people:create')
 const creating=ref(false),creator=ref<InstanceType<typeof PersonCreate>>()
+const canTransfer=props.user.permissions.includes('campus:people:transfer')
+const transfers=ref(false),transferPanel=ref<InstanceType<typeof PersonTransfers>>()
 const canEdit=props.user.permissions.includes('campus:people:grant')
 const canDisable=props.user.permissions.includes('campus:people:disable')
 const canReview=props.user.permissions.includes('campus:binding:review')
@@ -24,12 +27,21 @@ type Application={id:string;number:string;version:number;areaId:string;createdAt
 type Impact={added:Grant[];removed:Grant[];tasks:string[];plans:string[];orders:string[]}
 const people=ref<Summary[]>([]),queue=ref<Application[]>([])
 const areas=ref<Area[]>([])
-const reviewing=ref(false),editing=ref<'grant'|'disable'>(),busy=ref(false),saving=ref(false)
+const reviewing=ref(false),editing=ref<'grant'|'disable'|'transfer'>(),busy=ref(false),saving=ref(false)
 const active=ref<Person>(),application=ref<Application>(),impact=ref<Impact>()
 const grants=ref<Grant[]>([])
 const page=ref(1),total=ref(0),size=10
 const search=ref(''),query=ref(''),error=ref(''),notice=ref(''),reason=ref('')
 const decision=ref<'approve'|'reject'>(),verified=ref(false)
+const moving=computed(()=>editing.value==='transfer')
+const eligible=computed(()=>{
+  const p=active.value
+  return canTransfer&&p?.editable&&p.binding==='approved'&&p.grants.every(g=>g.areaId===p.grants[0].areaId)
+    &&areas.value.some(a=>a.id===p.grants[0].areaId&&a.type==='building')
+})
+const targetId=ref(''),receiverId=ref('')
+type Preview={source:string;target:string;receiver:string;impact:Impact}
+const preview=ref<Preview>()
 const disabling=computed(()=>editing.value==='disable')
 const blocked=computed(()=>!!impact.value && !!(impact.value.tasks.length+impact.value.orders.length+impact.value.plans.length))
 const send=mutation()
@@ -42,6 +54,8 @@ function areaName(id:string){
 }
 function clear(){
   editing.value=undefined
+  targetId.value=receiverId.value=''
+  preview.value=undefined
   verified.value=false
   decision.value=undefined
   impact.value=undefined
@@ -55,6 +69,7 @@ function issue(e:unknown){
   }else error.value=e instanceof Error&&e.name==='Error'?e.message:'请求未完成，请重试'
 }
 function cancel(){
+  if(transfers.value&&!transferPanel.value?.canLeave())return false
   if(saving.value||creating.value&&!creator.value?.canLeave())return false
   creating.value=false
   if((editing.value||decision.value||reason.value)&&!confirm('放弃未保存的修改？'))return false
@@ -104,7 +119,7 @@ function created(id:string){
   search.value=query.value=id
   void load(1,false,id,'已建档 #'+id+'，等待本人微信申请绑定')
 }
-function edit(mode:'grant'|'disable'){
+function edit(mode:'grant'|'disable'|'transfer'){
   clear()
   notice.value=''
   editing.value=mode
@@ -133,13 +148,24 @@ async function submit(){
       done='申请 #'+a.id+(approve?' 已通过，申请人可重新登录微信':' 已驳回')
     }else if(active.value&&editing.value){
       const p=active.value
-      const data={version:p.version,reason:reason.value.trim(),...(disabling.value?{}:{grants:grants.value})}
+      const data={version:p.version,reason:reason.value.trim(),...(moving.value?
+        {targetId:targetId.value.trim(),receiverId:receiverId.value.trim()}:disabling.value?{}:{grants:grants.value})}
       const base='/people/'+p.id
       if(!impact.value){
+        if(moving.value){
+          preview.value=await send<Preview>(base+'/transfer-preview',data,signal)
+          impact.value=preview.value.impact
+          return
+        }
         impact.value=await send<Impact>(base+(disabling.value?'/disable-preview':'/preview'),data,signal)
         return
       }
-      if(blocked.value||(disabling.value&&!verified.value))return
+      if(blocked.value||((moving.value||disabling.value)&&!verified.value))return
+      if(moving.value){
+        const result=await send<{id:string}>(base+'/transfers',data,signal)
+        done='移交 #'+result.id+' 已发起，接收前岗位与辖区保持不变'
+        return
+      }
       await send(base+(disabling.value?'/disable':'/grants'),data,signal)
       done=disabling.value?'已停用 '+p.name+'，原会话已失效':'已更新 '+p.name+' 的岗位与辖区'
     }
@@ -160,17 +186,20 @@ onUnmounted(()=>controller.abort())
 <main class="shell personnel">
   <div class="titlebar">
     <div><h1>人员与授权</h1><p>{{user.grants.map(a=>a.areaName).join('、')}}</p></div>
-    <div v-if="!creating" class="actions">
+    <div v-if="!creating&&!transfers" class="actions">
       <ElButton :icon="Refresh" :disabled="busy||saving" @click="load(page,reviewing,active?.id)">刷新</ElButton>
       <ElButton v-if="canCreate" type="primary" :disabled="busy||saving" @click="cancel() && (creating=true)">新建档案</ElButton>
     </div>
   </div>
-  <PersonCreate v-if="creating" ref="creator" :areas="areas" :area-name="areaName"
+  <PersonTransfers v-if="transfers" ref="transferPanel" :user="user" :areas="areas"
+    @close="transfers=false;load(page,false,active?.id)" @expired="emit('expired',$event)"/>
+  <PersonCreate v-else-if="creating" ref="creator" :areas="areas" :area-name="areaName"
     @created="created" @close="cancel" @expired="emit('expired',$event)"/>
   <template v-else>
   <div class="panel bar">
     <nav>
       <button :aria-pressed="!reviewing" :disabled="busy||saving" @click="load(1,false)">人员档案</button>
+      <button v-if="canTransfer" :disabled="busy||saving" @click="cancel() && (transfers=true)">移交记录</button>
       <button v-if="canReview" :aria-pressed="reviewing" :disabled="busy||saving" @click="load(1,true)">绑定审核</button>
     </nav>
     <form v-if="!reviewing" class="actions" @submit.prevent="query=search.trim();load()">
@@ -207,10 +236,19 @@ onUnmounted(()=>controller.abort())
           <b>{{roles[g.role]}}</b><span>{{areaName(g.areaId)}}</span>
         </div>
         <ElButton v-if="active.editable&&canEdit&&!editing" type="primary" @click="edit('grant')">调整授权</ElButton>
+        <ElButton v-if="eligible&&!editing" @click="edit('transfer')">跨区移交</ElButton>
         <ElButton v-if="active.editable&&canDisable&&!editing" type="danger" plain @click="edit('disable')">停用账号</ElButton>
         <form v-if="editing" @submit.prevent="submit">
           <p v-if="disabling" class="warning">停用后将立即结束当前登录，禁止再次登录。档案和业务记录保留，当前页面无法恢复账号。</p>
-          <fieldset v-if="!impact&&!disabling" :disabled="saving">
+          <fieldset v-if="moving&&!impact" :disabled="saving">
+            <legend>移交到另一栋楼</legend>
+            <p>请接收人在「移交记录」查看并提供两个编号。7 天内接收后，全部岗位一起转入新楼栋。</p>
+            <div class="destination">
+              <label>接收人编号<input v-model="receiverId" inputmode="numeric" required pattern="[1-9][0-9]{0,18}" maxlength="19"></label>
+              <label>接收楼栋编号<input v-model="targetId" inputmode="numeric" required pattern="[1-9][0-9]{0,18}" maxlength="19"></label>
+            </div>
+          </fieldset>
+          <fieldset v-if="!impact&&!disabling&&!moving" :disabled="saving">
             <legend>调整后的岗位</legend>
             <p v-if="active.binding==='unbound'">待绑定档案的岗位共用同一个校区或楼栋，修改区域会同步到全部岗位。</p>
             <div v-for="(g,i) in grants" :key="i" class="pair">
@@ -225,9 +263,14 @@ onUnmounted(()=>controller.abort())
             <ElButton :disabled="grants.length>=100" @click="append">添加岗位与辖区</ElButton>
           </fieldset>
           <div v-if="impact" class="impact" :class="{warning:disabling||blocked}">
-            <h3>{{disabling?'停用影响':'变更预览'}}</h3>
+            <template v-if="moving&&preview">
+              <h3>{{preview.source}} → {{preview.target}}</h3>
+              <p>接收人 {{preview.receiver}} #{{receiverId}}　·　楼栋 #{{targetId}}</p>
+              <p>保留岗位　{{active.grants.map(g=>roles[g.role]).join('、')}}</p>
+            </template>
+            <h3 v-else>{{disabling?'停用影响':'变更预览'}}</h3>
             <p v-for="g in impact.added" :key="'a'+g.role+g.areaId">新增　{{roles[g.role]}} · {{areaName(g.areaId)}}</p>
-            <p v-for="g in impact.removed" :key="'r'+g.role+g.areaId">{{disabling?'失效':'移除'}}　{{roles[g.role]}} · {{areaName(g.areaId)}}</p>
+            <p v-for="g in moving?[]:impact.removed" :key="'r'+g.role+g.areaId">{{disabling?'失效':'移除'}}　{{roles[g.role]}} · {{areaName(g.areaId)}}</p>
             <div v-if="blocked" class="error">
               <b>请先处理以下事项后重新核对</b>
               <p v-if="impact.tasks.length">请完成或移交未完成班次 #{{impact.tasks.join('、#')}}</p>
@@ -236,14 +279,15 @@ onUnmounted(()=>controller.abort())
             </div>
             <p v-else>没有需要先移交的任务、计划或工单。</p>
           </div>
-          <label>{{disabling?'停用原因':'变更原因'}}<textarea required maxlength="500" v-model="reason" :readonly="!!impact||saving"/></label>
+          <label>{{moving?'移交原因':disabling?'停用原因':'变更原因'}}<textarea required maxlength="500" v-model="reason" :readonly="!!impact||saving"/></label>
+          <label v-if="moving&&impact&&!blocked"><input type="checkbox" v-model="verified" :disabled="saving"> 已核对 {{active.name}} 的移交楼栋和接收人</label>
           <label v-if="disabling&&impact&&!blocked"><input type="checkbox" v-model="verified" :disabled="saving"> 已核对并确认停用 {{active.name}}（档案 #{{active.id}}）</label>
           <div class="actions">
             <ElButton :disabled="saving" @click="clear">取消</ElButton>
             <ElButton v-if="impact" :disabled="saving" @click="impact=undefined;verified=false;error=''">返回修改</ElButton>
             <ElButton :type="disabling&&impact?'danger':'primary'" native-type="submit" :loading="saving"
-              :disabled="!grants.length||!reason.trim()||blocked||(disabling&&!!impact&&!verified)">
-              {{disabling?(impact?'确认停用':'检查停用影响'):(impact?'确认保存':'预览变更')}}
+              :disabled="!grants.length||!reason.trim()||blocked||((disabling||moving)&&!!impact&&!verified)">
+              {{moving?(impact?'确认发起':'核对移交'):disabling?(impact?'确认停用':'检查停用影响'):(impact?'确认保存':'预览变更')}}
             </ElButton>
           </div>
         </form>
@@ -297,7 +341,10 @@ h3,legend,label{font-size:14px;font-weight:600}
 fieldset{min-width:0;border:0;padding:0}
 legend{padding:0 0 10px}
 label{display:block;margin-top:16px}
-select,textarea{font:inherit;color:inherit;background:white;min-width:0;border-radius:10px;border:1px solid #ccd0d6;padding:10px}
+.destination{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr))}
+.destination input{display:block;margin-top:8px;width:100%}
+nav{flex-wrap:wrap}
+select,textarea,.destination input{font:inherit;color:inherit;background:white;min-width:0;border-radius:10px;border:1px solid #ccd0d6;padding:10px}
 select:nth-child(2){flex:1}
 textarea{margin-top:8px;display:block;width:100%;min-height:80px;resize:vertical}
 .impact,.result{margin-top:12px;padding:12px 18px;border-radius:14px;background:#eef7f1}
@@ -309,6 +356,9 @@ textarea{margin-top:8px;display:block;width:100%;min-height:80px;resize:vertical
 @media(max-width:800px){
   .columns{grid-template-columns:1fr}
   .profile{padding:16px}
+  nav button{padding:7px 8px}
+  .profile>.el-button+.el-button{margin-left:4px}
+  .profile>.el-button{padding:8px 10px}
   .directory>button{padding:10px 14px}
   .directory{max-height:320px;overflow:auto}
   .actions{min-width:0}

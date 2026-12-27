@@ -1,4 +1,10 @@
 .stats{max-width:1320px}
+.stats .titlebar{flex-wrap:wrap;gap:12px}
+.stat-actions{display:flex;flex-wrap:wrap;gap:8px}
+.stat-actions .el-button+.el-button{margin-left:0}
+.stat-actions .el-button--primary{--el-button-bg-color:#20252d;--el-button-border-color:#20252d;--el-button-hover-bg-color:#353b45;--el-button-hover-border-color:#353b45}
+.stat-message{font-size:14px;margin:10px 0 0}
+.stat-message[role=status]{color:#08796d}
 .stats button:not(.el-button),.stats input,.stats select{color:inherit;font:inherit;cursor:pointer}
 .stats .titlebar p{margin-top:3px;font-size:13px}
 .stats .el-button{border-radius:24px;height:36px}

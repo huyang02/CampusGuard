@@ -136,7 +136,7 @@ class People {
         return new Impact(added,removed,tasks,plans,orders);
     }
 
-    private void requireHandedOver(Impact impact){
+    void requireHandedOver(Impact impact){
         if(!impact.tasks().isEmpty()||!impact.plans().isEmpty()||!impact.orders().isEmpty())
             throw new Problem(409,"WORK_PENDING","请先完成或移交任务、暂停受影响计划并处理工单，再重新核对");
     }
@@ -224,7 +224,17 @@ class People {
         Impact impact=inspect(current,input.version(),input.grants());
         if(!save)return impact;
         requireHandedOver(impact);
-        if(sql.update("UPDATE ci_account SET version=version+1 WHERE id=? AND version=?",id,input.version())!=1)
+        return replace(actor,current,impact,input.grants(),op,input.requestId(),payload,input.reason(),"updated");
+    }
+
+    Impact departure(Person person,int version) throws Exception {
+        return inspect(person,version,List.of());
+    }
+
+    Object replace(long actor,Person current,Impact impact,List<Grant> desired,String op,String requestId,
+                   String payload,String reason,String status) throws Exception {
+        long id=Long.parseLong(current.id());
+        if(sql.update("UPDATE ci_account SET version=version+1 WHERE id=? AND version=?",id,current.version())!=1)
             throw stale();
         for(Grant g:impact.removed()) {
             sql.update("""
@@ -237,8 +247,8 @@ class People {
             DELETE r FROM ci_account_role r LEFT JOIN ci_account_area g ON g.account_role_id=r.id
             WHERE r.user_id=? AND g.id IS NULL
             """,id);
-        var result=Map.of("id",Long.toString(id),"version",input.version()+1,"status","updated");
-        recordChange(actor,id,op,input.requestId(),payload,input.reason(),current.grants(),input.grants(),result);
+        var result=Map.of("id",Long.toString(id),"version",current.version()+1,"status",status);
+        recordChange(actor,id,op,requestId,payload,reason,current.grants(),desired,result);
         return result;
     }
 
@@ -255,7 +265,7 @@ class People {
         }
     }
 
-    private void recordChange(long actor,long id,String op,String requestId,String payload,String reason,
+    void recordChange(long actor,long id,String op,String requestId,String payload,String reason,
                               List<Grant> before,List<Grant> after,Object result) throws Exception {
         sql.update("""
             INSERT INTO ci_request_log(user_id,operation,request_id,payload_summary,result_id,response_snapshot)

@@ -38,17 +38,18 @@ class AdminSecurity {
                 .requestMatchers(HttpMethod.GET,"/admin/**",ROOT+"/csrf").permitAll()
                 .requestMatchers(HttpMethod.GET,ROOT+"/me",ROOT+"/areas",ROOT+"/tasks",ROOT+"/tasks/*",
                     ROOT+"/plans",ROOT+"/plans/*",ROOT+"/plans/*/overlaps",ROOT+"/points",ROOT+"/templates",
-                    ROOT+"/routes",ROOT+"/routes/*",ROOT+"/assignees",ROOT+"/people",ROOT+"/people/*",ROOT+"/bindings",
+                    ROOT+"/routes",ROOT+"/routes/*",ROOT+"/assignees",ROOT+"/people",ROOT+"/people/*",ROOT+"/transfers",ROOT+"/bindings",
                     ROOT+"/catalog/areas",ROOT+"/points/*/impact",ROOT+"/points/*/label",
                     ROOT+"/templates/*/versions",ROOT+"/routes/*/versions",ROOT+"/template-versions",
                     ROOT+"/reports",ROOT+"/reports/*",ROOT+"/reports/*/candidates",ROOT+"/reports/*/files/*",
                     ROOT+"/orders",ROOT+"/orders/*",ROOT+"/orders/*/workers",ROOT+"/orders/*/files/*",
                     ROOT+"/orders/*/merge-targets",ROOT+"/statistics/overview",ROOT+"/statistics/details",ROOT+"/audit")
                     .hasAuthority("campus:admin:session")
-                .requestMatchers(HttpMethod.POST,ROOT+"/plans",ROOT+"/plans/*/publish",ROOT+"/plans/*/pause",
+                .requestMatchers(HttpMethod.POST,ROOT+"/statistics/export",ROOT+"/plans",ROOT+"/plans/*/publish",ROOT+"/plans/*/pause",
                     ROOT+"/plans/*/draft",ROOT+"/plans/*/resume",
                     ROOT+"/tasks/*/cancel",ROOT+"/people",ROOT+"/people/*/preview",ROOT+"/people/*/grants",
                     ROOT+"/people/*/disable-preview",ROOT+"/people/*/disable",
+                    ROOT+"/people/*/transfer-preview",ROOT+"/people/*/transfers",ROOT+"/transfers/*/decision",
                     ROOT+"/bindings/*/review",ROOT+"/areas",ROOT+"/areas/*/rename",ROOT+"/points",
                     ROOT+"/points/*/rename",ROOT+"/points/*/location",ROOT+"/points/*/disable",
                     ROOT+"/points/*/enable",ROOT+"/points/*/reissue",ROOT+"/templates",ROOT+"/templates/*/versions",

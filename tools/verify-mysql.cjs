@@ -606,6 +606,7 @@ async function checkCampus({work,password,port,start,run,delay}) {
       run(read('sql/22_people_grants.sql').replaceAll('campus_guard.ci_','campuscheck.ci_'))
       run(read('sql/23_catalog_grants.sql').replaceAll('campus_guard.ci_','campuscheck.ci_'))
       run(read('sql/24_plan_edit_grants.sql').replaceAll('campus_guard.ci_','campuscheck.ci_'))
+      run(read('sql/27_people_transfer.sql').replaceAll('campus_guard.ci_','campuscheck.ci_'))
       checkWebRestore=await require('./verify-web.cjs')({url,run,request,m,i,wxLogin,student:await login('S1'),login,subscribe,sent})
     }
     assert.equal((await request('/tasks/600',m)).total,1)

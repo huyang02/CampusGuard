@@ -95,7 +95,7 @@ module.exports=async function({work,run,query,read,client,opts,password,bootApi,
   restored(fs.readFileSync(sqlFile,'utf8'))
   for(const {key} of files)fs.copyFileSync(path.join(backup,key),path.join(target,key))
   const tables=run('SHOW TABLES').split('\n')
-  assert.equal(tables.filter(t=>t.startsWith('ci_')).length,32,'30 initial + 2 route tables')
+  assert.equal(tables.filter(t=>t.startsWith('ci_')).length,33,'30 initial + 2 route tables + personnel transfers')
   assert.equal(tables.filter(t=>t.startsWith('sys_')).length,5,'Web authorization tables')
   assert.deepEqual(restored('SHOW TABLES').split('\n'),tables)
   assert.equal(schemaAndRows(dump('campusrestore')),schemaAndRows(data),'restored schema and data')

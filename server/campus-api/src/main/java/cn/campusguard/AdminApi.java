@@ -3,6 +3,10 @@ package cn.campusguard;
 import cn.campusguard.AdminAccounts.Identity;
 import cn.campusguard.MobileApi.Problem;
 import jakarta.servlet.http.HttpSession;
+import jakarta.validation.Valid;
+import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Map;
@@ -63,6 +67,20 @@ class AdminApi {
         return statistics.overview(who.account(),areaId,from,to,asOf);
     }
 
+    @PostMapping("/statistics/export")
+    public ResponseEntity<byte[]> export(@AuthenticationPrincipal Identity who,HttpSession session,
+            @Valid @RequestBody Statistics.Export input) throws java.io.IOException {
+        var rights=me(who,session).permissions();
+        if(!rights.contains("campus:statistics:read")||!rights.contains("campus:statistics:export"))
+            throw new Problem(403,"PERMISSION_REQUIRED","没有统计汇总导出权限");
+        byte[] file=statistics.export(who.account(),input);
+        String name="campusguard-"+input.areaId()+"-"+input.from()+"-"+input.to()+".xlsx";
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+            .header("Content-Disposition","attachment; filename=\""+name+"\"")
+            .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+            .body(file);
+    }
+
     @GetMapping("/statistics/details")
     public Object breakdown(@AuthenticationPrincipal Identity who,HttpSession session,
             @RequestParam long areaId,@RequestParam LocalDate from,@RequestParam LocalDate to,
@@ -77,11 +95,11 @@ class AdminApi {
             @RequestParam LocalDate from,@RequestParam LocalDate to,
             @RequestParam(required=false) String status,@RequestParam(required=false) Long areaId,
             @RequestParam(required=false) Boolean overdue,@RequestParam(defaultValue="1") int page,
-            @RequestParam(defaultValue="20") int size) {
+            @RequestParam(defaultValue="20") int size,@RequestParam(defaultValue="false") boolean withAssignees) {
         require(who,session,"task:read");
         if(to.isAfter(from.plusDays(30))) throw new Problem(422,"INVALID_WINDOW","最多查询 31 天");
         if(areaId!=null) catalog.requireArea(who.account(),areaId);
-        return tasks.list(who.account(),"admin",page,size,from,to,status,areaId,overdue);
+        return tasks.list(who.account(),"admin",page,size,from,to,status,areaId,overdue,withAssignees);
     }
 
     @GetMapping("/tasks/{id}")

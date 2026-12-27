@@ -68,6 +68,11 @@ class AdminAccounts implements AuthenticationProvider {
             List.of(new SimpleGrantedAuthority("campus:admin:session")));
     }
 
+    Profile profileForAccount(long account) {
+        var users=sql.queryForList("SELECT sys_user_id FROM ci_account WHERE id=? AND sys_user_id IS NOT NULL",Long.class,account);
+        return users.size()==1?profile(new Identity(users.get(0),account)):null;
+    }
+
     Profile profile(Identity who) {
         var names=sql.queryForList("SELECT c.display_name "+ACCESS+" AND u.user_id=? AND c.id=?",
             String.class,who.user(),who.account());
@@ -79,12 +84,12 @@ class AdminAccounts implements AuthenticationProvider {
             WHERE ur.user_id=? AND r.status='0' AND r.del_flag='0' AND m.status='0'
               AND m.perms IN ('campus:task:read','campus:plan:read','campus:plan:create',
                               'campus:plan:publish','campus:plan:pause','campus:task:cancel',
-                              'campus:people:read','campus:people:create','campus:people:grant','campus:people:disable','campus:binding:review',
+                              'campus:people:read','campus:people:create','campus:people:grant','campus:people:disable','campus:people:transfer','campus:binding:review',
                               'campus:point:read','campus:area:edit','campus:point:edit','campus:point:print','campus:point:reissue',
                               'campus:standard:read','campus:standard:publish','campus:route:publish','campus:route:retire',
                               'campus:report:read','campus:report:evidence','campus:report:decide',
                               'campus:order:read','campus:order:evidence','campus:order:assign','campus:order:transfer','campus:order:review',
-                              'campus:order:merge','campus:order:void','campus:statistics:read','campus:audit:read')
+                              'campus:order:merge','campus:order:void','campus:statistics:read','campus:statistics:export','campus:audit:read')
             ORDER BY m.perms
             """,String.class,who.user());
         if(grants.isEmpty()||Collections.disjoint(permissions,List.of("campus:task:read","campus:people:read","campus:point:read","campus:standard:read","campus:report:read","campus:order:read","campus:statistics:read","campus:audit:read"))) return null;

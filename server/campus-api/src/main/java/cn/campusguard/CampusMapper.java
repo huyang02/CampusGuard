@@ -31,7 +31,7 @@ public interface CampusMapper {
     boolean campusAdmin(long id);
 
     record Filter(long user, String role, LocalDate from, LocalDate to, String status,
-                  Long areaId, Boolean overdue, Long id, long offset, int size) {}
+                  Long areaId, Boolean overdue, Long id, long offset, int size, boolean withAssignees) {}
 
     long count(Filter filter);
     List<Map<String,Object>> tasks(Filter filter);

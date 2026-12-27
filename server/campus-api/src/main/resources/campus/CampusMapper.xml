@@ -35,11 +35,15 @@
       t.shift_key AS shiftKey,CAST(t.area_id AS CHAR) AS areaId,
       (SELECT a.name FROM ci_area a WHERE a.id=t.area_id) AS areaName,
       MAX(rv.name) AS routeName,
+      <if test="withAssignees">
+        JSON_OBJECTAGG(p.seq,JSON_ARRAY(CAST(p.assignee_id AS CHAR),worker.display_name)) AS assigneeStops,
+      </if>
       JSON_OBJECTAGG(p.seq,CASE WHEN a.kind='building' THEN a.name WHEN b.kind='building' THEN b.name END) AS buildingStops,
       DATE_FORMAT(t.start_at,'%Y-%m-%dT%H:%i:%sZ') AS startAt,
       DATE_FORMAT(t.due_at,'%Y-%m-%dT%H:%i:%sZ') AS dueAt,t.status,
       SUM(p.status='inspected') AS checked,COUNT(*) AS total,(<include refid="late"/>) AS overdue
     FROM visible v JOIN ci_task_point p ON p.id=v.id JOIN ci_task t ON t.id=p.task_id
+    <if test="withAssignees">JOIN ci_account worker ON worker.id=p.assignee_id</if>
     JOIN ci_plan plan ON plan.id=t.plan_id
     LEFT JOIN ci_route_revision rv ON rv.route_id=plan.route_id AND rv.revision=plan.route_version
     JOIN ci_point q ON q.id=p.point_id

@@ -62,7 +62,7 @@ public class Verification {
         var row=sql.queryForMap("SELECT point_id,version FROM ci_task_point WHERE id=? FOR UPDATE",id);
         long physical=((Number)row.get("point_id")).longValue();
         long qr=sql.queryForObject("SELECT qr_version FROM ci_point WHERE id=? FOR UPDATE",Long.class,physical);
-        var filter=new Filter(actor,role,null,null,null,null,null,task,0,1);
+        var filter=new Filter(actor,role,null,null,null,null,null,task,0,1,false);
         var target=db.points(filter).stream().filter(p->String.valueOf(id).equals(p.get("id")))
             .findFirst().orElseThrow(()->new Problem(403,"OUT_OF_SCOPE","没有该点位的操作权限"));
         return new LockedPoint(task,physical,qr,((Number)row.get("version")).longValue(),filter,target);

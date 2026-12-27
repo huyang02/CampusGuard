@@ -9,7 +9,7 @@ export type Page<T> = {items:T[]; total:number; page:number}
 export type Task = {
   id:string; version:number; serviceDate:string; shiftKey:string; startAt:string; dueAt:string
   areaName:string; routeName?:string; buildingNames:string[]
-  total:number; checked:number; overdue:boolean
+  assigneeNames?:string[]; total:number; checked:number; overdue:boolean
   status:'pending'|'in_progress'|'cancelled'|'completed'
 }
 export type Point = {
@@ -24,7 +24,7 @@ export class HttpError extends Error {
   constructor(readonly status:number, message:string){ super(message) }
 }
 
-export async function request<T>(route:string, options:RequestInit={}):Promise<T> {
+export async function response(route:string, options:RequestInit={}):Promise<Response> {
   const res = await fetch('/api/admin/v1'+route, {...options, cache:'no-store', credentials:'same-origin',
     signal:options.signal ? AbortSignal.any([options.signal,AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000)})
   if(!res.ok){
@@ -35,6 +35,11 @@ export async function request<T>(route:string, options:RequestInit={}):Promise<T
     const detail=[403,404,409,422].includes(res.status)?await res.json().catch(()=>null):null
     throw new HttpError(res.status,detail?.message||msg)
   }
+  return res
+}
+
+export async function request<T>(route:string, options:RequestInit={}):Promise<T> {
+  const res=await response(route,options)
   return res.status===204 ? undefined as T : res.json()
 }
 

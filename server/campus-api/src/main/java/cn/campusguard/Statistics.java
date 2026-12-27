@@ -1,6 +1,7 @@
 package cn.campusguard;
 
 import cn.campusguard.MobileApi.Problem;
+import jakarta.validation.constraints.*;
 import java.time.*;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
@@ -90,11 +91,35 @@ public class Statistics {
         return args;
     }
 
-    public Object overview(long actor,long area,LocalDate from,LocalDate to,Instant asOf){
+    public Map<String,Object> overview(long actor,long area,LocalDate from,LocalDate to,Instant asOf){
         Instant cut=(asOf==null?Instant.now():asOf).truncatedTo(ChronoUnit.MILLIS);
         var row=sql.queryForMap(COUNTS,params(actor,area,from,to,cut));
         row.put("asOf",cut);
         return row;
+    }
+
+    public record Export(@NotNull @Pattern(regexp="[1-9][0-9]{0,18}") String areaId,
+                         @NotNull LocalDate from,@NotNull LocalDate to,@NotNull Instant asOf,
+                         @NotNull @Size(min=9,max=9) Map<String,@NotNull @PositiveOrZero Long> counts) {}
+
+    public byte[] export(long actor,Export input) throws java.io.IOException {
+        long area=Long.parseLong(input.areaId());
+        var summary=overview(actor,area,input.from(),input.to(),input.asOf());
+        var checked=new LinkedHashMap<String,Long>();
+        for(Metric metric:Metric.values()){
+            String key=metric.name();
+            if(!input.counts().containsKey(key))throw invalid();
+            long actual=((Number)summary.get(key)).longValue();
+            if(actual!=input.counts().get(key))
+                throw new Problem(409,"STATISTICS_CHANGED","统计结果已变化，请更新统计后重新导出");
+            checked.put(key,actual);
+        }
+        String name=sql.getJdbcTemplate().queryForObject(PointCatalog.SCOPE+"""
+            SELECT CONCAT(COALESCE(CONCAT(p.name,' · '),''),a.name) FROM ci_area a
+            LEFT JOIN ci_area p ON p.id=a.parent_id AND p.id IN (SELECT id FROM managed)
+            WHERE a.id=?
+            """,String.class,actor,area);
+        return StatisticsWorkbook.write(name,input,checked);
     }
 
     public Object details(long actor,long area,LocalDate from,LocalDate to,Instant asOf,String name,int page,int size){

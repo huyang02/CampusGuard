@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "CampusGuard 本机管理端",
-    "version": "1.13.0"
+    "version": "1.16.0"
   },
   "servers": [
     {
@@ -853,6 +853,409 @@
             "maxLength": 500
           }
         }
+      },
+      "PersonTransferInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "targetId": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "receiverId": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "requestId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "version",
+          "targetId",
+          "receiverId",
+          "reason",
+          "requestId"
+        ]
+      },
+      "TransferDecision": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "accept",
+              "reject",
+              "withdraw"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "requestId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "action",
+          "reason",
+          "requestId"
+        ]
+      },
+      "TransferPreview": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "receiver": {
+            "type": "string"
+          },
+          "impact": {
+            "$ref": "#/components/schemas/GrantImpact"
+          }
+        },
+        "required": [
+          "source",
+          "target",
+          "receiver",
+          "impact"
+        ]
+      },
+      "TransferStarted": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ]
+      },
+      "TransferResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "accepted",
+              "rejected",
+              "withdrawn"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "status"
+        ]
+      },
+      "TransferItem": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "personId": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "senderId": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "receiverId": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "source": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "student",
+                "worker",
+                "inspector"
+              ]
+            }
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "accepted",
+              "withdrawn",
+              "rejected",
+              "expired",
+              "stale"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "decisionReason": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "personId",
+          "name",
+          "senderId",
+          "receiverId",
+          "source",
+          "target",
+          "roles",
+          "state",
+          "reason",
+          "decisionReason",
+          "createdAt"
+        ]
+      },
+      "StatisticsExportInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "areaId": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "counts": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "dueTasks": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "completedTasks": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "onTimeTasks": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "missedPoints": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "validOrders": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "closedOrders": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "overdueOrders": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "outstandingPoints": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "unassignedOrders": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "dueTasks",
+              "completedTasks",
+              "onTimeTasks",
+              "missedPoints",
+              "validOrders",
+              "closedOrders",
+              "overdueOrders",
+              "outstandingPoints",
+              "unassignedOrders"
+            ]
+          }
+        },
+        "required": [
+          "areaId",
+          "from",
+          "to",
+          "asOf",
+          "counts"
+        ]
+      },
+      "WeekTask": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20,
+            "pattern": "^[1-9][0-9]{0,19}$"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "serviceDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "shiftKey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "\\S"
+          },
+          "areaId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20,
+            "pattern": "^[1-9][0-9]{0,19}$"
+          },
+          "startAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dueAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "in_progress",
+              "completed",
+              "cancelled"
+            ]
+          },
+          "checked": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "areaName": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1
+          },
+          "routeName": {
+            "type": "string",
+            "description": "排班时引用的路线版本名称，直接配置点位的班次可省略"
+          },
+          "buildingNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "当前范围可见的楼栋，按首次到达顺序去重"
+          },
+          "assigneeNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "按可见点位顺序排列，按执行人账号去重，同名人员分别保留"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "serviceDate",
+          "shiftKey",
+          "areaId",
+          "startAt",
+          "dueAt",
+          "status",
+          "checked",
+          "total",
+          "overdue",
+          "areaName",
+          "assigneeNames"
+        ]
       }
     }
   },
@@ -1260,6 +1663,15 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "withAssignees",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "description": "为周历返回辖区内点位执行人姓名摘要。缺省保持原班次结构。"
           }
         ],
         "responses": {
@@ -1273,7 +1685,14 @@
                     "items": {
                       "type": "array",
                       "items": {
-                        "$ref": "./openapi.json#/components/schemas/TaskSummary"
+                        "oneOf": [
+                          {
+                            "$ref": "./openapi.json#/components/schemas/TaskSummary"
+                          },
+                          {
+                            "$ref": "#/components/schemas/WeekTask"
+                          }
+                        ]
                       }
                     },
                     "page": {
@@ -6029,6 +6448,333 @@
           }
         },
         "description": "需要 campus:people:read 和 campus:people:disable。只允许管理完整辖区内的普通档案，保留历史岗位记录。预览中的 removed 表示停用后失效的授权。"
+      }
+    },
+    "/people/{id}/transfer-preview": {
+      "post": {
+        "operationId": "previewPersonTransfer",
+        "summary": "核对接收人、楼栋和未移交工作",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferPreview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "会话失效"
+          },
+          "403": {
+            "description": "权限不足"
+          },
+          "409": {
+            "description": "版本、授权或移交冲突"
+          },
+          "422": {
+            "description": "参数无效"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonTransferInput"
+              }
+            }
+          }
+        },
+        "description": "需要 campus:people:read 与 campus:people:transfer。双方须为不同的 Web 管理员，各自覆盖对应楼栋。"
+      }
+    },
+    "/people/{id}/transfers": {
+      "post": {
+        "operationId": "startPersonTransfer",
+        "summary": "发起七天有效的移交，返回移交编号",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferStarted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "会话失效"
+          },
+          "403": {
+            "description": "权限不足"
+          },
+          "409": {
+            "description": "版本、授权或移交冲突"
+          },
+          "422": {
+            "description": "参数无效"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonTransferInput"
+              }
+            }
+          }
+        },
+        "description": "需要 campus:people:read 与 campus:people:transfer。双方须为不同的 Web 管理员，各自覆盖对应楼栋。"
+      }
+    },
+    "/transfers/{id}/decision": {
+      "post": {
+        "operationId": "decidePersonTransfer",
+        "summary": "接收、拒绝或撤回指定移交，返回人员编号、版本及处理结果",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[1-9][0-9]{0,18}$"
+            }
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "会话失效"
+          },
+          "403": {
+            "description": "权限不足"
+          },
+          "409": {
+            "description": "版本、授权或移交冲突"
+          },
+          "422": {
+            "description": "参数无效"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferDecision"
+              }
+            }
+          }
+        },
+        "description": "需要 campus:people:read 与 campus:people:transfer。双方须为不同的 Web 管理员，各自覆盖对应楼栋。"
+      }
+    },
+    "/transfers": {
+      "get": {
+        "operationId": "listPersonTransfers",
+        "summary": "按本人和辖区查看移交记录，待接收优先",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/TransferItem"
+                      }
+                    },
+                    "page": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "page",
+                    "total"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "会话失效"
+          },
+          "403": {
+            "description": "权限不足"
+          },
+          "409": {
+            "description": "版本、授权或移交冲突"
+          },
+          "422": {
+            "description": "参数无效"
+          }
+        },
+        "description": "需要 campus:people:read 与 campus:people:transfer。双方须为不同的 Web 管理员，各自覆盖对应楼栋。"
+      }
+    },
+    "/statistics/export": {
+      "post": {
+        "operationId": "exportStatistics",
+        "summary": "下载当前统计汇总 Excel 文件",
+        "parameters": [
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Excel 汇总文件，不缓存",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "会话失效"
+          },
+          "403": {
+            "description": "权限不足"
+          },
+          "409": {
+            "description": "统计结果已变化，需更新概览"
+          },
+          "422": {
+            "description": "参数无效"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatisticsExportInput"
+              }
+            }
+          }
+        },
+        "description": "需 campus:statistics:read 和 campus:statistics:export。使用概览的统计时点及九项计数核对。重算结果不一致时返回 409。文件仅含辖区、日期、统计时点、计数、比率和口径。"
       }
     }
   }

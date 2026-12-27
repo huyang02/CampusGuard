@@ -11,6 +11,7 @@ if ($ProfileName -eq 'audit') {
   $nameHex = 'e7bb9fe8aea1e6b58be8af95e59198'
   $menus = [ordered]@{
     'campus:statistics:read'='Read statistics and metric records'
+    'campus:statistics:export'='Export scoped statistics summary'
   }
 } elseif ($ProfileName -eq 'resolution') {
   $nameHex = 'e5b7a5e58d95e5a484e7bdaee6b58be8af95e59198'

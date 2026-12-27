@@ -27,11 +27,14 @@ module.exports=async function verifyWeb({url,run,request,m,i,wxLogin,student,log
       assert.match(next,/SameSite=Strict/i)
       cookie=next.split(';')[0]
     }
-    assert.ok([].concat(status).includes(r.status),route+' returned '+r.status)
+    assert.ok([].concat(status).includes(r.status),route+' returned '+r.status+', expected '+status)
     status=r.status
     const type=r.headers.get('content-type')?.split(';')[0]
-    if(type?.startsWith('image/'))assert.match(r.headers.get('cache-control'),/no-store/)
-    const data=status===200?(type?.startsWith('image/')?{type,bytes:Buffer.from(await r.arrayBuffer())}:await r.json()):undefined
+    const workbook=type==='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    if(workbook)assert.match(r.headers.get('content-disposition'),/^attachment; filename="campusguard-[0-9-]+\.xlsx"$/)
+    const binary=workbook||type?.startsWith('image/')
+    if(binary)assert.match(r.headers.get('cache-control'),/no-store/)
+    const data=status===200?(binary?{type,bytes:Buffer.from(await r.arrayBuffer())}:await r.json()):undefined
     if(r.ok)contract?.check(route,status,data,body?'post':'get')
     return data
   }
@@ -55,6 +58,10 @@ module.exports=async function verifyWeb({url,run,request,m,i,wxLogin,student,log
   await call(tasks+'&areaId=3',403)
   await call('/tasks/600',403)
   await call('/tasks?from=2026-01-01&to=2026-02-01',422)
+  const detailed=await call(tasks+'&withAssignees=true')
+  assert.deepEqual(detailed.items.find(t=>t.id==='300').assigneeNames,['林澈','贺明'])
+  assert.deepEqual(detailed.items.map(({assigneeNames,...rest})=>rest),mobile.items)
+  assert.equal((await request(tasks+'&scope=managed&withAssignees=true',m)).items.some(t=>t.assigneeNames),false)
   const detail=await call('/tasks/300')
   assert.equal(detail.points.length,3)
   assert.equal(detail.points[2].assigneeId,'2')
@@ -62,6 +69,13 @@ module.exports=async function verifyWeb({url,run,request,m,i,wxLogin,student,log
   await csrf()
   await require('./verify-planning.cjs')({run,call,request,m,i})
   await require('./verify-people.cjs')({run,call,request,wxLogin})
+  async function asOperator(username){
+    await call('/sessions/logout',204,new URLSearchParams())
+    await csrf()
+    await call('/sessions',204,new URLSearchParams({username,password}))
+    await csrf()
+  }
+  await require('./verify-transfers.cjs')({run,call,asOperator,request,wxLogin})
   await require('./verify-catalog.cjs')({call,run,request,m})
   await require('./verify-standards.cjs')({call,run,request,i})
   const {submit,upload}=await require('./verify-intake.cjs')({url,run,request,call,student})
@@ -70,6 +84,7 @@ module.exports=async function verifyWeb({url,run,request,m,i,wxLogin,student,log
   await require('./verify-resolution.cjs')({call,run,submit,request,student})
   await require('./verify-statistics.cjs')({call,run,request,m})
   await require('./verify-audit.cjs')({call,run})
+  await require('./verify-week.cjs')({run,call,url,password})
   if(process.argv.includes('--joint'))await require('./verify-joint.cjs')({url,call,run,inspector:i,worker:await mobileLogin('W1'),subscribe,sent})
   await call('/sessions/logout',204,new URLSearchParams())
   await call('/me',401)

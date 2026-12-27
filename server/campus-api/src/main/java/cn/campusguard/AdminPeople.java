@@ -19,13 +19,15 @@ class AdminPeople {
     private final AdminApi admin;
     private final Bindings bindings;
     private final People people;
+    private final PersonTransfers transfers;
     private final PointCatalog catalog;
     private final JdbcTemplate sql;
 
-    AdminPeople(AdminApi admin,Bindings bindings,People people,PointCatalog catalog,JdbcTemplate sql) {
+    AdminPeople(AdminApi admin,Bindings bindings,People people,PersonTransfers transfers,PointCatalog catalog,JdbcTemplate sql) {
         this.admin=admin;
         this.bindings=bindings;
         this.people=people;
+        this.transfers=transfers;
         this.catalog=catalog;
         this.sql=sql;
     }
@@ -81,6 +83,32 @@ class AdminPeople {
     public Object disable(@AuthenticationPrincipal Identity who,HttpSession session,@PathVariable long id,
                           @Valid @RequestBody PlanningInputs.Stop input) throws Exception {
         return people.disable(actor(who,session,"people:disable",true),id,input,true);
+    }
+
+    @PostMapping("/people/{id}/transfer-preview")
+    public Object previewTransfer(@AuthenticationPrincipal Identity who,HttpSession session,@PathVariable long id,
+                                  @Valid @RequestBody PersonTransfers.Start input) throws Exception {
+        return transfers.start(actor(who,session,"people:transfer",false),id,input,false);
+    }
+
+    @PostMapping("/people/{id}/transfers")
+    @Transactional(isolation=Isolation.READ_COMMITTED,rollbackFor=Exception.class)
+    public Object transfer(@AuthenticationPrincipal Identity who,HttpSession session,@PathVariable long id,
+                           @Valid @RequestBody PersonTransfers.Start input) throws Exception {
+        return transfers.start(actor(who,session,"people:transfer",true),id,input,true);
+    }
+
+    @GetMapping("/transfers")
+    public Object transfers(@AuthenticationPrincipal Identity who,HttpSession session,
+                            @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="20") int size) {
+        return transfers.list(actor(who,session,"people:transfer",false),page,size);
+    }
+
+    @PostMapping("/transfers/{id}/decision")
+    @Transactional(isolation=Isolation.READ_COMMITTED,rollbackFor=Exception.class)
+    public Object decide(@AuthenticationPrincipal Identity who,HttpSession session,@PathVariable long id,
+                         @Valid @RequestBody PersonTransfers.Decision input) throws Exception {
+        return transfers.decide(actor(who,session,"people:transfer",true),id,input);
     }
 
     @GetMapping("/bindings")

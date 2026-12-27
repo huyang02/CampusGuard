@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import {computed,nextTick,onMounted,onUnmounted,ref} from 'vue'
 import {ElButton,ElIcon} from 'element-plus'
-import {ArrowRight,ArrowLeft,Refresh,Location,Calendar,Document} from '@element-plus/icons-vue'
-import {api,request,HttpError,type Area,type Page,type User} from './api'
+import {ArrowRight,ArrowLeft,Refresh,Location,Calendar,Document,Download} from '@element-plus/icons-vue'
+import {api,request,response,HttpError,type Area,type Page,type User} from './api'
 import './statistics.css'
 
 const props=defineProps<{user:User}>()
@@ -53,11 +53,15 @@ const summary=computed(()=>rates.map(item=>{
 const page=ref(1),size=6
 const pages=computed(()=>Math.max(1,Math.ceil((snapshot.value?.[metric.value]||0)/size)))
 const busy=ref(false),error=ref(''),changed=ref(false)
+const canExport=props.user.permissions.includes('campus:statistics:export')
+const exporting=ref(false),exportError=ref(''),downloaded=ref('')
 const list=ref<HTMLElement>(),records=ref<HTMLElement>()
 let ctrl=new AbortController()
 onUnmounted(()=>ctrl.abort())
 function begin(){
   ctrl.abort()
+  exporting.value=false
+  exportError.value=downloaded.value=''
   ctrl=new AbortController()
   busy.value=true
   changed.value=false
@@ -129,6 +133,39 @@ async function detail(key:Metric,n:number,focus=false){
   }catch(e){if(!signal.aborted)failure(e)}
   finally{if(!signal.aborted)busy.value=false}
 }
+async function exportSummary(){
+  if(!canExport||!snapshot.value||exporting.value||busy.value||changed.value||error.value)return
+  const {asOf,...counts}=snapshot.value
+  const {signal}=ctrl
+  const input={areaId:area.value,from:from.value,to:to.value,asOf,counts}
+  exporting.value=true
+  exportError.value=downloaded.value=''
+  try{
+    const {token}=await request<{token:string}>('/csrf',{signal})
+    const res=await response('/statistics/export',{signal,method:'POST',body:JSON.stringify(input),
+      headers:{'X-CSRF-TOKEN':token,'Content-Type':'application/json'}})
+    if(res.headers.get('content-type')?.split(';')[0]!=='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+      throw new Error()
+    const file=await res.blob()
+    if(signal.aborted)return
+    if(!file.size)throw new Error()
+    const link=document.createElement('a')
+    link.href=URL.createObjectURL(file)
+    link.download='校安巡检汇总_'+input.areaId+'_'+input.from+'_'+input.to+'.xlsx'
+    document.body.append(link)
+    try{link.click()}
+    finally{link.remove();window.setTimeout(()=>URL.revokeObjectURL(link.href),30000)}
+    downloaded.value='已发起 Excel 下载，文件仅含当前辖区的统计汇总'
+  }catch(e){
+    if(signal.aborted)return
+    if(e instanceof HttpError&&[401,403].includes(e.status)){failure(e);return}
+    if(e instanceof HttpError&&e.status===409){
+      changed.value=true
+      error.value='统计结果已变化，请重新读取概览'
+      rows.value=[]
+    }else exportError.value=e instanceof HttpError?e.message:'导出失败，请检查网络后重试'
+  }finally{if(!signal.aborted)exporting.value=false}
+}
 function returnToMetrics(){
   list.value?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus()
 }
@@ -142,8 +179,14 @@ onMounted(overview)
       <p v-if="snapshot">截至 {{beijing(Date.parse(snapshot.asOf)).slice(0,19).replace('T',' ')}} · 北京时间</p>
       <p v-else>巡检与工单 · 北京时间</p>
     </div>
-    <ElButton :icon="Refresh" :loading="busy" @click="overview">更新统计</ElButton>
+    <div class="stat-actions">
+      <ElButton :icon="Refresh" :loading="busy" @click="overview">更新统计</ElButton>
+      <ElButton v-if="canExport" :icon="Download" type="primary" :loading="exporting"
+        :disabled="!snapshot||busy||changed||!!error" title="Excel 汇总，含九项计数及三项比率" @click="exportSummary">导出汇总</ElButton>
+    </div>
   </div>
+  <p v-if="exportError" class="error stat-message" role="alert">{{exportError}}</p>
+  <p v-else-if="downloaded" class="stat-message" role="status">{{downloaded}}</p>
   <div class="panel stat-filters">
     <label><ElIcon><Location/></ElIcon><select v-model="area" aria-label="统计辖区" @change="overview">
       <option v-for="x in options" :key="x.id" :value="x.id">{{x.title}}</option>

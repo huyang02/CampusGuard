@@ -9,7 +9,7 @@ import {CircleCheckFilled, User as Person, Lock, SwitchButton} from '@element-pl
 import {api,HttpError,type User} from './api'
 import Standards from './Standards.vue'
 import Catalog from './Catalog.vue'
-import People from './People.vue'
+const People=defineAsyncComponent(()=>import('./People.vue'))
 import Plans from './Plans.vue'
 import type {Task} from './api'
 import Schedule from './Schedule.vue'
