@@ -56,7 +56,7 @@
       AND (UTC_TIMESTAMP(3) &lt;= t.due_at OR p.status='makeup'
            OR (p.status='verified' AND p.verified_at &gt;= t.due_at)))
   </sql>
-  <select id="points" resultType="map">
+  <sql id="pointRows">
     <include refid="visible"/>
     SELECT CAST(p.id AS CHAR) AS id,CAST(p.point_id AS CHAR) AS pointId,p.seq,p.version,
       IF(p.status='verified' AND (p.verified_qr_version!=q.qr_version OR q.enabled=0),'pending',p.status) AS status,
@@ -87,6 +87,12 @@
     JOIN ci_point q ON q.id=p.point_id
     JOIN ci_area a ON a.id=q.area_id
     LEFT JOIN ci_area b ON b.id=a.parent_id
-    LEFT JOIN ci_inspection i ON i.task_point_id=p.id ORDER BY p.seq
+    LEFT JOIN ci_inspection i ON i.task_point_id=p.id
+  </sql>
+  <select id="points" resultType="map">
+    <include refid="pointRows"/> ORDER BY p.seq
+  </select>
+  <select id="point" resultType="map">
+    <include refid="pointRows"/> WHERE p.id=#{taskPointId}
   </select>
 </mapper>

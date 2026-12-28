@@ -24,6 +24,9 @@ function start(cmd,args,env={}){
   return child
 }
 async function main(){
+  if(process.argv.includes('--point-benchmark')&&
+      (!process.argv.includes('--campus')||process.argv.slice(2).some(arg=>!['--campus','--point-benchmark'].includes(arg))))
+    throw Error('Use --point-benchmark with --campus alone')
   if(process.argv.includes('--slow-upload')&&!process.argv.includes('--joint'))throw Error('Use --joint with --slow-upload')
   if((recovery || process.argv.includes('--joint')) && !['--campus','--web'].every(flag=>process.argv.includes(flag)))
     throw Error('Use --campus --web with --recovery or --joint')
@@ -291,6 +294,10 @@ async function checkCampus({work,password,port,start,run,delay}) {
     const login=async code=>{
       if(!fixtures.has(code))fixtures.set(code,await wxLogin(code))
       return fixtures.get(code).sessionToken
+    }
+    if(process.argv.includes('--point-benchmark')){
+      await require('./benchmark-points.cjs')({run,request,login})
+      return
     }
     const confirm=(challenge,status=200)=>request('/sessions/confirm',null,status,{challenge})
     await request('/me',null,401)
@@ -628,6 +635,14 @@ async function checkCampus({work,password,port,start,run,delay}) {
     const areaGrant="SELECT id FROM ci_account_role WHERE user_id=5 AND role_code='inspector'"
     try{
       assert.deepEqual((await request('/tasks/600',m)).buildingNames,['教学楼 B 栋'])
+      // A visible shift does not authorize its other stops. Check scope before comparing the QR.
+      const hidden=run("SELECT id FROM ci_task_point WHERE task_id=600 AND seq IN (2,3) ORDER BY seq").split(/\r?\n/)
+      assert.equal(hidden.length,2)
+      for(const stop of hidden){
+        const denied=await request('/task-points/'+stop+'/verify',m,403,
+          {requestId:randomUUID(),version:0,qrContent:'test-only'})
+        assert.equal(denied.code,'OUT_OF_SCOPE')
+      }
       run("INSERT INTO ci_account_area(account_role_id,area_id) SELECT id,2 FROM ci_account_role WHERE user_id=5 AND role_code='inspector'")
       const cross=await request('/tasks/600',m)
       assert.deepEqual(cross.buildingNames,['教学楼 B 栋','教学楼 A 栋'])

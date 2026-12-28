@@ -31,11 +31,16 @@ public interface CampusMapper {
     boolean campusAdmin(long id);
 
     record Filter(long user, String role, LocalDate from, LocalDate to, String status,
-                  Long areaId, Boolean overdue, Long id, long offset, int size, boolean withAssignees) {}
+                  Long areaId, Boolean overdue, Long id, Long taskPointId, long offset, int size, boolean withAssignees) {
+        static Filter task(long user,String role,long taskId,Long taskPointId) {
+            return new Filter(user,role,null,null,null,null,null,taskId,taskPointId,0,1,false);
+        }
+    }
 
     long count(Filter filter);
     List<Map<String,Object>> tasks(Filter filter);
     List<Map<String,Object>> points(Filter filter);
+    Optional<Map<String,Object>> point(Filter filter);
     @Select("SELECT EXISTS(SELECT 1 FROM ci_task WHERE id=#{id})")
     boolean exists(long id);
 }

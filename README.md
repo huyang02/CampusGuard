@@ -56,6 +56,8 @@
 
 项目根目录运行 `node tools/verify-mysql.cjs`，需要 PATH 中可用的 MySQL 8.0 服务端与客户端。脚本使用本机回环地址和临时数据目录。若依启动验证使用额外的 `--boot` 参数，准备步骤见第 10 份文档。
 
+单独复测[扫码核验性能](server/README.md#扫码核验性能)时，构建后端后运行 `node tools/verify-mysql.cjs --campus --point-benchmark`。测试使用独立临时库。
+
 [建表](sql/01_schema.sql) · [测试数据](sql/02_demo.sql) · [统计样例](sql/03_metrics.sql)
 
 ## 本地演示

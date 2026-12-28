@@ -62,9 +62,8 @@ public class Verification {
         var row=sql.queryForMap("SELECT point_id,version FROM ci_task_point WHERE id=? FOR UPDATE",id);
         long physical=((Number)row.get("point_id")).longValue();
         long qr=sql.queryForObject("SELECT qr_version FROM ci_point WHERE id=? FOR UPDATE",Long.class,physical);
-        var filter=new Filter(actor,role,null,null,null,null,null,task,0,1,false);
-        var target=db.points(filter).stream().filter(p->String.valueOf(id).equals(p.get("id")))
-            .findFirst().orElseThrow(()->new Problem(403,"OUT_OF_SCOPE","没有该点位的操作权限"));
+        var filter=Filter.task(actor,role,task,id);
+        var target=db.point(filter).orElseThrow(()->new Problem(403,"OUT_OF_SCOPE","没有该点位的操作权限"));
         return new LockedPoint(task,physical,qr,((Number)row.get("version")).longValue(),filter,target);
     }
 
@@ -92,7 +91,7 @@ public class Verification {
         sql.update("UPDATE ci_task SET status='in_progress',version=version+1 WHERE id=? AND status='pending'",locked.task());
         // JdbcTemplate writes do not evict the MyBatis transaction cache.
         session.clearCache();
-        var result=present(db.points(locked.filter()).stream().filter(p->String.valueOf(id).equals(p.get("id"))).findFirst().orElseThrow(),true);
+        var result=present(db.point(locked.filter()).orElseThrow(),true);
         try {
             sql.update("""
                 INSERT INTO ci_request_log(user_id,operation,request_id,payload_summary,result_id,response_snapshot)
