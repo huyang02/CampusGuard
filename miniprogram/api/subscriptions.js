@@ -1,3 +1,4 @@
+const warn=require('./diagnostics')
 const tips={
   report:'师生提交新隐患时',review:'整改提交待复查时',assign:'收到新工单或转派时',
   returned:'复查要求补充整改时',security:'另一会话确认接管后'
@@ -14,6 +15,32 @@ function rows(items,panel){
 }
 const visible=(page,panel)=>page.data.liveTab===3&&!page.data.studentSession&&page.data.reminders&&
   page.session===panel.token&&page.subscriptionPanel===panel&&selectedRole(page.data)===panel.role&&!page.unloaded
+
+function closePanels(page){
+  if(page.data.reminders)page.closeReminders()
+  if(page.data.help)page.closeHelp()
+  if(page.data.personal)page.closePersonal()
+  if(page.data.stats)page.closeStats()
+}
+
+function unavailable(page,current){
+  const fail=error=>{
+    warn('reminder.dialog',error)
+    if(current())wx.showToast({title:'提醒无法打开，请到消息中心查看',icon:'none'})
+  }
+  try{
+    wx.showModal({
+      title:'这条提醒已无法打开',
+      content:'事项可能已更新，或当前账号无权查看。可到消息中心查看最新进度。',
+      confirmText:'查看消息',cancelText:'留在此页',fail,
+      success:result=>{
+        if(!result.confirm||!current())return
+        closePanels(page)
+        return page.openInbox({reset:true})
+      }
+    })
+  }catch(error){fail(error)}
+}
 
 module.exports=request=>({
   openReminders(){
@@ -73,12 +100,14 @@ module.exports=request=>({
     const id=this.reminderId,token=this.session
     if(!id||!token||this.data.busy||this.data.signedOut)return
     this.reminderId=null
-    const current=()=>!this.unloaded&&token===this.session&&this.reminderAttempt===id
-    this.reminderAttempt=id
+    const attempt=this.reminderAttempt={}
+    const current=()=>!this.unloaded&&token===this.session&&this.reminderAttempt===attempt&&
+      !this.data.signedOut&&!this.data.signingOut&&!this.data.detail&&!this.data.workNested&&
+      !this.data.submitting&&!this.data.messageWriting&&!this.data.security&&!this.data.busy
     try{
       const target=await request('/subscriptions/'+id,token)
       if(!current())return
-      if(this.data.reminders)this.closeReminders()
+      closePanels(this)
       if(target.scene==='security'){
         this.switchLiveTab(3)
         return this.openSecurity()
@@ -88,6 +117,7 @@ module.exports=request=>({
       this.openWorkDetail(report?'intake':'dispatch',report?'inbox':target.scene==='review'?'managed':'mine',target.targetId)
     }catch(err){
       if(!current())return
+      if(err.statusCode===403&&err.code==='OUT_OF_SCOPE')return unavailable(this,current)
       if(![401,403,404].includes(err.statusCode))this.reminderId=id
       wx.showToast({title:err.message,icon:'none'})
     }

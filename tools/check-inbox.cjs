@@ -19,6 +19,11 @@ function simulate(){
     const ok=data=>o.success({statusCode:200,data:JSON.parse(JSON.stringify(data))})
     const unreadCount=messages.filter(n=>!n.read).length
     if(route==='/sessions/wechat')return ok({sessionToken:'test'})
+    if(route==='/subscriptions/81')return ok({scene:'assign',targetId:'41'})
+    if(route==='/subscriptions/82'||route==='/subscriptions/83'){
+      window.submitted=true
+      return o.success({statusCode:403,data:{code:'OUT_OF_SCOPE',message:'提醒已失效或当前账号无权查看'}})
+    }
     if(route==='/me')return ok({id:'5',name:'周宁',binding:'approved',unreadCount,grants:[{role:'worker'},{role:'student'},...(window.taskMode?[{role:'admin'}]:[])]})
     if(route==='/subscriptions'){
       if(o.method==='POST'){
@@ -51,8 +56,8 @@ function simulate(){
       window.taskScope=new URL(o.url).searchParams.get('scope')
       return ok({id:'44',shiftKey:'AM',status:'pending',routeName:'巡检通知测试',buildingNames:['教学楼 B 栋'],startAt:'2026-12-24T00:00:00Z',dueAt:'2026-12-24T04:00:00Z',total:4,checked:0,points:[]})
     }
-    if(route==='/orders/41')return ok({id:'41',code:'CG-41',category:'light',status:'assigned',pointName:'一楼大厅',
-      actions:['submit'],sources:[],rounds:[],events:[],version:1})
+    if(route==='/orders/41')return ok({id:'41',code:'CG-41',category:'light',status:window.submitted?'review':'assigned',pointName:'一楼大厅',
+      actions:window.submitted?[]:['submit'],sources:[],rounds:[],events:[],version:window.submitted?2:1})
     if(route==='/reports/42')return ok({id:'42',createdAt:messages[1].createdAt,category:'passage',
       pointName:'二楼楼梯口',status:'linked',progress:'handling',note:'通道堆放纸箱',fileIds:[],actions:[]})
     if(route==='/orders/43')return o.success({statusCode:403,data:{message:'无权访问该记录'}})
@@ -213,6 +218,34 @@ async function run(){
       assert.equal(await p.locator('.notice-summary:visible').getByText('待执行 · 已查 0 / 4 站').isVisible(),false)
       assert.equal(await p.evaluate(()=>current.p.data.noticeSummary.title),undefined)
       await wait('消息中心')
+      await p.evaluate(()=>{window.taskMode=false;show('/pages/home/index?mode=live&reminder=81')})
+      await wait('整改说明')
+      await back()
+      const prompt=p.waitForEvent('dialog')
+      const launch=p.evaluate(()=>show('/pages/home/index?mode=live&reminder=82'))
+      const dialog=await prompt
+      assert.match(dialog.message(),/消息中心/)
+      await dialog.accept()
+      await launch
+      await wait('消息中心')
+      assert.equal(await p.locator('.dispatch:visible').count(),0)
+      await tap('visitMessage','[data-id="1"]')
+      await wait('CG-41 · 照明故障 · 待复查')
+      await tap('followMessage','[data-id="1"]')
+      await wait('工单详情')
+      assert.equal(await p.locator('[data-tap=finishRound]:visible').count(),0)
+      await back()
+      await tap('filterInbox','[data-filter=unread]')
+      await wait('没有未读消息')
+      const again=p.waitForEvent('dialog')
+      const returning=p.evaluate(()=>{
+        wx.getEnterOptionsSync=()=>({query:{reminder:'83'}})
+        return current.p.onShow()
+      })
+      await (await again).accept()
+      await returning
+      await wait('收到整改工单，请查看期限')
+      assert.equal(await p.evaluate(()=>current.p.data.unreadOnly),false)
       assert.deepEqual(errors,[])
       console.log('PASS inbox, retry, order, revoked access, cutoff and report '+width+' CSS px')
       await p.close()

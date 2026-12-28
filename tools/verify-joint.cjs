@@ -134,6 +134,17 @@ module.exports=async function joint({url,call,run,inspector,worker,subscribe,sen
     const after=await upload(worker)
     const round=await request(order+'/rounds',worker,200,{requestId:randomUUID(),version:mine.version,
       note:'入口通道已清理',fileIds:[after]})
+    // An assignment link is stale after submission. Resolve the current record only via the worker's inbox.
+    const denied=await request(reminder,worker,403)
+    assert.equal(denied.code,'OUT_OF_SCOPE')
+    assert.equal(denied.targetId,undefined)
+    const notices=await request('/notices?size=20&page=1',worker)
+    const notice=notices.items.find(n=>n.targetType==='order'&&n.targetId===detail.id&&n.scope==='mine')
+    assert.ok(notice)
+    const latest=await request('/orders/'+notice.targetId,worker)
+    assert.equal(latest.status,'review')
+    assert.ok(!latest.actions.includes('submit'))
+    console.log('PASS W5 stale assignment denied, current worker inbox opens review without resubmission')
     assert.equal((await call(order+'/files/'+after)).type,'image/png')
     const closed=await post('/rounds/'+round.roundId+'/review',{version:round.version,review:{decision:'approve'}})
     assert.equal(closed.status,'closed')

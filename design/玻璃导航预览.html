@@ -1757,6 +1757,7 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
         <span>{{formHint}}</span>
         <button data-tap="discardForm" disabled="{{writing || uploading}}">放弃草稿</button>
       </div>
+      <div data-if="{{formHint==='草稿已存到本机' || formHint==='已恢复本机草稿'}}" class="hint">继续填写时，在本机打开「我的 → 我的工单 → 待整改」，选择这张工单。</div>
       <div data-for="{{photos}}" wx:key="requestId" class="check-photo">
         <img data-if="{{item.path}}" src="{{item.path}}" mode="aspectFill" data-id="{{item.requestId}}" data-tap="previewLocal">
         <button data-else data-id="{{item.fileId}}" data-tap="preview">查看照片</button>
@@ -3939,7 +3940,8 @@ function decorate(t){
 module.exports={updateChecks,presentRecord,preparePoint,showTask,openItems,labels,decorate}
 
 return module.exports})({});
-modules["./subscriptions"]=(function(module){const tips={
+modules["./subscriptions"]=(function(module){const warn=require('./diagnostics')
+const tips={
   report:'师生提交新隐患时',review:'整改提交待复查时',assign:'收到新工单或转派时',
   returned:'复查要求补充整改时',security:'另一会话确认接管后'
 }
@@ -3955,6 +3957,32 @@ function rows(items,panel){
 }
 const visible=(page,panel)=>page.data.liveTab===3&&!page.data.studentSession&&page.data.reminders&&
   page.session===panel.token&&page.subscriptionPanel===panel&&selectedRole(page.data)===panel.role&&!page.unloaded
+
+function closePanels(page){
+  if(page.data.reminders)page.closeReminders()
+  if(page.data.help)page.closeHelp()
+  if(page.data.personal)page.closePersonal()
+  if(page.data.stats)page.closeStats()
+}
+
+function unavailable(page,current){
+  const fail=error=>{
+    warn('reminder.dialog',error)
+    if(current())wx.showToast({title:'提醒无法打开，请到消息中心查看',icon:'none'})
+  }
+  try{
+    wx.showModal({
+      title:'这条提醒已无法打开',
+      content:'事项可能已更新，或当前账号无权查看。可到消息中心查看最新进度。',
+      confirmText:'查看消息',cancelText:'留在此页',fail,
+      success:result=>{
+        if(!result.confirm||!current())return
+        closePanels(page)
+        return page.openInbox({reset:true})
+      }
+    })
+  }catch(error){fail(error)}
+}
 
 module.exports=request=>({
   openReminders(){
@@ -4014,12 +4042,14 @@ module.exports=request=>({
     const id=this.reminderId,token=this.session
     if(!id||!token||this.data.busy||this.data.signedOut)return
     this.reminderId=null
-    const current=()=>!this.unloaded&&token===this.session&&this.reminderAttempt===id
-    this.reminderAttempt=id
+    const attempt=this.reminderAttempt={}
+    const current=()=>!this.unloaded&&token===this.session&&this.reminderAttempt===attempt&&
+      !this.data.signedOut&&!this.data.signingOut&&!this.data.detail&&!this.data.workNested&&
+      !this.data.submitting&&!this.data.messageWriting&&!this.data.security&&!this.data.busy
     try{
       const target=await request('/subscriptions/'+id,token)
       if(!current())return
-      if(this.data.reminders)this.closeReminders()
+      closePanels(this)
       if(target.scene==='security'){
         this.switchLiveTab(3)
         return this.openSecurity()
@@ -4029,6 +4059,7 @@ module.exports=request=>({
       this.openWorkDetail(report?'intake':'dispatch',report?'inbox':target.scene==='review'?'managed':'mine',target.targetId)
     }catch(err){
       if(!current())return
+      if(err.statusCode===403&&err.code==='OUT_OF_SCOPE')return unavailable(this,current)
       if(![401,403,404].includes(err.statusCode))this.reminderId=id
       wx.showToast({title:err.message,icon:'none'})
     }
@@ -4061,8 +4092,12 @@ const searchDefaults={keyword:'',type:'',from:'',to:'',readOnly:false}
 const empty={noticeSummary:null,noticeId:'',noticeTask:null,searchOpen:false,inboxSearch:searchDefaults,inboxCriteria:searchDefaults,searchActive:false,messages:[],messageThrough:null,messagePage:0,messageMore:false,messageError:'',messageBusy:false,messageWriting:false,fading:false}
 
 module.exports=request=>({
-  openInbox(){
-    if(this.data.busy||!this.session||this.data.detail||this.data.inboxOpen)return
+  openInbox({reset=false}={}){
+    if(this.data.busy||!this.session||this.data.detail||this.data.messageWriting)return
+    if(this.data.inboxOpen){
+      if(!reset)return
+      this.finishListFade()
+    }
     wx.pageScrollTo?.({scrollTop:0,duration:0})
     this.setData({...empty,liveTab:2,workKind:'',workNested:false,inboxOpen:true,unreadOnly:false})
     return this.loadInbox()

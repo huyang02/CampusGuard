@@ -149,3 +149,53 @@ test('提醒回跳经本人授权后打开对应详情，登出及越权均不�
   await old.followReminder()
   assert.equal(warning,'提醒已失效')
 })
+
+test('旧提醒只提供本人消息入口，取消、换号、进入编辑或后到的旧回调均不跳转',async t=>{
+  t.after(()=>delete global.wx)
+  const dialogs=[]
+  global.wx={showModal:o=>dialogs.push(o)}
+  let opens=0
+  const p=page(async()=>{throw Object.assign(Error('内部信息'),{statusCode:403,code:'OUT_OF_SCOPE'})})
+  p.openInbox=()=>opens++
+  p.openWorkDetail=()=>assert.fail('不能从失效提醒直接打开详情')
+  const attempt=async()=>{
+    p.reminderId='42'
+    await p.followReminder()
+    assert.equal(p.reminderId,null)
+    const modal=dialogs.shift()
+    assert.equal(modal.confirmText,'查看消息')
+    assert.doesNotMatch(modal.content,/内部信息/)
+    return modal.success
+  }
+  const cancel=await attempt()
+  cancel({confirm:false})
+  const switched=await attempt()
+  p.session='two'
+  switched({confirm:true})
+  const editing=await attempt()
+  p.data.workNested=true
+  editing({confirm:true})
+  p.data.workNested=false
+  const old=await attempt(),latest=await attempt()
+  old({confirm:true})
+  assert.equal(opens,0)
+  latest({confirm:true})
+  assert.equal(opens,1)
+})
+
+test('失效提醒弹窗失败有可见提示，断网保留重试编号',async t=>{
+  t.after(()=>delete global.wx)
+  const messages=[]
+  global.wx={showModal:o=>o.fail({errMsg:'fail'}),showToast:o=>messages.push(o.title)}
+  const p=page(async path=>{
+    if(path==='/subscriptions/1')throw Object.assign(Error(),{statusCode:403,code:'OUT_OF_SCOPE'})
+    throw Error('网络断开')
+  })
+  p.reminderId='1'
+  await p.followReminder()
+  assert.match(messages[0],/消息中心/)
+  p.reminderId='2'
+  await p.followReminder()
+  assert.equal(messages[1],'网络断开')
+  assert.equal(p.reminderId,'2')
+})

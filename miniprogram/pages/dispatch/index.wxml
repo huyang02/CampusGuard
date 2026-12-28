@@ -173,6 +173,7 @@
         <text>{{formHint}}</text>
         <button bindtap="discardForm" disabled="{{writing || uploading}}">放弃草稿</button>
       </view>
+      <view wx:if="{{formHint==='草稿已存到本机' || formHint==='已恢复本机草稿'}}" class="hint">继续填写时，在本机打开「我的 → 我的工单 → 待整改」，选择这张工单。</view>
       <view wx:for="{{photos}}" wx:key="requestId" class="check-photo">
         <image wx:if="{{item.path}}" src="{{item.path}}" mode="aspectFill" data-id="{{item.requestId}}" bindtap="previewLocal"></image>
         <button wx:else data-id="{{item.fileId}}" bindtap="preview">查看照片</button>

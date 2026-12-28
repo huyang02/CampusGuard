@@ -23,8 +23,12 @@ const searchDefaults={keyword:'',type:'',from:'',to:'',readOnly:false}
 const empty={noticeSummary:null,noticeId:'',noticeTask:null,searchOpen:false,inboxSearch:searchDefaults,inboxCriteria:searchDefaults,searchActive:false,messages:[],messageThrough:null,messagePage:0,messageMore:false,messageError:'',messageBusy:false,messageWriting:false,fading:false}
 
 module.exports=request=>({
-  openInbox(){
-    if(this.data.busy||!this.session||this.data.detail||this.data.inboxOpen)return
+  openInbox({reset=false}={}){
+    if(this.data.busy||!this.session||this.data.detail||this.data.messageWriting)return
+    if(this.data.inboxOpen){
+      if(!reset)return
+      this.finishListFade()
+    }
     wx.pageScrollTo?.({scrollTop:0,duration:0})
     this.setData({...empty,liveTab:2,workKind:'',workNested:false,inboxOpen:true,unreadOnly:false})
     return this.loadInbox()
