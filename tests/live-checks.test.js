@@ -157,7 +157,10 @@ test('重新打开页面后按账号和点位版本恢复，保留上传引用�
   assert.match(item(expired).error,/重新拍摄/)
   version++
   assert.equal(item(await open()).note,'')
-  assert.equal(storage.size,0)
+  assert.equal(storage.has(key),false)
+  assert.deepEqual([...storage.keys()],[resumed.draftOwner+':archive:200:'+saved.summary.saved])
+  assert.equal([...storage.values()][0].items[0].note,'出口被挡')
+  assert.equal(submitted.length,2)
   wx.setStorageSync=()=>{throw Error('quota')}
   const full=await open()
   full.editCheck(event)

@@ -2,6 +2,7 @@
 import {onUnmounted,ref,watch} from 'vue'
 import {ElButton,ElIcon} from 'element-plus'
 import {ArrowLeft,ArrowRight,FullScreen,Picture} from '@element-plus/icons-vue'
+import {trackedFetch} from './api'
 
 const props=defineProps<{order:string;files:string[];title:string}>()
 const emit=defineEmits<{expired:[message:string];view:[id:string]}>()
@@ -21,7 +22,7 @@ async function show(n:number){
   ctrl=new AbortController()
   const signal=ctrl.signal
   try{
-    const result=await fetch('/api/admin/v1/orders/'+props.order+'/files/'+id,
+    const result=await trackedFetch('/api/admin/v1/orders/'+props.order+'/files/'+id,
       {cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(15000)])})
     if(signal.aborted)return
     if([401,403].includes(result.status)){emit('expired','材料权限已变化，请重新登录');return}

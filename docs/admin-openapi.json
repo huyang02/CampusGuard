@@ -2,7 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "CampusGuard 本机管理端",
-    "version": "1.16.0"
+    "version": "1.17.0",
+    "description": "服务端为每次 API 请求生成 X-Trace-Id 响应头，失败时可用于关联日志。同一业务请求重试时保留原 requestId，每次 HTTP 请求都有独立的追踪编号。"
   },
   "servers": [
     {
@@ -1257,6 +1258,148 @@
           "assigneeNames"
         ]
       }
+    },
+    "headers": {
+      "TraceId": {
+        "description": "服务端生成的请求追踪编号",
+        "schema": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        }
+      }
+    },
+    "responses": {
+      "Error503": {
+        "description": "服务或签发配置不可用",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "code",
+                "message"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "headers": {
+          "X-Trace-Id": {
+            "$ref": "#/components/headers/TraceId"
+          }
+        }
+      },
+      "LoginExpired": {
+        "description": "登录失效",
+        "headers": {
+          "X-Trace-Id": {
+            "$ref": "#/components/headers/TraceId"
+          }
+        }
+      },
+      "AccessDenied": {
+        "description": "无权访问",
+        "headers": {
+          "X-Trace-Id": {
+            "$ref": "#/components/headers/TraceId"
+          }
+        }
+      },
+      "InvalidQuery": {
+        "description": "查询参数无效",
+        "headers": {
+          "X-Trace-Id": {
+            "$ref": "#/components/headers/TraceId"
+          }
+        }
+      },
+      "SessionExpired": {
+        "description": "会话失效",
+        "headers": {
+          "X-Trace-Id": {
+            "$ref": "#/components/headers/TraceId"
+          }
+        }
+      },
+      "PermissionDenied": {
+        "description": "权限不足",
+        "headers": {
+          "X-Trace-Id": {
+            "$ref": "#/components/headers/TraceId"
+          }
+        }
+      },
+      "ObjectMissing": {
+        "description": "对象不存在",
+        "headers": {
+          "X-Trace-Id": {
+            "$ref": "#/components/headers/TraceId"
+          }
+        }
+      },
+      "VersionConflict": {
+        "description": "版本、授权或移交冲突",
+        "headers": {
+          "X-Trace-Id": {
+            "$ref": "#/components/headers/TraceId"
+          }
+        }
+      },
+      "InvalidParameter": {
+        "description": "参数无效",
+        "headers": {
+          "X-Trace-Id": {
+            "$ref": "#/components/headers/TraceId"
+          }
+        }
+      },
+      "RecordUnavailable": {
+        "description": "记录不可用",
+        "headers": {
+          "X-Trace-Id": {
+            "$ref": "#/components/headers/TraceId"
+          }
+        }
+      },
+      "StateConflict": {
+        "description": "状态或请求号冲突",
+        "headers": {
+          "X-Trace-Id": {
+            "$ref": "#/components/headers/TraceId"
+          }
+        }
+      },
+      "InvalidInput": {
+        "description": "输入无效",
+        "headers": {
+          "X-Trace-Id": {
+            "$ref": "#/components/headers/TraceId"
+          }
+        }
+      },
+      "ResourceMissing": {
+        "description": "当前辖区内没有此资源",
+        "headers": {
+          "X-Trace-Id": {
+            "$ref": "#/components/headers/TraceId"
+          }
+        }
+      },
+      "RecordConflict": {
+        "description": "记录已变化或重复请求内容冲突",
+        "headers": {
+          "X-Trace-Id": {
+            "$ref": "#/components/headers/TraceId"
+          }
+        }
+      }
     }
   },
   "paths": {
@@ -1284,16 +1427,24 @@
                   "additionalProperties": false
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "登录失效"
+            "$ref": "#/components/responses/LoginExpired"
           },
           "403": {
-            "description": "无权访问"
+            "$ref": "#/components/responses/AccessDenied"
           },
           "422": {
-            "description": "查询参数无效"
+            "$ref": "#/components/responses/InvalidQuery"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         },
         "security": []
@@ -1316,16 +1467,39 @@
         ],
         "responses": {
           "204": {
-            "description": "成功，无正文"
+            "description": "成功，无正文",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
           },
           "401": {
-            "description": "凭据无效、未映射或无管理范围"
+            "description": "凭据无效、未映射或无管理范围",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
           },
           "403": {
-            "description": "校验失败"
+            "description": "校验失败",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
           },
           "429": {
-            "description": "登录过于频繁"
+            "description": "登录过于频繁",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         },
         "requestBody": {
@@ -1374,10 +1548,23 @@
         ],
         "responses": {
           "204": {
-            "description": "成功，无正文"
+            "description": "成功，无正文",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
           },
           "403": {
-            "description": "校验失败"
+            "description": "校验失败",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -1448,16 +1635,24 @@
                   "additionalProperties": false
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "登录失效"
+            "$ref": "#/components/responses/LoginExpired"
           },
           "403": {
-            "description": "无权访问"
+            "$ref": "#/components/responses/AccessDenied"
           },
           "422": {
-            "description": "查询参数无效"
+            "$ref": "#/components/responses/InvalidQuery"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -1518,16 +1713,24 @@
                   "additionalProperties": false
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "登录失效"
+            "$ref": "#/components/responses/LoginExpired"
           },
           "403": {
-            "description": "无权访问"
+            "$ref": "#/components/responses/AccessDenied"
           },
           "422": {
-            "description": "查询参数无效"
+            "$ref": "#/components/responses/InvalidQuery"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       },
@@ -1554,25 +1757,30 @@
                   "$ref": "#/components/schemas/CatalogResult"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "对象不存在"
+            "$ref": "#/components/responses/ObjectMissing"
           },
           "409": {
-            "description": "版本、授权或移交冲突"
+            "$ref": "#/components/responses/VersionConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
           },
           "503": {
-            "description": "服务或签发配置不可用"
+            "$ref": "#/components/responses/Error503"
           }
         },
         "requestBody": {
@@ -1710,16 +1918,24 @@
                   "additionalProperties": false
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "登录失效"
+            "$ref": "#/components/responses/LoginExpired"
           },
           "403": {
-            "description": "无权访问"
+            "$ref": "#/components/responses/AccessDenied"
           },
           "422": {
-            "description": "查询参数无效"
+            "$ref": "#/components/responses/InvalidQuery"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -1749,16 +1965,24 @@
                   "$ref": "./openapi.json#/components/schemas/TaskDetail"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "登录失效"
+            "$ref": "#/components/responses/LoginExpired"
           },
           "403": {
-            "description": "无权访问"
+            "$ref": "#/components/responses/AccessDenied"
           },
           "422": {
-            "description": "查询参数无效"
+            "$ref": "#/components/responses/InvalidQuery"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -1862,22 +2086,30 @@
                   ]
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "记录不可用"
+            "$ref": "#/components/responses/RecordUnavailable"
           },
           "409": {
-            "description": "状态或请求号冲突"
+            "$ref": "#/components/responses/StateConflict"
           },
           "422": {
-            "description": "输入无效"
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -1941,22 +2173,30 @@
                   ]
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "记录不可用"
+            "$ref": "#/components/responses/RecordUnavailable"
           },
           "409": {
-            "description": "状态或请求号冲突"
+            "$ref": "#/components/responses/StateConflict"
           },
           "422": {
-            "description": "输入无效"
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       },
@@ -2020,25 +2260,30 @@
                   ]
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "对象不存在"
+            "$ref": "#/components/responses/ObjectMissing"
           },
           "409": {
-            "description": "版本、授权或移交冲突"
+            "$ref": "#/components/responses/VersionConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
           },
           "503": {
-            "description": "服务或签发配置不可用"
+            "$ref": "#/components/responses/Error503"
           }
         },
         "requestBody": {
@@ -2141,22 +2386,30 @@
                   ]
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "记录不可用"
+            "$ref": "#/components/responses/RecordUnavailable"
           },
           "409": {
-            "description": "状态或请求号冲突"
+            "$ref": "#/components/responses/StateConflict"
           },
           "422": {
-            "description": "输入无效"
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       },
@@ -2193,22 +2446,30 @@
                   "$ref": "./openapi.json#/components/schemas/MutationResult"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "当前辖区内没有此资源"
+            "$ref": "#/components/responses/ResourceMissing"
           },
           "409": {
-            "description": "记录已变化或重复请求内容冲突"
+            "$ref": "#/components/responses/RecordConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -2248,22 +2509,30 @@
                   "$ref": "./openapi.json#/components/schemas/RouteDetail"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "记录不可用"
+            "$ref": "#/components/responses/RecordUnavailable"
           },
           "409": {
-            "description": "状态或请求号冲突"
+            "$ref": "#/components/responses/StateConflict"
           },
           "422": {
-            "description": "输入无效"
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -2327,22 +2596,30 @@
                   ]
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "记录不可用"
+            "$ref": "#/components/responses/RecordUnavailable"
           },
           "409": {
-            "description": "状态或请求号冲突"
+            "$ref": "#/components/responses/StateConflict"
           },
           "422": {
-            "description": "输入无效"
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       },
@@ -2379,22 +2656,30 @@
                   "$ref": "./openapi.json#/components/schemas/MutationResult"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "当前辖区内没有此资源"
+            "$ref": "#/components/responses/ResourceMissing"
           },
           "409": {
-            "description": "记录已变化或重复请求内容冲突"
+            "$ref": "#/components/responses/RecordConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -2469,22 +2754,30 @@
                   ]
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "记录不可用"
+            "$ref": "#/components/responses/RecordUnavailable"
           },
           "409": {
-            "description": "状态或请求号冲突"
+            "$ref": "#/components/responses/StateConflict"
           },
           "422": {
-            "description": "输入无效"
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       },
@@ -2511,22 +2804,30 @@
                   "$ref": "./openapi.json#/components/schemas/MutationResult"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "记录不可用"
+            "$ref": "#/components/responses/RecordUnavailable"
           },
           "409": {
-            "description": "状态或请求号冲突"
+            "$ref": "#/components/responses/StateConflict"
           },
           "422": {
-            "description": "输入无效"
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         },
         "requestBody": {
@@ -2567,22 +2868,30 @@
                   "$ref": "./openapi.json#/components/schemas/PlanDetail"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "记录不可用"
+            "$ref": "#/components/responses/RecordUnavailable"
           },
           "409": {
-            "description": "状态或请求号冲突"
+            "$ref": "#/components/responses/StateConflict"
           },
           "422": {
-            "description": "输入无效"
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -2650,22 +2959,30 @@
                   ]
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "记录不可用"
+            "$ref": "#/components/responses/RecordUnavailable"
           },
           "409": {
-            "description": "状态或请求号冲突"
+            "$ref": "#/components/responses/StateConflict"
           },
           "422": {
-            "description": "输入无效"
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         },
         "requestBody": {
@@ -2715,22 +3032,30 @@
                   "$ref": "./openapi.json#/components/schemas/MutationResult"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "记录不可用"
+            "$ref": "#/components/responses/RecordUnavailable"
           },
           "409": {
-            "description": "状态或请求号冲突"
+            "$ref": "#/components/responses/StateConflict"
           },
           "422": {
-            "description": "输入无效"
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         },
         "requestBody": {
@@ -2780,22 +3105,30 @@
                   "$ref": "./openapi.json#/components/schemas/MutationResult"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "记录不可用"
+            "$ref": "#/components/responses/RecordUnavailable"
           },
           "409": {
-            "description": "状态或请求号冲突"
+            "$ref": "#/components/responses/StateConflict"
           },
           "422": {
-            "description": "输入无效"
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         },
         "requestBody": {
@@ -2875,16 +3208,39 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "未登录"
+            "description": "未登录",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
           },
           "403": {
-            "description": "无权限"
+            "description": "无权限",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
           },
           "422": {
-            "description": "日期无效"
+            "description": "日期无效",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -2955,19 +3311,27 @@
                   ]
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "409": {
-            "description": "版本、授权或移交冲突"
+            "$ref": "#/components/responses/VersionConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       },
@@ -2994,19 +3358,27 @@
                   "$ref": "#/components/schemas/PeopleResult"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "409": {
-            "description": "版本、授权或移交冲突"
+            "$ref": "#/components/responses/VersionConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         },
         "requestBody": {
@@ -3047,19 +3419,27 @@
                   "$ref": "#/components/schemas/PersonDetail"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "409": {
-            "description": "版本、授权或移交冲突"
+            "$ref": "#/components/responses/VersionConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -3098,19 +3478,27 @@
                   "$ref": "#/components/schemas/GrantImpact"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "409": {
-            "description": "版本、授权或移交冲突"
+            "$ref": "#/components/responses/VersionConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         },
         "requestBody": {
@@ -3159,19 +3547,27 @@
                   "$ref": "#/components/schemas/PeopleResult"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "409": {
-            "description": "版本、授权或移交冲突"
+            "$ref": "#/components/responses/VersionConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         },
         "requestBody": {
@@ -3244,19 +3640,27 @@
                   ]
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "409": {
-            "description": "版本、授权或移交冲突"
+            "$ref": "#/components/responses/VersionConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -3295,19 +3699,27 @@
                   "$ref": "#/components/schemas/PeopleResult"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "409": {
-            "description": "版本、授权或移交冲突"
+            "$ref": "#/components/responses/VersionConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         },
         "requestBody": {
@@ -3380,25 +3792,30 @@
                   ]
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "对象不存在"
+            "$ref": "#/components/responses/ObjectMissing"
           },
           "409": {
-            "description": "版本、授权或移交冲突"
+            "$ref": "#/components/responses/VersionConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
           },
           "503": {
-            "description": "服务或签发配置不可用"
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -3437,25 +3854,30 @@
                   "$ref": "#/components/schemas/CatalogResult"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "对象不存在"
+            "$ref": "#/components/responses/ObjectMissing"
           },
           "409": {
-            "description": "版本、授权或移交冲突"
+            "$ref": "#/components/responses/VersionConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
           },
           "503": {
-            "description": "服务或签发配置不可用"
+            "$ref": "#/components/responses/Error503"
           }
         },
         "requestBody": {
@@ -3504,25 +3926,30 @@
                   "$ref": "#/components/schemas/CatalogResult"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "对象不存在"
+            "$ref": "#/components/responses/ObjectMissing"
           },
           "409": {
-            "description": "版本、授权或移交冲突"
+            "$ref": "#/components/responses/VersionConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
           },
           "503": {
-            "description": "服务或签发配置不可用"
+            "$ref": "#/components/responses/Error503"
           }
         },
         "requestBody": {
@@ -3571,25 +3998,30 @@
                   "$ref": "#/components/schemas/CatalogResult"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "对象不存在"
+            "$ref": "#/components/responses/ObjectMissing"
           },
           "409": {
-            "description": "版本、授权或移交冲突"
+            "$ref": "#/components/responses/VersionConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
           },
           "503": {
-            "description": "服务或签发配置不可用"
+            "$ref": "#/components/responses/Error503"
           }
         },
         "requestBody": {
@@ -3658,25 +4090,30 @@
                   "$ref": "#/components/schemas/PointImpact"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "对象不存在"
+            "$ref": "#/components/responses/ObjectMissing"
           },
           "409": {
-            "description": "版本、授权或移交冲突"
+            "$ref": "#/components/responses/VersionConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
           },
           "503": {
-            "description": "服务或签发配置不可用"
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -3715,25 +4152,30 @@
                   "$ref": "#/components/schemas/CatalogResult"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "对象不存在"
+            "$ref": "#/components/responses/ObjectMissing"
           },
           "409": {
-            "description": "版本、授权或移交冲突"
+            "$ref": "#/components/responses/VersionConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
           },
           "503": {
-            "description": "服务或签发配置不可用"
+            "$ref": "#/components/responses/Error503"
           }
         },
         "requestBody": {
@@ -3782,25 +4224,30 @@
                   "$ref": "#/components/schemas/CatalogResult"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "对象不存在"
+            "$ref": "#/components/responses/ObjectMissing"
           },
           "409": {
-            "description": "版本、授权或移交冲突"
+            "$ref": "#/components/responses/VersionConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
           },
           "503": {
-            "description": "服务或签发配置不可用"
+            "$ref": "#/components/responses/Error503"
           }
         },
         "requestBody": {
@@ -3849,25 +4296,30 @@
                   "$ref": "#/components/schemas/Label"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "对象不存在"
+            "$ref": "#/components/responses/ObjectMissing"
           },
           "409": {
-            "description": "版本、授权或移交冲突"
+            "$ref": "#/components/responses/VersionConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
           },
           "503": {
-            "description": "服务或签发配置不可用"
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -3906,25 +4358,30 @@
                   "$ref": "#/components/schemas/Label"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "对象不存在"
+            "$ref": "#/components/responses/ObjectMissing"
           },
           "409": {
-            "description": "版本、授权或移交冲突"
+            "$ref": "#/components/responses/VersionConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
           },
           "503": {
-            "description": "服务或签发配置不可用"
+            "$ref": "#/components/responses/Error503"
           }
         },
         "requestBody": {
@@ -3983,22 +4440,30 @@
                   "$ref": "./openapi.json#/components/schemas/MutationResult"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "当前辖区内没有此资源"
+            "$ref": "#/components/responses/ResourceMissing"
           },
           "409": {
-            "description": "记录已变化或重复请求内容冲突"
+            "$ref": "#/components/responses/RecordConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       },
@@ -4070,22 +4535,30 @@
                   ]
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "当前辖区内没有此资源"
+            "$ref": "#/components/responses/ResourceMissing"
           },
           "409": {
-            "description": "记录已变化或重复请求内容冲突"
+            "$ref": "#/components/responses/RecordConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -4134,22 +4607,30 @@
                   "$ref": "./openapi.json#/components/schemas/MutationResult"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "当前辖区内没有此资源"
+            "$ref": "#/components/responses/ResourceMissing"
           },
           "409": {
-            "description": "记录已变化或重复请求内容冲突"
+            "$ref": "#/components/responses/RecordConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       },
@@ -4273,22 +4754,30 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "当前辖区内没有此资源"
+            "$ref": "#/components/responses/ResourceMissing"
           },
           "409": {
-            "description": "记录已变化或重复请求内容冲突"
+            "$ref": "#/components/responses/RecordConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -4337,22 +4826,30 @@
                   "$ref": "./openapi.json#/components/schemas/MutationResult"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "当前辖区内没有此资源"
+            "$ref": "#/components/responses/ResourceMissing"
           },
           "409": {
-            "description": "记录已变化或重复请求内容冲突"
+            "$ref": "#/components/responses/RecordConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -4437,22 +4934,30 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "当前辖区内没有此资源"
+            "$ref": "#/components/responses/ResourceMissing"
           },
           "409": {
-            "description": "记录已变化或重复请求内容冲突"
+            "$ref": "#/components/responses/RecordConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -4539,22 +5044,30 @@
                   ]
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "当前辖区内没有此资源"
+            "$ref": "#/components/responses/ResourceMissing"
           },
           "409": {
-            "description": "记录已变化或重复请求内容冲突"
+            "$ref": "#/components/responses/RecordConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -4584,22 +5097,30 @@
                   "$ref": "#/components/schemas/ManagedReport"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "当前辖区内没有此资源"
+            "$ref": "#/components/responses/ResourceMissing"
           },
           "409": {
-            "description": "记录已变化或重复请求内容冲突"
+            "$ref": "#/components/responses/RecordConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -4673,22 +5194,30 @@
                   ]
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "当前辖区内没有此资源"
+            "$ref": "#/components/responses/ResourceMissing"
           },
           "409": {
-            "description": "记录已变化或重复请求内容冲突"
+            "$ref": "#/components/responses/RecordConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -4735,22 +5264,30 @@
                   "format": "binary"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "当前辖区内没有此资源"
+            "$ref": "#/components/responses/ResourceMissing"
           },
           "409": {
-            "description": "记录已变化或重复请求内容冲突"
+            "$ref": "#/components/responses/RecordConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -4799,22 +5336,30 @@
                   "$ref": "./openapi.json#/components/schemas/Order"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "当前辖区内没有此资源"
+            "$ref": "#/components/responses/ResourceMissing"
           },
           "409": {
-            "description": "记录已变化或重复请求内容冲突"
+            "$ref": "#/components/responses/RecordConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -4863,22 +5408,30 @@
                   "$ref": "./openapi.json#/components/schemas/MutationResult"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "当前辖区内没有此资源"
+            "$ref": "#/components/responses/ResourceMissing"
           },
           "409": {
-            "description": "记录已变化或重复请求内容冲突"
+            "$ref": "#/components/responses/RecordConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -4927,22 +5480,30 @@
                   "$ref": "./openapi.json#/components/schemas/MutationResult"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "当前辖区内没有此资源"
+            "$ref": "#/components/responses/ResourceMissing"
           },
           "409": {
-            "description": "记录已变化或重复请求内容冲突"
+            "$ref": "#/components/responses/RecordConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -5051,22 +5612,30 @@
                   ]
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "当前辖区内没有此资源"
+            "$ref": "#/components/responses/ResourceMissing"
           },
           "409": {
-            "description": "记录已变化或重复请求内容冲突"
+            "$ref": "#/components/responses/RecordConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -5096,22 +5665,30 @@
                   "$ref": "./openapi.json#/components/schemas/OrderDetail"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "当前辖区内没有此资源"
+            "$ref": "#/components/responses/ResourceMissing"
           },
           "409": {
-            "description": "记录已变化或重复请求内容冲突"
+            "$ref": "#/components/responses/RecordConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -5211,22 +5788,30 @@
                   ]
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "当前辖区内没有此资源"
+            "$ref": "#/components/responses/ResourceMissing"
           },
           "409": {
-            "description": "记录已变化或重复请求内容冲突"
+            "$ref": "#/components/responses/RecordConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -5273,22 +5858,30 @@
                   "format": "binary"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "当前辖区内没有此资源"
+            "$ref": "#/components/responses/ResourceMissing"
           },
           "409": {
-            "description": "记录已变化或重复请求内容冲突"
+            "$ref": "#/components/responses/RecordConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -5337,22 +5930,30 @@
                   "$ref": "./openapi.json#/components/schemas/MutationResult"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "当前辖区内没有此资源"
+            "$ref": "#/components/responses/ResourceMissing"
           },
           "409": {
-            "description": "记录已变化或重复请求内容冲突"
+            "$ref": "#/components/responses/RecordConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -5401,22 +6002,30 @@
                   "$ref": "./openapi.json#/components/schemas/MutationResult"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "当前辖区内没有此资源"
+            "$ref": "#/components/responses/ResourceMissing"
           },
           "409": {
-            "description": "记录已变化或重复请求内容冲突"
+            "$ref": "#/components/responses/RecordConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -5465,22 +6074,30 @@
                   "$ref": "./openapi.json#/components/schemas/MutationResult"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "当前辖区内没有此资源"
+            "$ref": "#/components/responses/ResourceMissing"
           },
           "409": {
-            "description": "记录已变化或重复请求内容冲突"
+            "$ref": "#/components/responses/RecordConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         },
         "description": "要求工单查询、证据查看和复查权限。id 为整改轮次编号，version 为当前工单版本。参与任意一轮整改的人均不能复查。退回须填写原因，保留原期限。"
@@ -5555,22 +6172,30 @@
                   ]
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "当前辖区内没有此资源"
+            "$ref": "#/components/responses/ResourceMissing"
           },
           "409": {
-            "description": "记录已变化或重复请求内容冲突"
+            "$ref": "#/components/responses/RecordConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -5619,22 +6244,30 @@
                   "$ref": "./openapi.json#/components/schemas/MutationResult"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "当前辖区内没有此资源"
+            "$ref": "#/components/responses/ResourceMissing"
           },
           "409": {
-            "description": "记录已变化或重复请求内容冲突"
+            "$ref": "#/components/responses/RecordConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -5683,22 +6316,30 @@
                   "$ref": "./openapi.json#/components/schemas/MutationResult"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "当前辖区内没有此资源"
+            "$ref": "#/components/responses/ResourceMissing"
           },
           "409": {
-            "description": "记录已变化或重复请求内容冲突"
+            "$ref": "#/components/responses/RecordConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -5812,16 +6453,24 @@
                   ]
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "登录失效"
+            "$ref": "#/components/responses/LoginExpired"
           },
           "403": {
-            "description": "无权访问"
+            "$ref": "#/components/responses/AccessDenied"
           },
           "422": {
-            "description": "查询参数无效"
+            "$ref": "#/components/responses/InvalidQuery"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -5975,16 +6624,24 @@
                   ]
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "登录失效"
+            "$ref": "#/components/responses/LoginExpired"
           },
           "403": {
-            "description": "无权访问"
+            "$ref": "#/components/responses/AccessDenied"
           },
           "422": {
-            "description": "查询参数无效"
+            "$ref": "#/components/responses/InvalidQuery"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -6171,16 +6828,24 @@
                   "additionalProperties": false
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "登录失效"
+            "$ref": "#/components/responses/LoginExpired"
           },
           "403": {
-            "description": "无权访问"
+            "$ref": "#/components/responses/AccessDenied"
           },
           "422": {
-            "description": "查询参数无效"
+            "$ref": "#/components/responses/InvalidQuery"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         }
       }
@@ -6229,22 +6894,30 @@
                   "$ref": "./openapi.json#/components/schemas/MutationResult"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "记录不可用"
+            "$ref": "#/components/responses/RecordUnavailable"
           },
           "409": {
-            "description": "状态或请求号冲突"
+            "$ref": "#/components/responses/StateConflict"
           },
           "422": {
-            "description": "输入无效"
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         },
         "requestBody": {
@@ -6295,22 +6968,30 @@
                   "$ref": "./openapi.json#/components/schemas/MutationResult"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "404": {
-            "description": "记录不可用"
+            "$ref": "#/components/responses/RecordUnavailable"
           },
           "409": {
-            "description": "状态或请求号冲突"
+            "$ref": "#/components/responses/StateConflict"
           },
           "422": {
-            "description": "输入无效"
+            "$ref": "#/components/responses/InvalidInput"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         },
         "requestBody": {
@@ -6360,19 +7041,27 @@
                   "$ref": "#/components/schemas/GrantImpact"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "409": {
-            "description": "版本、授权或移交冲突"
+            "$ref": "#/components/responses/VersionConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         },
         "requestBody": {
@@ -6422,19 +7111,27 @@
                   "$ref": "#/components/schemas/PeopleResult"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "409": {
-            "description": "版本、授权或移交冲突"
+            "$ref": "#/components/responses/VersionConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         },
         "requestBody": {
@@ -6484,19 +7181,27 @@
                   "$ref": "#/components/schemas/TransferPreview"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "409": {
-            "description": "版本、授权或移交冲突"
+            "$ref": "#/components/responses/VersionConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         },
         "requestBody": {
@@ -6546,19 +7251,27 @@
                   "$ref": "#/components/schemas/TransferStarted"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "409": {
-            "description": "版本、授权或移交冲突"
+            "$ref": "#/components/responses/VersionConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         },
         "requestBody": {
@@ -6608,19 +7321,27 @@
                   "$ref": "#/components/schemas/TransferResult"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "409": {
-            "description": "版本、授权或移交冲突"
+            "$ref": "#/components/responses/VersionConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         },
         "requestBody": {
@@ -6694,19 +7415,27 @@
                   ]
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "409": {
-            "description": "版本、授权或移交冲突"
+            "$ref": "#/components/responses/VersionConflict"
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         },
         "description": "需要 campus:people:read 与 campus:people:transfer。双方须为不同的 Web 管理员，各自覆盖对应楼栋。"
@@ -6740,6 +7469,9 @@
                 "schema": {
                   "type": "string"
                 }
+              },
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
               }
             },
             "content": {
@@ -6752,16 +7484,24 @@
             }
           },
           "401": {
-            "description": "会话失效"
+            "$ref": "#/components/responses/SessionExpired"
           },
           "403": {
-            "description": "权限不足"
+            "$ref": "#/components/responses/PermissionDenied"
           },
           "409": {
-            "description": "统计结果已变化，需更新概览"
+            "description": "统计结果已变化，需更新概览",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
+            }
           },
           "422": {
-            "description": "参数无效"
+            "$ref": "#/components/responses/InvalidParameter"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
           }
         },
         "requestBody": {

@@ -2,7 +2,7 @@
 import {ref,onMounted,onUnmounted,nextTick} from 'vue'
 import {ElButton,ElIcon,ElInput} from 'element-plus'
 import {Refresh,Search,Close,Picture,Location,Files,ArrowRight} from '@element-plus/icons-vue'
-import {request,HttpError,type User,type Page} from './api'
+import {request,HttpError,trackedFetch,type User,type Page} from './api'
 import {phases,events,priority,category,time,type Stage,type Order,type OrderDetail} from './orders'
 import OrderResolution from './OrderResolution.vue'
 import OrderReview from './OrderReview.vue'
@@ -60,7 +60,7 @@ async function view(id:string,order=detail.value?.id){
   const signal=picture.signal
   if(!viewer.value?.open)viewer.value?.showModal()
   try{
-    const response=await fetch('/api/admin/v1/orders/'+order+'/files/'+id,
+    const response=await trackedFetch('/api/admin/v1/orders/'+order+'/files/'+id,
       {cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(15000)])})
     if(signal.aborted)return
     if([401,403].includes(response.status)){expired('工单材料权限已变化，请重新登录');return}

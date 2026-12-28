@@ -341,6 +341,8 @@ test('旧端检测到接管后清空身份并提醒，迟到的旧请求不影�
   const {home,storage}=runtime(t)
   await home.startLive()
   const previous=home.session,owner=home.draftOwner
+  const draft={version:1,items:[{key:'light',note:'灯不亮',photos:[]}]}
+  storage.set(owner+':201',structuredClone(draft))
   let prompts=0
   wx.showModal=o=>{assert.match(o.title,/别处登录/);prompts++}
   wx.request=({success})=>success({statusCode:401,data:{code:'SESSION_REPLACED',message:'账号于 14:32 在另一会话登录'}})
@@ -351,7 +353,8 @@ test('旧端检测到接管后清空身份并提醒，迟到的旧请求不影�
   assert.equal(home.data.liveName,'')
   assert.match(home.data.logoutHint,/14:32/)
   assert.equal(storage.get('campus:wechat:remembered'),false)
-  assert.ok(storage.get(owner+':interruptedAt'))
+  assert.deepEqual(storage.get(owner+':201'),draft)
+  assert.equal(home.draftOwner,null)
   home.session='new'
   await assert.rejects(transport.request('/me',previous))
   assert.equal(home.session,'new')

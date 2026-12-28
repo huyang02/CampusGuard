@@ -92,9 +92,6 @@ module.exports=(clearAccount,initialData)=>({
     if(!token||token!==this.session||this.unloaded)return
     const student=this.data.studentSession,owner=this.draftOwner
     const advice=student?'如非本人操作，请重新登录后立即修改密码。':'如非本人操作，请检查微信账号安全。'
-    if(this.draftOwner){
-      try{wx.setStorageSync(this.draftOwner+':interruptedAt',Date.now())}catch{}
-    }
     transport.markSignedOut()
     clearAccount(this)
     this.setData({...initialData(),signedOut:true,studentForm:student,logoutHint:message+advice})

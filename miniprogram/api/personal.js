@@ -1,4 +1,5 @@
 const drafts=require('./drafts')
+const warn=require('./diagnostics')
 const {decorate}=require('./task-model')
 const {request}=require('./transport')
 const dateOf=ms=>new Date(ms+28800000).toISOString().slice(0,10)
@@ -47,6 +48,7 @@ module.exports={
     const seq=this.personalSeq=(this.personalSeq||0)+1,token=this.session
     const active=()=>this.personalSeq===seq&&this.session===token&&this.data.personal&&!this.unloaded
     if(panel.tab==='drafts'){
+      if(panel.error)drafts.retryArchives(this)
       const {rows,error}=drafts.list(this)
       return this.setData({personal:{...panel,rows,total:rows.length,error,loading:false,hasPending:rows.some(r=>r.awaiting),editing:!!panel.editing&&rows.length>0}})
     }
@@ -83,7 +85,10 @@ module.exports={
         try{
           const task=await request('/tasks/'+id,token)
           if(task.id===id)results.set(id,task)
-        }catch{/* A failed read must never be treated as a missing submission. */}
+        }catch(e){
+          // An unconfirmed read must stay “无法核对”, never “暂未查到”.
+          if(active())warn('draft.receipt.check',e)
+        }
       }))
     }
     if(!active())return

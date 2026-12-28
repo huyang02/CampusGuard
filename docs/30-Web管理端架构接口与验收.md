@@ -18,7 +18,7 @@
 
 ## 2　管理端身份和接入边界
 
-**现状**　当前 `campus-api` 只扫描校园业务包。[服务端说明](../server/README.md)和 [MobileApi](../server/campus-api/src/main/java/cn/campusguard/MobileApi.java) 中的登录入口处理微信及学号会话。若依底层模块已引入，[管理安全链](../server/campus-api/src/main/java/cn/campusguard/AdminSecurity.java)独立处理本机管理登录，以若依五表和已审核校园档案共同授权。移动端 71 项操作包含登录、找回和受会话保护的业务操作。管理端 1.16.0 有 74 项操作，两个入口分别验收。
+**现状**　当前 `campus-api` 只扫描校园业务包。[服务端说明](../server/README.md)和 [MobileApi](../server/campus-api/src/main/java/cn/campusguard/MobileApi.java) 中的登录入口处理微信及学号会话。若依底层模块已引入，[管理安全链](../server/campus-api/src/main/java/cn/campusguard/AdminSecurity.java)独立处理本机管理登录，以若依五表和已审核校园档案共同授权。移动端 71 项操作包含登录、找回和受会话保护的业务操作。管理端 1.17.0 有 74 项操作，两个入口分别验收。
 
 **接入方案**　同一 Spring Boot 应用通过 `/api/admin/v1` 提供受保护的管理入口，保留 `/api/v1` 现有语义。管理控制器适配身份和参数，领域查询、业务校验、幂等及事务复用现有服务。凡有逻辑留在移动控制器中，先抽取并跑原测试，避免维护两套状态机。
 
@@ -75,6 +75,8 @@ flowchart LR
 W1 已实现 GET /csrf、POST /sessions、POST /sessions/logout、GET /me、GET /areas、GET /tasks 和 GET /tasks/{id}。登录使用表单，登录和退出成功为 204。W2 在 [AdminPlanning](../server/campus-api/src/main/java/cn/campusguard/AdminPlanning.java) 增加计划列表、详情、新建和编辑草稿、重复发布、暂停、恢复、未实查取消、人员与资源查询及重叠候选，共 14 项。W3 在 [AdminPeople](../server/campus-api/src/main/java/cn/campusguard/AdminPeople.java) 增加人员查询、详情、变更预览、保存、微信待审队列、审核、停用预览和确认、新建普通档案、移交核对、发起、列表及决定共 13 项。区域与点位在 [AdminCatalog](../server/campus-api/src/main/java/cn/campusguard/AdminCatalog.java) 再增 11 项，[AdminStandards](../server/campus-api/src/main/java/cn/campusguard/AdminStandards.java) 增加标准与路线 8 项。W4 在 [AdminReports](../server/campus-api/src/main/java/cn/campusguard/AdminReports.java) 增加上报受理 7 项，[AdminOrders](../server/campus-api/src/main/java/cn/campusguard/AdminOrders.java) 增加工单调度 6 项、复查 1 项、合并与作废 3 项，[AdminApi](../server/campus-api/src/main/java/cn/campusguard/AdminApi.java) 增加统计 3 项，[AdminAudit](../server/campus-api/src/main/java/cn/campusguard/AdminAudit.java) 增加操作记录 1 项，管理端共 74 项。班次列表可选带回辖区执行人，周历复用已有班次接口。使用 [Web 联调验证](../tools/verify-web.cjs) 检查权限与响应契约。
 
 ### 写入与错误处理
+
+- 管理接口每次响应带 X-Trace-Id，包含会话过滤链返回的 401、403 和无正文的 204。记录错误时在浏览器控制台和后端日志核对同一编号。系统故障返回 503 和通用提示，凭据、堆栈及 SQL 不进入错误正文。见[异常排查](../server/README.md#请求追踪与异常排查)。
 
 - 每个逻辑动作独立 requestId。创建与发布用两个请求号。重试保持原请求号和内容，表单改动后产生新号。已创建未发布时提示草稿编号并允许继续。
 - 发布、暂停、取消、换码、复查使用各自对象的 version。409 时保留未提交内容，重读现状并提示变化；禁止自动覆盖。取消仅限无实查的可取消班次，必须记录原因。

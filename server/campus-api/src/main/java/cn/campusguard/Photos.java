@@ -79,7 +79,7 @@ public class Photos {
         Files.createFile(path);
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization(){
             public void afterCompletion(int status) {
-                if(status==STATUS_ROLLED_BACK) remove(path);
+                if(status==STATUS_ROLLED_BACK) remove(path,"photo.rollback");
             }
         });
         Files.write(path,photo);
@@ -143,10 +143,10 @@ public class Photos {
         return new Problem(404,"RESOURCE_MISSING","照片不存在或已过期");
     }
 
-    private boolean remove(Path path) {
+    private boolean remove(Path path,String operation) {
         try {Files.deleteIfExists(path); return true;}
         catch(IOException e) {
-            org.slf4j.LoggerFactory.getLogger(getClass()).warn("Photo cleanup failed");
+            Diagnostics.warn(operation,e);
             return false;
         }
     }
@@ -154,22 +154,14 @@ public class Photos {
     @Scheduled(fixedDelayString="${campus.photos-cleanup-ms:900000}")
     @Transactional
     public void expire() {
-        var keys=sql.queryForList("""
-            SELECT storage_key FROM ci_attachment WHERE status='ready' AND expires_at<=UTC_TIMESTAMP(3)
+        var rows=sql.queryForList("""
+            SELECT id,storage_key FROM ci_attachment WHERE status='ready' AND expires_at<=UTC_TIMESTAMP(3)
             AND storage_key REGEXP '^[0-9a-f-]{36}$' ORDER BY expires_at LIMIT 100 FOR UPDATE SKIP LOCKED
-            """,String.class);
-        for(String key:keys) {
-            if(key.matches("[0-9a-f-]{36}") && remove(root.resolve(key)))
+            """);
+        for(var row:rows) {
+            String key=row.get("storage_key").toString();
+            if(key.matches("[0-9a-f-]{36}") && remove(root.resolve(key),"photo.expire fileId="+row.get("id")))
                 sql.update("UPDATE ci_attachment SET status='expired',version=version+1 WHERE storage_key=?",key);
         }
-    }
-}
-
-@org.springframework.web.bind.annotation.RestControllerAdvice
-class MultipartErrors {
-    @org.springframework.web.bind.annotation.ExceptionHandler(org.springframework.web.multipart.MultipartException.class)
-    org.springframework.http.ResponseEntity<?> invalidUpload() {
-        return org.springframework.http.ResponseEntity.unprocessableEntity()
-            .body(Map.of("code","INVALID_INPUT","message","请上传单张不超过 5 MB 的照片"));
     }
 }

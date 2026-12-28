@@ -1,7 +1,7 @@
 package cn.campusguard;
 
 import java.time.LocalDate;
-import org.slf4j.*;
+
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.*;
 import org.springframework.stereotype.Component;
@@ -9,7 +9,6 @@ import org.springframework.stereotype.Component;
 @Component
 @EnableScheduling
 public class DailyPlans {
-    private static final Logger log=LoggerFactory.getLogger(DailyPlans.class);
     private final JdbcTemplate sql;
     private final Dispatch dispatch;
     private final MissedStops missed;
@@ -25,7 +24,7 @@ public class DailyPlans {
         var tasks=sql.queryForList("SELECT DISTINCT t.id "+MissedStops.MISSING+" ORDER BY t.id LIMIT 100",Long.class);
         for(long task:tasks) {
             try {missed.record(task);}
-            catch(RuntimeException e) {log.warn("Missed stop reconciliation failed for task {}",task,e);}
+            catch(RuntimeException e) {Diagnostics.error("missed.reconcile taskId="+task,e);}
         }
     }
 
@@ -39,7 +38,7 @@ public class DailyPlans {
             """,Long.class,day,day);
         for(long id:ids) {
             try { dispatch.generate(id,day,day,null); }
-            catch(RuntimeException e) { log.warn("Plan {} failed for {}: {}",id,day,e.getClass().getSimpleName()); }
+            catch(RuntimeException e) { Diagnostics.error("plan.dispatch planId="+id+" day="+day,e); }
         }
     }
 }

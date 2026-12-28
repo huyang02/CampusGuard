@@ -17,9 +17,9 @@ final class SupportGuide {
         var result=new LinkedHashMap<String,Object>();
         try(var stream=Files.newInputStream(Path.of(file))){
             byte[] bytes=stream.readNBytes(32769);
-            if(bytes.length>32768)return Map.of();
+            if(bytes.length>32768)throw new IOException();
             var config=json.readTree(bytes);
-            if(config==null||!config.isObject())return Map.of();
+            if(config==null||!config.isObject())throw new IOException();
             var qq=field(config,"qq",12);
             if(qq.matches("[1-9][0-9]{4,11}")){
                 result.put("qq",qq);
@@ -33,7 +33,11 @@ final class SupportGuide {
                 if(faq.size()==12)break;
             }
             if(!faq.isEmpty())result.put("faq",faq);
+        }catch(NoSuchFileException absent){
+            // The help file is optional.
+            return Map.of();
         }catch(IOException|InvalidPathException e){
+            Diagnostics.warn("support.config.read",e);
             return Map.of();
         }
         return result;

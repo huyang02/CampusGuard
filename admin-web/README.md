@@ -251,7 +251,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/init-web-planner.p
 
 ## 登录与查询约定
 
-[管理端 OpenAPI 1.16.0](../docs/admin-openapi.json) 共 74 项，引用[移动端契约](../docs/openapi.json)中的班次与区域结构。统一前缀 /api/admin/v1。所有 ID 在响应中按字符串传递。
+[管理端 OpenAPI 1.17.0](../docs/admin-openapi.json) 共 74 项，引用[移动端契约](../docs/openapi.json)中的班次与区域结构。统一前缀 /api/admin/v1。失败响应的 X-Trace-Id 可在浏览器网络面板查看，控制台按 HTTP 状态与编号输出，参见[异常排查](../server/README.md#请求追踪与异常排查)。所有 ID 在响应中按字符串传递。
 
 1. GET /csrf，保留同源 Cookie，将 token 作为 X-CSRF-TOKEN 请求头。POST /sessions 使用表单 username、password。凭据错误、未映射、无权限统一返回 401。同名失败 5 次后 10 分钟窗口内返回 429。成功返回 204，并更新会话标识。
 2. GET /me 返回显示名、管理辖区和功能权限。GET /areas 分页读取可选区域。GET /tasks 使用 from、to，含首尾不超过 31 个日历日，支持 page、size、areaId、status、overdue。按北京时间开始日归属。查询区域精确匹配班次所属区域，跨楼班次可选全部授权区域查找。GET /tasks/{id} 仅返回当前可见点位。切换条件丢弃旧响应。

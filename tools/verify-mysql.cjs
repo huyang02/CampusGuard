@@ -244,6 +244,7 @@ async function checkCampus({work,password,port,start,run,delay}) {
       return res.end(JSON.stringify({errcode:simulate==='denied'?43101:0}))
     }
     const code=new URL(req.url,'http://localhost').searchParams.get('js_code')
+    if(code==='trace-private-wechat')return res.end('trace-private-response')
     res.end(JSON.stringify({openid:'fixture-'+code}))
   })
   await new Promise(resolve=>stub.listen(0,'127.0.0.1',resolve))
@@ -266,12 +267,15 @@ async function checkCampus({work,password,port,start,run,delay}) {
       throw Error('CampusGuard startup failed: '+db)
     }
     const app=await bootApi('campuscheck','photos',0)
+    const trace=require('./verify-trace.cjs')
+    await trace.probe(url)
     let checkWebRestore
     const validate=process.argv.includes('--contract')?await contractCheck():null
     let validated=0
     async function request(route,token,status=200,body){
       const response=await fetch(url+'/api/v1'+route,{method:body?'POST':'GET',
         headers:{Authorization:'Bearer '+(token||''),'Content-Type':'application/json'},body:JSON.stringify(body)})
+      trace.check(response,'mobile')
       const data=await response.json()
       assert.ok([].concat(status).includes(response.status),route+' '+response.status+' '+(data.code||''))
       if(validate)validated=validate(route,body?'post':'get',response.status,data)
@@ -643,6 +647,7 @@ async function checkCampus({work,password,port,start,run,delay}) {
         form.append('requestId',key)
         form.append('file',new Blob([bytes],{type:'image/png'}),'test.png')
         const response=await fetch(url+'/api/v1/attachments',{method:'POST',headers:{Authorization:'Bearer '+token},body:form})
+        trace.check(response,'mobile')
         const data=await response.json()
         assert.equal(response.status,status,JSON.stringify(data))
         if(validate)validated=validate('/attachments','post',status,data)
@@ -658,6 +663,7 @@ async function checkCampus({work,password,port,start,run,delay}) {
       await upload(i,key,Buffer.from('changed'),409)
       const image=async(link,token,status)=>{
         const response=await fetch(link,{headers:token?{Authorization:'Bearer '+token}:{}})
+        trace.check(response,'mobile')
         assert.equal(response.status,status)
         if(status===200){
           assert.equal(response.headers.get('content-type'),'image/png')
@@ -712,6 +718,7 @@ async function checkCampus({work,password,port,start,run,delay}) {
     if(validate){assert.equal(validated,validate.operationCount); console.log('PASS OpenAPI responses: '+validated+' endpoints')}
     run("UPDATE ci_account SET binding='disabled' WHERE id=2")
     await request('/me',other,401)
+    trace.verify(work,run)
     console.log('PASS CampusGuard M1 HTTP: simulated WeChat, grants, dates, ownership, snapshots, revocation')
     if(recovery){
       const stopped=require('node:events').once(app,'exit',{signal:AbortSignal.timeout(15000)})
@@ -723,11 +730,20 @@ async function checkCampus({work,password,port,start,run,delay}) {
 }
 
 // Reuse each fixture's single session when switching between the API and page harnesses.
+function mockStorage(){
+  const data=new Map([['campus:wechat:remembered',true]])
+  return {
+    getStorageSync:key=>structuredClone(data.get(key)),
+    setStorageSync:(key,value)=>data.set(key,structuredClone(value)),
+    removeStorageSync:key=>data.delete(key),
+    getStorageInfoSync:()=>({keys:[...data.keys()]})
+  }
+}
 const fixtures=new Map()
 async function testMobile(url) {
   let offline=false
   global.wx={
-    getStorageSync:key=>key==='campus:wechat:remembered',
+    ...mockStorage(),
     login:({success})=>success({code:'I1'}),
     async request(opts){
       if(opts.url.endsWith('/sessions/wechat')&&fixtures.has(opts.data.code))
@@ -888,7 +904,7 @@ async function testPlans(request,run,admin,inspector,outside,url) {
   assert.deepEqual(await request('/tasks/'+id,inspector),task)
   assert.equal((await request('/tasks?from='+day+'&to='+day,inspector)).total,2)
   global.wx={
-    getStorageSync:key=>key==='campus:wechat:remembered',
+    ...mockStorage(),
     login:({success})=>success({code:'I1'}),
     async request(opts){
       if(opts.url.endsWith('/sessions/wechat')&&fixtures.has(opts.data.code))
@@ -1069,7 +1085,7 @@ async function testChangePage(url,run,i,admin,other){
       INSERT INTO ci_task_point(id,task_id,point_id,assignee_id,seq,snapshot_json)
         SELECT 7011,701,point_id,1,seq,snapshot_json FROM ci_task_point WHERE id=5001;`)
   global.wx={
-    getStorageSync:key=>key==='campus:wechat:remembered',
+    ...mockStorage(),
     showToast(){},
     async request(opts){
       if(opts.url.endsWith('/sessions/wechat')&&fixtures.has(opts.data.code))
@@ -1283,7 +1299,7 @@ async function testIntakePage(url,photo){
   let template,code
   global.Page=p=>{template=p}
   global.wx={
-    getStorageSync:key=>key==='campus:wechat:remembered',
+    ...mockStorage(),
     login:o=>o.success({code}),pageScrollTo(){},
     chooseMedia:o=>o.success({tempFiles:[{size:photo.length,tempFilePath:'test.png'}]}),
     async request(opts){

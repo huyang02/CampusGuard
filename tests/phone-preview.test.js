@@ -10,6 +10,7 @@ const ticket='23ace089-92f1-4a56-903b-9f1f3517c977'
 test('开发版仅使用本机生成的隧道，上传下载同步带校验，切回模拟器后清除',async()=>{
   const wx={getDeviceInfo:()=>({platform:'ios'}),getAccountInfoSync:()=>({miniProgram:{envVersion:'develop'}})}
   const ctx={wx,module:{},require:id=>{
+    if(id==='./diagnostics')return require('../miniprogram/api/diagnostics')
     if(id==='./session-cache')return require('../miniprogram/api/session-cache')
     assert.equal(id,'./phone-local');return preview
   }}
@@ -54,6 +55,7 @@ test('网关只转发获准操作，照片只改写同源票据，管理接口�
   const calls=[]
   const upstream=await listen(t,http.createServer((req,res)=>{
     calls.push(req)
+    res.setHeader('X-Trace-Id',req.url.endsWith('/me')?'invalid-trace':'a'.repeat(32))
     const host=req.url.endsWith('/8')?'http://elsewhere':'http://127.0.0.1:'+upstream
     res.end(JSON.stringify({url:host+req.url+'/image/'+ticket}))
   }))
@@ -64,7 +66,7 @@ test('网关只转发获准操作，照片只改写同源票据，管理接口�
     const request=http.request({host:'127.0.0.1',path,port,method,headers},res=>{
       let text=''
       res.on('data',chunk=>{text+=chunk})
-      res.on('end',()=>resolve({status:res.statusCode,text}))
+      res.on('end',()=>resolve({status:res.statusCode,text,trace:res.headers['x-trace-id']}))
     })
     request.on('error',reject)
     request.end(method==='POST'?'{}':undefined)
@@ -79,6 +81,8 @@ test('网关只转发获准操作，照片只改写同源票据，管理接口�
   assert.equal((await check('/api/v1/sessions/wechat',{},'POST')).status,200)
   assert.equal(calls[0].headers['x-campus-preview'],undefined)
   assert.equal(calls[0].headers.authorization,'Bearer test')
+  assert.equal((await check('/api/v1/me',{'X-Trace-Id':'b'.repeat(32)})).trace,undefined)
+  assert.equal(calls.at(-1).headers['x-trace-id'],undefined)
   assert.equal((await check('/api/v1/sessions/resume',{},'POST')).status,200)
   assert.equal((await check('/api/v1/sessions/resume')).status,404)
   for(const endpoint of ['sessions/recover','accounts/reset-code']){
@@ -86,6 +90,7 @@ test('网关只转发获准操作，照片只改写同源票据，管理接口�
     assert.equal((await check('/api/v1/'+endpoint)).status,404)
   }
   const result=await check('/api/v1/attachments/7')
+  assert.equal(result.trace,'a'.repeat(32))
   assert.equal(JSON.parse(result.text).url,preview.origin+'/api/v1/attachments/7/image/'+ticket)
   assert.equal((await check('/api/v1/attachments/8')).status,502)
   cfg.until=0

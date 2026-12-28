@@ -58,7 +58,7 @@ function simulate(){
     if(route==='/task-points/202/submit')return o.fail()
     if(route==='/tasks/42'){
       if(o.url.includes('managed'))throw Error('Wrong personal scope')
-      return ok({...task,serviceDate:window.testDay,points:[{id:'202',name:'一楼大厅',status:'verified',version:2,actions:['fill','block'],items:[{key:'light',name:'照明',standard:'正常亮灯',minAbnormalPhotos:1}]}]})
+      return ok({...task,serviceDate:window.testDay,points:[{id:'202',name:'一楼大厅',status:'verified',version:window.stopVersion||2,actions:['fill','block'],items:[{key:'light',name:'照明',standard:'正常亮灯',minAbnormalPhotos:1}]}]})
     }
     if(route==='/sessions/logout'){
       counts.logout++
@@ -169,6 +169,32 @@ async function run(){
       await visible('点位已核验，尚未提交检查结果')
       assert.equal(await p.locator('[data-verdict=normal].ok:visible').count(),1)
       await tap('[data-tap=backPage]')
+      await p.evaluate(()=>{
+        window.stopVersion=3
+        const write=wx.setStorageSync
+        wx.setStorageSync=(key,data)=>{
+          if(key.includes(':archive:'))throw Error('quota')
+          write(key,data)
+        }
+        window.recoverStorage=()=>{wx.setStorageSync=write}
+      })
+      await tap('[data-tap=continuePersonal]')
+      await visible('点位已核验，尚未提交检查结果')
+      assert.equal(await p.locator('[data-verdict=normal].ok:visible').count(),0)
+      await tap('[data-tap=backPage]')
+      await visible('只读副本')
+      await visible('重试')
+      await tap('[data-tap=continuePersonal]')
+      await visible('照明 · 正常')
+      await capture('my-drafts-readonly')
+      await tap('[data-tap=closeArchive]')
+      await p.evaluate(()=>window.recoverStorage())
+      await tap('[data-tap=loadPersonal]')
+      await visible('只读副本')
+      assert.equal(await p.locator('[data-tap=loadPersonal]:visible').count(),0)
+      await tap('[data-tap=continuePersonal]')
+      await visible('照明 · 正常')
+      await tap('[data-tap=closeArchive]')
       await tap('[data-tap=manageDrafts]')
       p.once('dialog',d=>d.dismiss())
       await tap('[data-tap=continuePersonal]')

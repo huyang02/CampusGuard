@@ -1,4 +1,5 @@
 // Prepare only on selection. Persist and retry the same bytes under one requestId.
+const warn=require('./diagnostics')
 const limit=5*1024*1024
 async function smaller(file){
   if(!wx.compressImage||!wx.getFileSystemManager)return
@@ -7,7 +8,8 @@ async function smaller(file){
   const src=file.tempFilePath
   const dimensions={}
   if(wx.getImageInfo){
-    const info=await new Promise(resolve=>wx.getImageInfo({src,success:resolve,fail:()=>resolve(null)}))
+    const info=await new Promise(resolve=>wx.getImageInfo({src,success:resolve,
+      fail:e=>{warn('photo.size.read',e);resolve(null)}}))
     if(info?.width>0&&info.height>0){
       const scale=1600/Math.max(info.width,info.height)
       if(scale<1){
@@ -36,7 +38,7 @@ module.exports=async function choosePhoto(cameraOnly){
     try{
       const candidate=await smaller(file)
       if(candidate)return candidate
-    }catch{/* Older clients may only support chooseMedia compression. */}
+    }catch(e){warn('photo.compress',e)}
   }
   if(file.size>limit)throw new Error(cameraOnly?'照片超过 5 MB，请重新拍摄':'照片超过 5 MB，请重新选择')
   return file

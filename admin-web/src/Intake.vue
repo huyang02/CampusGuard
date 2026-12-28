@@ -2,7 +2,7 @@
 import {computed,onMounted,onUnmounted,ref} from 'vue'
 import {ElButton,ElIcon,ElInput} from 'element-plus'
 import {Refresh,Search,Close,Picture,ArrowRight,Location,MessageBox} from '@element-plus/icons-vue'
-import {request,HttpError,type User,type Page} from './api'
+import {request,HttpError,trackedFetch,type User,type Page} from './api'
 import {all,mutation} from './planning'
 import './intake.css'
 
@@ -53,7 +53,7 @@ function fail(e:unknown){
 async function image(id:string,file:string,signal:AbortSignal){
   delete photos.value[file]
   try{
-    const response=await fetch('/api/admin/v1/reports/'+id+'/files/'+file,{cache:'no-store',
+    const response=await trackedFetch('/api/admin/v1/reports/'+id+'/files/'+file,{cache:'no-store',
       signal:AbortSignal.any([signal,AbortSignal.timeout(15000)])})
     if(signal.aborted)return
     if([401,403].includes(response.status)){fail(new HttpError(response.status,'证据访问权限已变化，请重新登录'));return}

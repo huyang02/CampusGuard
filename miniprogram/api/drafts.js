@@ -1,5 +1,6 @@
 // Draft storage never contains camera paths, session credentials or preview URLs.
 // Only generated names inside the app's private file area may be read or removed.
+const warn=require('./diagnostics')
 function localPath(id){
   if(!wx.env?.USER_DATA_PATH||typeof id!=='string'||!/^photo-[0-9]{10,16}-[0-9.]+(?:e-\d+)?$/.test(id)||id.length>80)return ''
   return wx.env.USER_DATA_PATH+'/cg-pending-'+id+'.jpg'
@@ -7,7 +8,8 @@ function localPath(id){
 function release(id){
   const filePath=localPath(id)
   if(!filePath)return
-  try{wx.getFileSystemManager().unlink({filePath,fail:()=>{}})}catch{}
+  const fail=e=>warn('photo.pending.remove',e)
+  try{wx.getFileSystemManager().unlink({filePath,fail})}catch(e){fail(e)}
 }
 async function copy(photo){
   const destPath=localPath(photo.requestId)
@@ -16,20 +18,21 @@ async function copy(photo){
     const fs=wx.getFileSystemManager()
     await new Promise((resolve,reject)=>fs.copyFile({srcPath:photo.path,destPath,success:resolve,fail:reject}))
     return true
-  }catch{return false}
+  }catch(e){
+    warn('photo.pending.copy',e)
+    return false
+  }
 }
 async function keep(page,point,photo){
   const owner=page.draftOwner,token=page.session,taskId=page.data.detail?.id
   if(!owner||!await copy(photo))return false
-  try{
-    if(!page.unloaded&&owner===page.draftOwner&&token===page.session&&taskId===page.data.detail?.id&&
-      point.items.some(i=>i.photos.includes(photo))){
-      photo.localId=photo.requestId
-      if(save(page,point))return true
-      delete photo.localId
-    }
-    release(photo.requestId)
-  }catch{/* Upload the temporary file if private storage is full. */}
+  if(!page.unloaded&&owner===page.draftOwner&&token===page.session&&taskId===page.data.detail?.id&&
+    point.items.some(i=>i.photos.includes(photo))){
+    photo.localId=photo.requestId
+    if(save(page,point))return true
+    delete photo.localId
+  }
+  release(photo.requestId)
   return false
 }
 function pendingFiles(data){
@@ -42,13 +45,24 @@ function pendingFiles(data){
 function restoreFile(p,idx){
   const path=localPath(p.localId)
   if(!path)return null
-  try{wx.getFileSystemManager().accessSync(path)}catch{return null}
+  try{wx.getFileSystemManager().accessSync(path)}catch(e){warn('photo.pending.read',e);return null}
   return {path,idx,localId:p.localId,requestId:p.localId,retryOnConnect:true,error:'待上传'}
 }
 function storageKey(page,point){
   return page.draftOwner && page.draftOwner+':'+point.id
 }
 const unavailable='本机储存不可用，草稿仅在当前页面保留'
+const archiveFailure='旧稿暂未归档，原件已保留。请清理空间后重试，当前修改仅在本页可用'
+function sameVersion(data,point){
+  return data.version===point.version||
+    (data.provisional&&point.status==='verified'&&point.verifiedFrom===data.version&&point.version===data.version+1)
+}
+function archiveId(stop,data){
+  return 'archive:'+stop+':'+data.summary.saved
+}
+function readOnly(page,key,data){
+  return page.readOnlyDrafts?.has(key)&&page.readOnlyDrafts.get(key)===data.summary.saved
+}
 function summary(page,point){
   const task=page.data.detail
   return {taskId:task?.id,name:point.name||'巡检点位',place:task?.place||'',date:task?.serviceDate||'',saved:Date.now()}
@@ -69,7 +83,16 @@ function save(page,point){
     }))
     const attempt=page.attempts?.[point.id+':'+point.version]
     const unchanged=attempt&&point.items.every(i=>i.verdict)&&attempt.payload===JSON.stringify(submissionItems(point.items))
-    const before=pendingFiles(wx.getStorageSync(key))
+    const previous=wx.getStorageSync(key)
+    const changed=previous&&!sameVersion(previous,point)
+    if(changed){
+      if(previous.version>point.version){
+        point.draftHint='本机已有更新版本，请重新打开班次'
+        return false
+      }
+      if(!retire(page,point,previous))return false
+    }
+    const before=changed?[]:pendingFiles(previous)
     const after=pendingFiles({items})
     wx.setStorageSync(key,{summary:summary(page,point),version:point.version,provisional:!!point.provisional,items,attempt:unchanged?attempt:null})
     // Commit metadata first, so a storage error never invalidates the previous draft.
@@ -77,7 +100,8 @@ function save(page,point){
     point.draftHint=items.some(i=>i.interrupted)?'有照片仅在本次打开期间可用，请在退出前重试上传':
       after.size?'草稿已存到本机 · '+after.size+' 张照片待上传':'草稿已存到本机 · 照片暂存 24 小时'
     return true
-  }catch{
+  }catch(e){
+    warn('draft.save',e)
     point.draftHint=unavailable
   }
 }
@@ -85,26 +109,67 @@ function clear(page,point){
   const key=storageKey(page,point)
   if(!key)return
   try{
-    const files=pendingFiles(wx.getStorageSync(key))
+    const data=wx.getStorageSync(key)
+    // A successful submission only clears the version that was submitted.
+    if(point.version!==undefined&&data&&!sameVersion(data,point))return false
+    const files=pendingFiles(data)
+    const archived=/^archive:([1-9]\d*):\d+$/.exec(point.id)
+    if(archived&&data){
+      // A previous move may have stopped between copying and removing the original.
+      const source=page.draftOwner+':'+archived[1]
+      const copy=wx.getStorageSync(source)
+      if(copy?.version===data.version&&copy?.summary?.saved===data.summary.saved)wx.removeStorageSync(source)
+    }
     wx.removeStorageSync(key)
+    page.readOnlyDrafts?.delete(key)
     for(const id of files)release(id)
     return true
-  }catch{point.draftHint='本机草稿清理失败';return false}
+  }catch(e){
+    warn('draft.remove',e)
+    point.draftHint='本机草稿清理失败'
+    return false
+  }
 }
-// Keep interrupted work read-only if the new session has already changed the point.
+// Missing takeover metadata cannot prove a draft is safe to discard.
 function retire(page,point,data){
-  if(!data.summary||data.summary.saved>Number(wx.getStorageSync(page.draftOwner+':interruptedAt')||0))
-    return clear(page,point)
-  const key=page.draftOwner+':archive:'+point.id+':'+data.summary.saved
-  wx.setStorageSync(key,data)
-  wx.removeStorageSync(storageKey(page,point))
-  point.draftHint='任务已变化，原填写内容保留在「巡检草稿」'
+  const source=storageKey(page,point)
+  const oldKey=point.id+':'+data.version
+  delete page.checks?.[oldKey]
+  delete page.attempts?.[oldKey]
+  if(!Number.isSafeInteger(data.summary?.saved)){
+    point.draftHint='原稿信息不完整，请检查本机草稿'
+    warn('draft.invalid-summary')
+    return false
+  }
+  let stage='draft.archive.read'
+  try{
+    const target=page.draftOwner+':'+archiveId(point.id,data)
+    const existing=wx.getStorageSync(target)
+    if(existing&&existing.version!==data.version)throw Error('Archive conflict')
+    stage='draft.archive.save'
+    if(!existing)wx.setStorageSync(target,data)
+    stage='draft.archive.remove-source'
+    wx.removeStorageSync(source)
+    page.readOnlyDrafts?.delete(source)
+    point.draftHint='任务已变化，原填写内容保留在「巡检草稿」'
+    return true
+  }catch(e){
+    // Leave the source and its private files intact even when storage is full.
+    if(!page.readOnlyDrafts)page.readOnlyDrafts=new Map()
+    page.readOnlyDrafts.set(source,data.summary.saved)
+    point.draftHint=archiveFailure
+    warn(stage,e)
+    return false
+  }
 }
 function archive(page,row){
-  if(!page.draftOwner||!page.data.inspector||!/^archive:[1-9]\d*:\d+$/.test(row.rowKey))return
+  if(!page.draftOwner||!page.data.inspector||!row.archived)return
+  const persisted=/^archive:[1-9]\d*:\d+$/.test(row.rowKey)
+  if(!persisted&&!/^[1-9]\d*$/.test(row.rowKey))return
   try{
-    const data=wx.getStorageSync(page.draftOwner+':'+row.rowKey)
-    if(data?.summary?.saved!==row.saved)return
+    const key=page.draftOwner+':'+row.rowKey
+    const data=wx.getStorageSync(key)
+    if(data?.summary?.saved!==row.saved||(!persisted&&!readOnly(page,key,data)))return
     const urls=[]
     const notes=data.items.map(i=>{
       for(const p of i.photos||[]){
@@ -114,7 +179,7 @@ function archive(page,row){
       return (i.name||i.key)+' · '+({normal:'正常',abnormal:'异常'}[i.verdict]||'未填')+(i.note?'　'+i.note:'')
     })
     return {name:row.name,notes:notes.join('\n'),urls}
-  }catch{return}
+  }catch(e){warn('draft.archive.read',e)}
 }
 function restore(page,point){
   const key=storageKey(page,point)
@@ -122,13 +187,11 @@ function restore(page,point){
   try{
     const data=wx.getStorageSync(key)
     if(!data)return
-    if(point.status==='inspected'){
-      retire(page,point,data)
+    if(data.version>point.version){
+      point.draftHint='本机已有更新版本，请重新打开班次'
       return
     }
-    const justVerified=data.provisional&&point.status==='verified'&&point.editable&&point.version===data.version+1
-    if(data.version!==point.version&&!justVerified){
-      if(point.editable||point.actions?.includes('verify'))point.draftHint='任务已变化，请重新核对并填写'
+    if(point.status==='inspected'||!sameVersion(data,point)){
       retire(page,point,data)
       return
     }
@@ -168,8 +231,21 @@ function restore(page,point){
       page.attempts[cacheKey]=data.attempt
     }
     point.draftHint=missing?'已恢复本机草稿，请检查照片':pending?'已恢复本机草稿 · '+pending+' 张照片待上传':'已恢复本机草稿'
-  }catch{
+  }catch(e){
+    warn('draft.restore',e)
     point.draftHint='无法读取本机草稿，请检查填写内容'
+  }
+}
+function retryArchives(page){
+  if(!page.draftOwner||!page.data.inspector||!page.readOnlyDrafts?.size)return
+  const prefix=page.draftOwner+':'
+  for(const [key,saved] of page.readOnlyDrafts){
+    if(!key.startsWith(prefix))continue
+    try{
+      const data=wx.getStorageSync(key)
+      if(data?.summary?.saved===saved)retire(page,{id:key.slice(prefix.length)},data)
+      else page.readOnlyDrafts.delete(key)
+    }catch(e){warn('draft.archive.retry',e)}
   }
 }
 function list(page){
@@ -177,16 +253,22 @@ function list(page){
   const prefix=page.draftOwner+':'
   const rows=[]
   try{
-    for(const key of wx.getStorageInfoSync().keys){
+    const keys=new Set(wx.getStorageInfoSync().keys)
+    let error=''
+    for(const key of keys){
       if(!key.startsWith(prefix))continue
       const rowKey=key.slice(prefix.length)
-      const archived=/^archive:([1-9]\d*):\d+$/.exec(rowKey)
-      const match=archived?[rowKey,null,archived[1]]:/^(block:)?([1-9]\d*)$/.exec(rowKey)
+      const copy=/^archive:([1-9]\d*):\d+$/.exec(rowKey)
+      const match=copy?[rowKey,null,copy[1]]:/^(block:)?([1-9]\d*)$/.exec(rowKey)
       if(!match)continue
       const block=!!match[1],stop=match[2]
       const saved=wx.getStorageSync(key)
       const meta=saved?.summary
       if(!meta||!/^\d+$/.test(meta.taskId))continue
+      if(!block&&!copy&&keys.has(prefix+archiveId(stop,saved))&&
+        wx.getStorageSync(prefix+archiveId(stop,saved))?.version===saved.version)continue
+      const archived=!!copy||(!block&&readOnly(page,key,saved))
+      if(archived&&!copy)error='旧稿暂未归档，仍可查看。请清理空间后重试'
       const items=block?[saved]:saved.items
       if(!Array.isArray(items))continue
       const interrupted=items.some(i=>i.interrupted||i.photos?.some(p=>Date.parse(p.expiresAt)<=Date.now()))
@@ -196,8 +278,8 @@ function list(page){
       rows.push({stop,rowKey,archived:!!archived,block,awaiting,version:saved.version,id:meta.taskId,name:meta.name,place:meta.place,date:meta.date,saved:meta.saved,label,
         done:items.filter(i=>i.verdict).length,total:items.length,photoCount:block?saved.photos.length:0})
     }
-    return {rows:rows.sort((a,b)=>b.saved-a.saved),error:''}
-  }catch{return {rows:[],error:'无法读取本机草稿，请检查存储空间后重试'}}
+    return {rows:rows.sort((a,b)=>b.saved-a.saved),error}
+  }catch(e){warn('draft.list',e);return {rows:[],error:'无法读取本机草稿，请检查存储空间后重试'}}
 }
 const formUnavailable='无法保存本机草稿，请在离开前提交'
 function releaseAttachments(old,next=[]){
@@ -211,7 +293,7 @@ function clearForm(id,requestId){
     wx.removeStorageSync(id)
     releaseAttachments(old)
     return true
-  }catch{return false}
+  }catch(e){warn('form.remove',e);return false}
 }
 function saveForm(id,fields,photos,pending){
   const stored=photos.filter(p=>p.fileId||p.localId).map(p=>p.fileId?
@@ -221,7 +303,7 @@ function saveForm(id,fields,photos,pending){
     wx.setStorageSync(id,{...fields,photos:stored,interrupted:stored.length<photos.length,pending:pending||null})
     releaseAttachments(old,stored)
     return stored.length<photos.length?'有照片仅在本页可用，请重试上传':'草稿已存到本机'
-  }catch{return formUnavailable}
+  }catch(e){warn('form.save',e);return formUnavailable}
 }
 function readForm(id,version){
   try{
@@ -239,9 +321,9 @@ function readForm(id,version){
       }
     }
     return {...old,photos,formHint:photos.length<old.photos.length?'部分照片已过期或丢失，请补拍':'已恢复本机草稿'}
-  }catch{return {error:formUnavailable}}
+  }catch(e){warn('form.read',e);return {error:formUnavailable}}
 }
 function blockKey(page,id){
   return page.draftOwner&&page.draftOwner+':block:'+id
 }
-module.exports={archive,summary,submissionItems,save,clear,restore,list,keep,copy,release,restoreFile,blockKey,clearForm,readForm,saveForm,formUnavailable}
+module.exports={archive,retryArchives,summary,submissionItems,save,clear,restore,list,keep,copy,release,restoreFile,blockKey,clearForm,readForm,saveForm,formUnavailable}

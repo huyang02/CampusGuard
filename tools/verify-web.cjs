@@ -21,6 +21,8 @@ module.exports=async function verifyWeb({url,run,request,m,i,wxLogin,student,log
       body=JSON.stringify(body)
     }
     const r=await fetch(url+'/api/admin/v1'+route,{headers,body,method:body?'POST':'GET',redirect:'manual'})
+    require('./verify-trace.cjs').check(r,'web')
+    if(r.status===503)assert.deepEqual(await r.json(),{code:'SERVICE_UNAVAILABLE',message:'服务暂不可用，请稍后重试'})
     const next=r.headers.get('set-cookie')
     if(next){
       assert.match(next,/HttpOnly/i)

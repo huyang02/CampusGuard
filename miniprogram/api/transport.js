@@ -1,7 +1,15 @@
+const warn=require('./diagnostics')
 const simulator = 'http://127.0.0.1:8080'
 let origin = simulator
 let preview=null
 const base = () => origin + '/api/v1'
+function failureTrace(header,statusCode){
+  const key=Object.keys(header||{}).find(name=>name.toLowerCase()==='x-trace-id')
+  const id=key&&header[key]
+  if(typeof id!=='string'||!/^[0-9a-f]{32}$/.test(id))return
+  console.info('[CampusGuard] HTTP',statusCode,'traceId='+id)
+  return id
+}
 function headers(token) {
   const result=token?{Authorization:'Bearer '+token}:{}
   if(preview){
@@ -24,15 +32,16 @@ function configurePreview(value,phoneOrigin,reminder=false) {
     try{
       const last=wx.getStorageSync('campus:preview:reminders')
       if(last?.until>Date.now())value=last.origin
-    }catch{}
+    }catch(e){warn('preview.reminder.read',e)}
   }
   function remember(address){
     if(!phone||reminder)return
-    try{wx.setStorageSync('campus:preview:reminders',{origin:address,until:Date.now()+86400000})}catch{}
+    try{wx.setStorageSync('campus:preview:reminders',{origin:address,until:Date.now()+86400000})}
+    catch(e){warn('preview.reminder.save',e)}
   }
   if(value==='tunnel'){
     let config
-    try{config=require('./phone-local')}catch{}
+    try{config=require('./phone-local')}catch(e){warn('preview.tunnel.load',e)}
     if(!config||!/^https:\/\/[a-z0-9-]+\.run\.pinggy-free\.link$/.test(config.origin)||
         !/^[a-f0-9]{64}$/.test(config.access)||!(config.until>Date.now())){
       throw new Error('手机联调已失效，请在电脑重新启动隧道并扫码')
@@ -73,20 +82,21 @@ function request(route, token, data) {
   return new Promise((resolve,reject)=>wx.request({
     url:base()+route, method:data?'POST':'GET', data, timeout:preview?25000:10000,
     header:headers(token),
-    success({statusCode,data}) {
+    success({statusCode,data,header}) {
       if(statusCode===200&&(!preview||typeof data==='object'&&data!==null))return resolve(data)
-      if(preview&&(statusCode===200||statusCode===502||statusCode===503||statusCode===504||data?.code==='PREVIEW_REQUIRED')){
-        return reject(new Error('手机联调通道不可用，请检查电脑上的隧道和服务，重新编译扫码'))
+      const traceId=failureTrace(header,statusCode)
+      if(preview&&(statusCode===200||statusCode===502||(statusCode===503&&!traceId)||statusCode===504||data?.code==='PREVIEW_REQUIRED')){
+        return reject(Object.assign(new Error('手机联调通道不可用，请检查电脑上的隧道和服务，重新编译扫码'),{traceId}))
       }
       if(statusCode===401)sessionProblem(token,data)
-      reject(Object.assign(new Error((data && data.message)||'服务暂不可用'),{statusCode,code:data?.code,challenge:data?.challenge}))
+      reject(Object.assign(new Error((data && data.message)||'服务暂不可用'),{statusCode,code:data?.code,challenge:data?.challenge,traceId}))
     },
     fail:({errMsg=''}={})=>{
       const kind=/domain|合法域名/i.test(errMsg)?'域名校验失败':
         /ssl|tls|https certificate|证书/i.test(errMsg)?'证书校验失败':
         /refused/i.test(errMsg)?'连接被拒绝':/timeout|timed.out/i.test(errMsg)?'请求超时':''
       const resource=route.split('/')[1].split('?')[0]
-      console.warn('[CampusGuard]',data?'POST':'GET',target,/^[a-z-]+$/.test(resource)?resource:'api',kind||'网络错误')
+      console.warn('[CampusGuard]',data?'POST':'GET',/^[a-z-]+$/.test(resource)?resource:'api',kind||'网络错误')
       if(route==='/sessions/wechat' && kind!=='域名校验失败' && kind!=='证书校验失败'){
         const next=target===simulator?'请确认电脑上的服务已启动':'请在手机浏览器打开 '+target+'/ 检查能否访问电脑'
         return reject(new Error((kind||'无法连接服务器')+'。'+next))
@@ -99,12 +109,12 @@ function upload(token,photo){
   return new Promise((resolve,reject)=>wx.uploadFile({
     url:base()+'/attachments',name:'file',filePath:photo.path,timeout:90000,
     header:headers(token),formData:{requestId:photo.requestId},
-    success({statusCode,data}){
+    success({statusCode,data,header}){
       let body
-      try{body=JSON.parse(data)}catch{}
+      try{body=JSON.parse(data)}catch(e){warn('photo.upload.parse',e)}
       if(statusCode===200&&body&&body.fileId)return resolve(body)
       if(statusCode===401)sessionProblem(token,body)
-      reject(Object.assign(new Error(body?.message||'上传失败，请重试'),{statusCode,code:body?.code}))
+      reject(Object.assign(new Error(body?.message||'上传失败，请重试'),{statusCode,code:body?.code,traceId:failureTrace(header,statusCode)}))
     },
     fail:({errMsg=''}={})=>reject(new Error(/timeout|timed.out/i.test(errMsg)?'照片上传超时，请在网络恢复后重试':'网络异常，请重试'))
   }))
@@ -132,7 +142,7 @@ async function authenticate(route,input,active=()=>true){
     }))
     if(!confirm||!active()){
       // The challenge also expires server-side when the network is unavailable.
-      request('/sessions/cancel',null,{challenge:err.challenge}).catch(()=>{})
+      request('/sessions/cancel',null,{challenge:err.challenge}).catch(e=>warn('session.cancel',e))
       throw Object.assign(new Error('已取消登录，原会话仍然有效'),{code:'LOGIN_CANCELLED'})
     }
     return request('/sessions/confirm',null,{challenge:err.challenge})
@@ -180,7 +190,7 @@ async function previewPhoto(id,token,visible){
   const path=await new Promise((resolve,reject)=>wx.downloadFile({
     url,header:headers(token),timeout:preview?30000:15000,
     success:r=>r.statusCode===200?resolve(r.tempFilePath):
-      reject(Object.assign(new Error('预览已失效，请重试'),{statusCode:r.statusCode,download:true})),
+      reject(Object.assign(new Error('预览已失效，请重试'),{statusCode:r.statusCode,download:true,traceId:failureTrace(r.header,r.statusCode)})),
     fail:()=>reject(new Error('下载失败，请重试'))
   }))
   if(visible())wx.previewImage({current:path,urls:[path],fail:()=>wx.showToast({title:'无法打开照片',icon:'none'})})

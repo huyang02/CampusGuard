@@ -1815,28 +1815,55 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
 <script>
 const assets={"/assets/before.svg":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI3MjAiIGhlaWdodD0iMzYwIiB2aWV3Qm94PSIwIDAgNzIwIDM2MCI+CjxyZWN0IHdpZHRoPSI3MjAiIGhlaWdodD0iMzYwIiBmaWxsPSIjZTJlNmViIi8+PHBhdGggZmlsbD0iI2I2YzFjYiIgZD0iTTAgMjEwSDcyMFYzNjBIMFoiLz4KPHBhdGggZmlsbD0iI2Y3ZjhmYSIgZD0iTTAgNTBIMTUwVjEwMEgyMjBWMTUwSDI5MFYyMDBIMzYwVjI1MEg0MzBWMzAwSDBaIi8+CjxwYXRoIGQ9Ik0wIDUwSDE1MFYxMDBIMjIwVjE1MEgyOTBWMjAwSDM2MFYyNTBINDMwIiBmaWxsPSJub25lIiBzdHJva2U9IiM3MTdiODUiIHN0cm9rZS13aWR0aD0iNiIvPgo8cGF0aCBkPSJNMTc3IDEwMFYyMkw0NTcgMjIyVjMwMCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNTY2NDcyIiBzdHJva2Utd2lkdGg9IjkiLz4KPHJlY3QgeD0iNTQwIiB5PSI0NCIgd2lkdGg9IjExNSIgaGVpZ2h0PSI2MiIgZmlsbD0iIzQ1NTY2MyIgcng9IjkiLz48cGF0aCBzdHJva2U9IiNmZmYiIGZpbGw9Im5vbmUiIHN0cm9rZS13aWR0aD0iNyIgZD0iTTYzMCA3NUg1NjdMNTg2IDU4TTU2NyA3NUw1ODYgOTIiLz4KPHBhdGggZmlsbD0iIzljYTRhYSIgZD0iTTI3OCAzMTRINjE2TDY2NSAyNjhIMzAwWiIvPjxwYXRoIGZpbGw9IiNiMjdmNGEiIGQ9Ik0yOTcgMTY0SDQ2M1YzMDdIMjk3WiIvPjxwYXRoIGZpbGw9IiNlMGI3N2YiIGQ9Ik0zNjMgMTY0SDM5N1YzMDdIMzYzWiIvPjxwYXRoIGZpbGw9IiNjZDk5NjQiIGQ9Ik00NjIgMjA0SDU4NVYzMDdINDYyWiIvPjxwYXRoIGZpbGw9IiNmMWNmOWIiIGQ9Ik01MTIgMjA0SDUzNVYzMDdINTEyWiIvPgo8L3N2Zz4K","/assets/after.svg":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI3MjAiIGhlaWdodD0iMzYwIiB2aWV3Qm94PSIwIDAgNzIwIDM2MCI+CjxyZWN0IHdpZHRoPSI3MjAiIGhlaWdodD0iMzYwIiBmaWxsPSIjZTJlNmViIi8+PHBhdGggZmlsbD0iI2I2YzFjYiIgZD0iTTAgMjEwSDcyMFYzNjBIMFoiLz4KPHBhdGggZmlsbD0iI2Y3ZjhmYSIgZD0iTTAgNTBIMTUwVjEwMEgyMjBWMTUwSDI5MFYyMDBIMzYwVjI1MEg0MzBWMzAwSDBaIi8+CjxwYXRoIGQ9Ik0wIDUwSDE1MFYxMDBIMjIwVjE1MEgyOTBWMjAwSDM2MFYyNTBINDMwIiBmaWxsPSJub25lIiBzdHJva2U9IiM3MTdiODUiIHN0cm9rZS13aWR0aD0iNiIvPgo8cGF0aCBkPSJNMTc3IDEwMFYyMkw0NTcgMjIyVjMwMCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNTY2NDcyIiBzdHJva2Utd2lkdGg9IjkiLz4KPHJlY3QgeD0iNTQwIiB5PSI0NCIgd2lkdGg9IjExNSIgaGVpZ2h0PSI2MiIgZmlsbD0iIzQ1NTY2MyIgcng9IjkiLz48cGF0aCBzdHJva2U9IiNmZmYiIGZpbGw9Im5vbmUiIHN0cm9rZS13aWR0aD0iNyIgZD0iTTYzMCA3NUg1NjdMNTg2IDU4TTU2NyA3NUw1ODYgOTIiLz4KCjwvc3ZnPgo="}
 const modules={}, require=k=>modules[k==='../../api/transport'?'./transport':k]
+modules["./diagnostics"]=(function(module){// Callers pass a fixed operation name. Never forward raw wx errors, URLs or payloads.
+const recent=new Map()
+function category(error){
+  const status=error?.statusCode
+  if(Number.isInteger(status)&&status>=400&&status<=599)return 'HTTP '+status
+  const message=error?.errMsg||error?.message
+  if(typeof message==='string'){
+    if(/quota|storage limit|no space|空间不足/i.test(message))return 'storage-full'
+    if(/timeout|timed out|超时/i.test(message))return 'timeout'
+    if(/permission|access denied|权限/i.test(message))return 'permission'
+  }
+  if(error instanceof SyntaxError)return 'invalid-format'
+  if(error instanceof TypeError)return 'type-error'
+  return 'failed'
+}
+function warn(operation,error){
+  const kind=category(error)
+  const now=Date.now(),last=recent.get(operation)
+  // Repeated keystrokes and batched checks should not flood the console.
+  if(last?.kind===kind&&now>=last.at&&now-last.at<10000)return
+  recent.set(operation,{kind,at:now})
+  console.warn('[CampusGuard]',operation,kind)
+}
+module.exports=warn
+
+return module.exports})({});
 modules["./session-cache"]=(function(module){// The synchronous marker never contains a credential. Older clients stored a WeChat opt-in boolean.
+const warn=require('./diagnostics')
 const key='campus:wechat:remembered'
 const slotPrefix='campus:resume:v1:'
 let generation=0
 function marker(){
-  try{return wx.getStorageSync?.(key)}catch{return false}
+  try{return wx.getStorageSync?.(key)}catch(e){warn('session.marker.read',e);return false}
 }
 function remove(slot){
   if(typeof slot!=='string'||!slot.startsWith(slotPrefix))return
-  try{wx.removeStorageSync(slot)}catch{}
+  try{wx.removeStorageSync(slot)}catch(e){warn('session.ticket.remove',e)}
 }
 function reset(wechat=false){
   generation++
   const old=marker()
   let saved=false
-  try{wx.setStorageSync(key,wechat);saved=true}catch{}
+  try{wx.setStorageSync(key,wechat);saved=true}catch(e){warn('session.marker.save',e)}
   remove(old?.slot)
   return saved
 }
 function supported(){
   try{return wx.canIUse?.('setStorage.object.encrypt')&&wx.canIUse('getStorage.object.encrypt')}
-  catch{return false}
+  catch(e){warn('session.encryption.check',e);return false}
 }
 function selected(base){
   const value=marker()
@@ -1861,7 +1888,7 @@ async function save(base,auth){
     }))
     if(id!==generation)return remove(slot)
     wx.setStorageSync(key,{slot,base,student})
-  }catch{remove(slot)}
+  }catch(e){warn('session.ticket.save',e);remove(slot)}
 }
 async function read(selection,base){
   if(!supported()||selection.base!==base)return null
@@ -1871,16 +1898,24 @@ async function read(selection,base){
     }))
     if(data?.base===base&&selected(base)?.slot===selection.slot&&Date.parse(data.expiresAt)>Date.now())
       return data.ticket
-  }catch{}
+  }catch(e){warn('session.ticket.read',e)}
   return null
 }
 module.exports={selected,wechatEnabled,reset,save,read}
 
 return module.exports})({});
-modules["./transport"]=(function(module){const simulator = 'http://127.0.0.1:8080'
+modules["./transport"]=(function(module){const warn=require('./diagnostics')
+const simulator = 'http://127.0.0.1:8080'
 let origin = simulator
 let preview=null
 const base = () => origin + '/api/v1'
+function failureTrace(header,statusCode){
+  const key=Object.keys(header||{}).find(name=>name.toLowerCase()==='x-trace-id')
+  const id=key&&header[key]
+  if(typeof id!=='string'||!/^[0-9a-f]{32}$/.test(id))return
+  console.info('[CampusGuard] HTTP',statusCode,'traceId='+id)
+  return id
+}
 function headers(token) {
   const result=token?{Authorization:'Bearer '+token}:{}
   if(preview){
@@ -1903,15 +1938,16 @@ function configurePreview(value,phoneOrigin,reminder=false) {
     try{
       const last=wx.getStorageSync('campus:preview:reminders')
       if(last?.until>Date.now())value=last.origin
-    }catch{}
+    }catch(e){warn('preview.reminder.read',e)}
   }
   function remember(address){
     if(!phone||reminder)return
-    try{wx.setStorageSync('campus:preview:reminders',{origin:address,until:Date.now()+86400000})}catch{}
+    try{wx.setStorageSync('campus:preview:reminders',{origin:address,until:Date.now()+86400000})}
+    catch(e){warn('preview.reminder.save',e)}
   }
   if(value==='tunnel'){
     let config
-    try{config=require('./phone-local')}catch{}
+    try{config=require('./phone-local')}catch(e){warn('preview.tunnel.load',e)}
     if(!config||!/^https:\/\/[a-z0-9-]+\.run\.pinggy-free\.link$/.test(config.origin)||
         !/^[a-f0-9]{64}$/.test(config.access)||!(config.until>Date.now())){
       throw new Error('手机联调已失效，请在电脑重新启动隧道并扫码')
@@ -1952,20 +1988,21 @@ function request(route, token, data) {
   return new Promise((resolve,reject)=>wx.request({
     url:base()+route, method:data?'POST':'GET', data, timeout:preview?25000:10000,
     header:headers(token),
-    success({statusCode,data}) {
+    success({statusCode,data,header}) {
       if(statusCode===200&&(!preview||typeof data==='object'&&data!==null))return resolve(data)
-      if(preview&&(statusCode===200||statusCode===502||statusCode===503||statusCode===504||data?.code==='PREVIEW_REQUIRED')){
-        return reject(new Error('手机联调通道不可用，请检查电脑上的隧道和服务，重新编译扫码'))
+      const traceId=failureTrace(header,statusCode)
+      if(preview&&(statusCode===200||statusCode===502||(statusCode===503&&!traceId)||statusCode===504||data?.code==='PREVIEW_REQUIRED')){
+        return reject(Object.assign(new Error('手机联调通道不可用，请检查电脑上的隧道和服务，重新编译扫码'),{traceId}))
       }
       if(statusCode===401)sessionProblem(token,data)
-      reject(Object.assign(new Error((data && data.message)||'服务暂不可用'),{statusCode,code:data?.code,challenge:data?.challenge}))
+      reject(Object.assign(new Error((data && data.message)||'服务暂不可用'),{statusCode,code:data?.code,challenge:data?.challenge,traceId}))
     },
     fail:({errMsg=''}={})=>{
       const kind=/domain|合法域名/i.test(errMsg)?'域名校验失败':
         /ssl|tls|https certificate|证书/i.test(errMsg)?'证书校验失败':
         /refused/i.test(errMsg)?'连接被拒绝':/timeout|timed.out/i.test(errMsg)?'请求超时':''
       const resource=route.split('/')[1].split('?')[0]
-      console.warn('[CampusGuard]',data?'POST':'GET',target,/^[a-z-]+$/.test(resource)?resource:'api',kind||'网络错误')
+      console.warn('[CampusGuard]',data?'POST':'GET',/^[a-z-]+$/.test(resource)?resource:'api',kind||'网络错误')
       if(route==='/sessions/wechat' && kind!=='域名校验失败' && kind!=='证书校验失败'){
         const next=target===simulator?'请确认电脑上的服务已启动':'请在手机浏览器打开 '+target+'/ 检查能否访问电脑'
         return reject(new Error((kind||'无法连接服务器')+'。'+next))
@@ -1978,12 +2015,12 @@ function upload(token,photo){
   return new Promise((resolve,reject)=>wx.uploadFile({
     url:base()+'/attachments',name:'file',filePath:photo.path,timeout:90000,
     header:headers(token),formData:{requestId:photo.requestId},
-    success({statusCode,data}){
+    success({statusCode,data,header}){
       let body
-      try{body=JSON.parse(data)}catch{}
+      try{body=JSON.parse(data)}catch(e){warn('photo.upload.parse',e)}
       if(statusCode===200&&body&&body.fileId)return resolve(body)
       if(statusCode===401)sessionProblem(token,body)
-      reject(Object.assign(new Error(body?.message||'上传失败，请重试'),{statusCode,code:body?.code}))
+      reject(Object.assign(new Error(body?.message||'上传失败，请重试'),{statusCode,code:body?.code,traceId:failureTrace(header,statusCode)}))
     },
     fail:({errMsg=''}={})=>reject(new Error(/timeout|timed.out/i.test(errMsg)?'照片上传超时，请在网络恢复后重试':'网络异常，请重试'))
   }))
@@ -2011,7 +2048,7 @@ async function authenticate(route,input,active=()=>true){
     }))
     if(!confirm||!active()){
       // The challenge also expires server-side when the network is unavailable.
-      request('/sessions/cancel',null,{challenge:err.challenge}).catch(()=>{})
+      request('/sessions/cancel',null,{challenge:err.challenge}).catch(e=>warn('session.cancel',e))
       throw Object.assign(new Error('已取消登录，原会话仍然有效'),{code:'LOGIN_CANCELLED'})
     }
     return request('/sessions/confirm',null,{challenge:err.challenge})
@@ -2059,7 +2096,7 @@ async function previewPhoto(id,token,visible){
   const path=await new Promise((resolve,reject)=>wx.downloadFile({
     url,header:headers(token),timeout:preview?30000:15000,
     success:r=>r.statusCode===200?resolve(r.tempFilePath):
-      reject(Object.assign(new Error('预览已失效，请重试'),{statusCode:r.statusCode,download:true})),
+      reject(Object.assign(new Error('预览已失效，请重试'),{statusCode:r.statusCode,download:true,traceId:failureTrace(r.header,r.statusCode)})),
     fail:()=>reject(new Error('下载失败，请重试'))
   }))
   if(visible())wx.previewImage({current:path,urls:[path],fail:()=>wx.showToast({title:'无法打开照片',icon:'none'})})
@@ -2072,6 +2109,7 @@ module.exports={savedLogin,resume,saveLogin:cache.save,authenticate,storageOwner
 
 return module.exports})({});
 modules["./choose-photo"]=(function(module){// Prepare only on selection. Persist and retry the same bytes under one requestId.
+const warn=require('./diagnostics')
 const limit=5*1024*1024
 async function smaller(file){
   if(!wx.compressImage||!wx.getFileSystemManager)return
@@ -2080,7 +2118,8 @@ async function smaller(file){
   const src=file.tempFilePath
   const dimensions={}
   if(wx.getImageInfo){
-    const info=await new Promise(resolve=>wx.getImageInfo({src,success:resolve,fail:()=>resolve(null)}))
+    const info=await new Promise(resolve=>wx.getImageInfo({src,success:resolve,
+      fail:e=>{warn('photo.size.read',e);resolve(null)}}))
     if(info?.width>0&&info.height>0){
       const scale=1600/Math.max(info.width,info.height)
       if(scale<1){
@@ -2109,7 +2148,7 @@ module.exports=async function choosePhoto(cameraOnly){
     try{
       const candidate=await smaller(file)
       if(candidate)return candidate
-    }catch{/* Older clients may only support chooseMedia compression. */}
+    }catch(e){warn('photo.compress',e)}
   }
   if(file.size>limit)throw new Error(cameraOnly?'照片超过 5 MB，请重新拍摄':'照片超过 5 MB，请重新选择')
   return file
@@ -2698,6 +2737,7 @@ module.exports={roles,points,states,select,read,draft,submit,report,advance,mark
 return module.exports})({});
 modules["./drafts"]=(function(module){// Draft storage never contains camera paths, session credentials or preview URLs.
 // Only generated names inside the app's private file area may be read or removed.
+const warn=require('./diagnostics')
 function localPath(id){
   if(!wx.env?.USER_DATA_PATH||typeof id!=='string'||!/^photo-[0-9]{10,16}-[0-9.]+(?:e-\d+)?$/.test(id)||id.length>80)return ''
   return wx.env.USER_DATA_PATH+'/cg-pending-'+id+'.jpg'
@@ -2705,7 +2745,8 @@ function localPath(id){
 function release(id){
   const filePath=localPath(id)
   if(!filePath)return
-  try{wx.getFileSystemManager().unlink({filePath,fail:()=>{}})}catch{}
+  const fail=e=>warn('photo.pending.remove',e)
+  try{wx.getFileSystemManager().unlink({filePath,fail})}catch(e){fail(e)}
 }
 async function copy(photo){
   const destPath=localPath(photo.requestId)
@@ -2714,20 +2755,21 @@ async function copy(photo){
     const fs=wx.getFileSystemManager()
     await new Promise((resolve,reject)=>fs.copyFile({srcPath:photo.path,destPath,success:resolve,fail:reject}))
     return true
-  }catch{return false}
+  }catch(e){
+    warn('photo.pending.copy',e)
+    return false
+  }
 }
 async function keep(page,point,photo){
   const owner=page.draftOwner,token=page.session,taskId=page.data.detail?.id
   if(!owner||!await copy(photo))return false
-  try{
-    if(!page.unloaded&&owner===page.draftOwner&&token===page.session&&taskId===page.data.detail?.id&&
-      point.items.some(i=>i.photos.includes(photo))){
-      photo.localId=photo.requestId
-      if(save(page,point))return true
-      delete photo.localId
-    }
-    release(photo.requestId)
-  }catch{/* Upload the temporary file if private storage is full. */}
+  if(!page.unloaded&&owner===page.draftOwner&&token===page.session&&taskId===page.data.detail?.id&&
+    point.items.some(i=>i.photos.includes(photo))){
+    photo.localId=photo.requestId
+    if(save(page,point))return true
+    delete photo.localId
+  }
+  release(photo.requestId)
   return false
 }
 function pendingFiles(data){
@@ -2740,13 +2782,24 @@ function pendingFiles(data){
 function restoreFile(p,idx){
   const path=localPath(p.localId)
   if(!path)return null
-  try{wx.getFileSystemManager().accessSync(path)}catch{return null}
+  try{wx.getFileSystemManager().accessSync(path)}catch(e){warn('photo.pending.read',e);return null}
   return {path,idx,localId:p.localId,requestId:p.localId,retryOnConnect:true,error:'待上传'}
 }
 function storageKey(page,point){
   return page.draftOwner && page.draftOwner+':'+point.id
 }
 const unavailable='本机储存不可用，草稿仅在当前页面保留'
+const archiveFailure='旧稿暂未归档，原件已保留。请清理空间后重试，当前修改仅在本页可用'
+function sameVersion(data,point){
+  return data.version===point.version||
+    (data.provisional&&point.status==='verified'&&point.verifiedFrom===data.version&&point.version===data.version+1)
+}
+function archiveId(stop,data){
+  return 'archive:'+stop+':'+data.summary.saved
+}
+function readOnly(page,key,data){
+  return page.readOnlyDrafts?.has(key)&&page.readOnlyDrafts.get(key)===data.summary.saved
+}
 function summary(page,point){
   const task=page.data.detail
   return {taskId:task?.id,name:point.name||'巡检点位',place:task?.place||'',date:task?.serviceDate||'',saved:Date.now()}
@@ -2767,7 +2820,16 @@ function save(page,point){
     }))
     const attempt=page.attempts?.[point.id+':'+point.version]
     const unchanged=attempt&&point.items.every(i=>i.verdict)&&attempt.payload===JSON.stringify(submissionItems(point.items))
-    const before=pendingFiles(wx.getStorageSync(key))
+    const previous=wx.getStorageSync(key)
+    const changed=previous&&!sameVersion(previous,point)
+    if(changed){
+      if(previous.version>point.version){
+        point.draftHint='本机已有更新版本，请重新打开班次'
+        return false
+      }
+      if(!retire(page,point,previous))return false
+    }
+    const before=changed?[]:pendingFiles(previous)
     const after=pendingFiles({items})
     wx.setStorageSync(key,{summary:summary(page,point),version:point.version,provisional:!!point.provisional,items,attempt:unchanged?attempt:null})
     // Commit metadata first, so a storage error never invalidates the previous draft.
@@ -2775,7 +2837,8 @@ function save(page,point){
     point.draftHint=items.some(i=>i.interrupted)?'有照片仅在本次打开期间可用，请在退出前重试上传':
       after.size?'草稿已存到本机 · '+after.size+' 张照片待上传':'草稿已存到本机 · 照片暂存 24 小时'
     return true
-  }catch{
+  }catch(e){
+    warn('draft.save',e)
     point.draftHint=unavailable
   }
 }
@@ -2783,26 +2846,67 @@ function clear(page,point){
   const key=storageKey(page,point)
   if(!key)return
   try{
-    const files=pendingFiles(wx.getStorageSync(key))
+    const data=wx.getStorageSync(key)
+    // A successful submission only clears the version that was submitted.
+    if(point.version!==undefined&&data&&!sameVersion(data,point))return false
+    const files=pendingFiles(data)
+    const archived=/^archive:([1-9]\d*):\d+$/.exec(point.id)
+    if(archived&&data){
+      // A previous move may have stopped between copying and removing the original.
+      const source=page.draftOwner+':'+archived[1]
+      const copy=wx.getStorageSync(source)
+      if(copy?.version===data.version&&copy?.summary?.saved===data.summary.saved)wx.removeStorageSync(source)
+    }
     wx.removeStorageSync(key)
+    page.readOnlyDrafts?.delete(key)
     for(const id of files)release(id)
     return true
-  }catch{point.draftHint='本机草稿清理失败';return false}
+  }catch(e){
+    warn('draft.remove',e)
+    point.draftHint='本机草稿清理失败'
+    return false
+  }
 }
-// Keep interrupted work read-only if the new session has already changed the point.
+// Missing takeover metadata cannot prove a draft is safe to discard.
 function retire(page,point,data){
-  if(!data.summary||data.summary.saved>Number(wx.getStorageSync(page.draftOwner+':interruptedAt')||0))
-    return clear(page,point)
-  const key=page.draftOwner+':archive:'+point.id+':'+data.summary.saved
-  wx.setStorageSync(key,data)
-  wx.removeStorageSync(storageKey(page,point))
-  point.draftHint='任务已变化，原填写内容保留在「巡检草稿」'
+  const source=storageKey(page,point)
+  const oldKey=point.id+':'+data.version
+  delete page.checks?.[oldKey]
+  delete page.attempts?.[oldKey]
+  if(!Number.isSafeInteger(data.summary?.saved)){
+    point.draftHint='原稿信息不完整，请检查本机草稿'
+    warn('draft.invalid-summary')
+    return false
+  }
+  let stage='draft.archive.read'
+  try{
+    const target=page.draftOwner+':'+archiveId(point.id,data)
+    const existing=wx.getStorageSync(target)
+    if(existing&&existing.version!==data.version)throw Error('Archive conflict')
+    stage='draft.archive.save'
+    if(!existing)wx.setStorageSync(target,data)
+    stage='draft.archive.remove-source'
+    wx.removeStorageSync(source)
+    page.readOnlyDrafts?.delete(source)
+    point.draftHint='任务已变化，原填写内容保留在「巡检草稿」'
+    return true
+  }catch(e){
+    // Leave the source and its private files intact even when storage is full.
+    if(!page.readOnlyDrafts)page.readOnlyDrafts=new Map()
+    page.readOnlyDrafts.set(source,data.summary.saved)
+    point.draftHint=archiveFailure
+    warn(stage,e)
+    return false
+  }
 }
 function archive(page,row){
-  if(!page.draftOwner||!page.data.inspector||!/^archive:[1-9]\d*:\d+$/.test(row.rowKey))return
+  if(!page.draftOwner||!page.data.inspector||!row.archived)return
+  const persisted=/^archive:[1-9]\d*:\d+$/.test(row.rowKey)
+  if(!persisted&&!/^[1-9]\d*$/.test(row.rowKey))return
   try{
-    const data=wx.getStorageSync(page.draftOwner+':'+row.rowKey)
-    if(data?.summary?.saved!==row.saved)return
+    const key=page.draftOwner+':'+row.rowKey
+    const data=wx.getStorageSync(key)
+    if(data?.summary?.saved!==row.saved||(!persisted&&!readOnly(page,key,data)))return
     const urls=[]
     const notes=data.items.map(i=>{
       for(const p of i.photos||[]){
@@ -2812,7 +2916,7 @@ function archive(page,row){
       return (i.name||i.key)+' · '+({normal:'正常',abnormal:'异常'}[i.verdict]||'未填')+(i.note?'　'+i.note:'')
     })
     return {name:row.name,notes:notes.join('\n'),urls}
-  }catch{return}
+  }catch(e){warn('draft.archive.read',e)}
 }
 function restore(page,point){
   const key=storageKey(page,point)
@@ -2820,13 +2924,11 @@ function restore(page,point){
   try{
     const data=wx.getStorageSync(key)
     if(!data)return
-    if(point.status==='inspected'){
-      retire(page,point,data)
+    if(data.version>point.version){
+      point.draftHint='本机已有更新版本，请重新打开班次'
       return
     }
-    const justVerified=data.provisional&&point.status==='verified'&&point.editable&&point.version===data.version+1
-    if(data.version!==point.version&&!justVerified){
-      if(point.editable||point.actions?.includes('verify'))point.draftHint='任务已变化，请重新核对并填写'
+    if(point.status==='inspected'||!sameVersion(data,point)){
       retire(page,point,data)
       return
     }
@@ -2866,8 +2968,21 @@ function restore(page,point){
       page.attempts[cacheKey]=data.attempt
     }
     point.draftHint=missing?'已恢复本机草稿，请检查照片':pending?'已恢复本机草稿 · '+pending+' 张照片待上传':'已恢复本机草稿'
-  }catch{
+  }catch(e){
+    warn('draft.restore',e)
     point.draftHint='无法读取本机草稿，请检查填写内容'
+  }
+}
+function retryArchives(page){
+  if(!page.draftOwner||!page.data.inspector||!page.readOnlyDrafts?.size)return
+  const prefix=page.draftOwner+':'
+  for(const [key,saved] of page.readOnlyDrafts){
+    if(!key.startsWith(prefix))continue
+    try{
+      const data=wx.getStorageSync(key)
+      if(data?.summary?.saved===saved)retire(page,{id:key.slice(prefix.length)},data)
+      else page.readOnlyDrafts.delete(key)
+    }catch(e){warn('draft.archive.retry',e)}
   }
 }
 function list(page){
@@ -2875,16 +2990,22 @@ function list(page){
   const prefix=page.draftOwner+':'
   const rows=[]
   try{
-    for(const key of wx.getStorageInfoSync().keys){
+    const keys=new Set(wx.getStorageInfoSync().keys)
+    let error=''
+    for(const key of keys){
       if(!key.startsWith(prefix))continue
       const rowKey=key.slice(prefix.length)
-      const archived=/^archive:([1-9]\d*):\d+$/.exec(rowKey)
-      const match=archived?[rowKey,null,archived[1]]:/^(block:)?([1-9]\d*)$/.exec(rowKey)
+      const copy=/^archive:([1-9]\d*):\d+$/.exec(rowKey)
+      const match=copy?[rowKey,null,copy[1]]:/^(block:)?([1-9]\d*)$/.exec(rowKey)
       if(!match)continue
       const block=!!match[1],stop=match[2]
       const saved=wx.getStorageSync(key)
       const meta=saved?.summary
       if(!meta||!/^\d+$/.test(meta.taskId))continue
+      if(!block&&!copy&&keys.has(prefix+archiveId(stop,saved))&&
+        wx.getStorageSync(prefix+archiveId(stop,saved))?.version===saved.version)continue
+      const archived=!!copy||(!block&&readOnly(page,key,saved))
+      if(archived&&!copy)error='旧稿暂未归档，仍可查看。请清理空间后重试'
       const items=block?[saved]:saved.items
       if(!Array.isArray(items))continue
       const interrupted=items.some(i=>i.interrupted||i.photos?.some(p=>Date.parse(p.expiresAt)<=Date.now()))
@@ -2894,8 +3015,8 @@ function list(page){
       rows.push({stop,rowKey,archived:!!archived,block,awaiting,version:saved.version,id:meta.taskId,name:meta.name,place:meta.place,date:meta.date,saved:meta.saved,label,
         done:items.filter(i=>i.verdict).length,total:items.length,photoCount:block?saved.photos.length:0})
     }
-    return {rows:rows.sort((a,b)=>b.saved-a.saved),error:''}
-  }catch{return {rows:[],error:'无法读取本机草稿，请检查存储空间后重试'}}
+    return {rows:rows.sort((a,b)=>b.saved-a.saved),error}
+  }catch(e){warn('draft.list',e);return {rows:[],error:'无法读取本机草稿，请检查存储空间后重试'}}
 }
 const formUnavailable='无法保存本机草稿，请在离开前提交'
 function releaseAttachments(old,next=[]){
@@ -2909,7 +3030,7 @@ function clearForm(id,requestId){
     wx.removeStorageSync(id)
     releaseAttachments(old)
     return true
-  }catch{return false}
+  }catch(e){warn('form.remove',e);return false}
 }
 function saveForm(id,fields,photos,pending){
   const stored=photos.filter(p=>p.fileId||p.localId).map(p=>p.fileId?
@@ -2919,7 +3040,7 @@ function saveForm(id,fields,photos,pending){
     wx.setStorageSync(id,{...fields,photos:stored,interrupted:stored.length<photos.length,pending:pending||null})
     releaseAttachments(old,stored)
     return stored.length<photos.length?'有照片仅在本页可用，请重试上传':'草稿已存到本机'
-  }catch{return formUnavailable}
+  }catch(e){warn('form.save',e);return formUnavailable}
 }
 function readForm(id,version){
   try{
@@ -2937,12 +3058,12 @@ function readForm(id,version){
       }
     }
     return {...old,photos,formHint:photos.length<old.photos.length?'部分照片已过期或丢失，请补拍':'已恢复本机草稿'}
-  }catch{return {error:formUnavailable}}
+  }catch(e){warn('form.read',e);return {error:formUnavailable}}
 }
 function blockKey(page,id){
   return page.draftOwner&&page.draftOwner+':block:'+id
 }
-module.exports={archive,summary,submissionItems,save,clear,restore,list,keep,copy,release,restoreFile,blockKey,clearForm,readForm,saveForm,formUnavailable}
+module.exports={archive,retryArchives,summary,submissionItems,save,clear,restore,list,keep,copy,release,restoreFile,blockKey,clearForm,readForm,saveForm,formUnavailable}
 
 return module.exports})({});
 modules["./point-changes"]=(function(module){const choosePhoto=require('./choose-photo')
@@ -3282,9 +3403,6 @@ module.exports=(clearAccount,initialData)=>({
     if(!token||token!==this.session||this.unloaded)return
     const student=this.data.studentSession,owner=this.draftOwner
     const advice=student?'如非本人操作，请重新登录后立即修改密码。':'如非本人操作，请检查微信账号安全。'
-    if(this.draftOwner){
-      try{wx.setStorageSync(this.draftOwner+':interruptedAt',Date.now())}catch{}
-    }
     transport.markSignedOut()
     clearAccount(this)
     this.setData({...initialData(),signedOut:true,studentForm:student,logoutHint:message+advice})
@@ -4126,6 +4244,7 @@ function reveal(detail,id){
 module.exports={arrange,reveal,nextStop,selectBuilding}
 return module.exports})({});
 modules["./personal"]=(function(module){const drafts=require('./drafts')
+const warn=require('./diagnostics')
 const {decorate}=require('./task-model')
 const {request}=require('./transport')
 const dateOf=ms=>new Date(ms+28800000).toISOString().slice(0,10)
@@ -4174,6 +4293,7 @@ module.exports={
     const seq=this.personalSeq=(this.personalSeq||0)+1,token=this.session
     const active=()=>this.personalSeq===seq&&this.session===token&&this.data.personal&&!this.unloaded
     if(panel.tab==='drafts'){
+      if(panel.error)drafts.retryArchives(this)
       const {rows,error}=drafts.list(this)
       return this.setData({personal:{...panel,rows,total:rows.length,error,loading:false,hasPending:rows.some(r=>r.awaiting),editing:!!panel.editing&&rows.length>0}})
     }
@@ -4210,7 +4330,10 @@ module.exports={
         try{
           const task=await request('/tasks/'+id,token)
           if(task.id===id)results.set(id,task)
-        }catch{/* A failed read must never be treated as a missing submission. */}
+        }catch(e){
+          // An unconfirmed read must stay “无法核对”, never “暂未查到”.
+          if(active())warn('draft.receipt.check',e)
+        }
       }))
     }
     if(!active())return
@@ -4640,6 +4763,8 @@ module.exports={
         if(point.provisional&&this.checks[oldKey]){
           this.checks[point.id+':'+verified.version]=this.checks[oldKey]
           delete this.checks[oldKey]
+          // Only our own successful scan can carry a provisional draft across versions.
+          verified.verifiedFrom=point.version
         }
         const updated=preparePoint(verified,this)
         for(const k of ['routeNo','groupKey','groupStart','groupProgress','floorStart','building','floorName']){

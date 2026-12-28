@@ -21,11 +21,25 @@ export type Point = {
 export type Detail = Task & {points:Point[]}
 
 export class HttpError extends Error {
-  constructor(readonly status:number, message:string){ super(message) }
+  constructor(readonly status:number, message:string, readonly traceId?:string){ super(message) }
+}
+
+function traceId(res:Response){
+  const value=res.headers.get('X-Trace-Id')
+  return value&&/^[0-9a-f]{32}$/.test(value)?value:undefined
+}
+
+export async function trackedFetch(url:string,options:RequestInit){
+  const res=await fetch(url,options)
+  if(!res.ok){
+    const id=traceId(res)
+    if(id)console.info('[CampusGuard] HTTP',res.status,'traceId='+id)
+  }
+  return res
 }
 
 export async function response(route:string, options:RequestInit={}):Promise<Response> {
-  const res = await fetch('/api/admin/v1'+route, {...options, cache:'no-store', credentials:'same-origin',
+  const res = await trackedFetch('/api/admin/v1'+route, {...options, cache:'no-store', credentials:'same-origin',
     signal:options.signal ? AbortSignal.any([options.signal,AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000)})
   if(!res.ok){
     const msg = res.status===429?'尝试次数过多，请稍后再试':
@@ -33,7 +47,7 @@ export async function response(route:string, options:RequestInit={}):Promise<Res
       res.status===401?'登录已失效，请重新登录':
       res.status===422?'查询条件无效，请核对日期和范围':'服务暂时不可用，请稍后重试'
     const detail=[403,404,409,422].includes(res.status)?await res.json().catch(()=>null):null
-    throw new HttpError(res.status,detail?.message||msg)
+    throw new HttpError(res.status,detail?.message||msg,traceId(res))
   }
   return res
 }

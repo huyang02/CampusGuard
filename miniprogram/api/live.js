@@ -339,6 +339,8 @@ module.exports={
         if(point.provisional&&this.checks[oldKey]){
           this.checks[point.id+':'+verified.version]=this.checks[oldKey]
           delete this.checks[oldKey]
+          // Only our own successful scan can carry a provisional draft across versions.
+          verified.verifiedFrom=point.version
         }
         const updated=preparePoint(verified,this)
         for(const k of ['routeNo','groupKey','groupStart','groupProgress','floorStart','building','floorName']){

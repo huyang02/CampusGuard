@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "CampusGuard 校园安全巡检业务接口",
-    "version": "2.20.1",
-    "description": "设计评审用，未部署。以服务端当前账号判定权限。ID 为字符串，日期范围两端含当日，时间戳携带时区偏移。写操作重试复用 requestId。"
+    "version": "2.21.0",
+    "description": "本地联调使用。以服务端当前账号判定权限。ID 为字符串，日期范围两端含当日，时间戳携带时区偏移。服务端为每次 API 请求生成独立的 X-Trace-Id 响应头，失败时可用于关联日志。重试同一写操作时保留原 requestId。"
   },
   "servers": [
     {
@@ -59,6 +59,11 @@
                     "resumeTicket"
                   ]
                 }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
               }
             }
           },
@@ -171,6 +176,11 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
@@ -192,6 +202,11 @@
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
               }
             }
           },
@@ -276,6 +291,11 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
@@ -297,6 +317,11 @@
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
               }
             }
           },
@@ -335,6 +360,11 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
@@ -372,6 +402,11 @@
                 "schema": {
                   "$ref": "#/components/schemas/Profile"
                 }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
               }
             }
           },
@@ -412,6 +447,11 @@
                 "schema": {
                   "$ref": "#/components/schemas/MutationResult"
                 }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
               }
             }
           },
@@ -544,6 +584,11 @@
                   ]
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
@@ -595,6 +640,11 @@
                 "schema": {
                   "$ref": "#/components/schemas/MutationResult"
                 }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
               }
             }
           },
@@ -745,6 +795,11 @@
                   ]
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
@@ -840,6 +895,11 @@
                     "total"
                   ]
                 }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
               }
             }
           },
@@ -983,6 +1043,11 @@
                   ]
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
@@ -1058,6 +1123,11 @@
                     "qrContent"
                   ]
                 }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
               }
             }
           },
@@ -1151,6 +1221,11 @@
                   ]
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
@@ -1200,6 +1275,11 @@
                 "schema": {
                   "$ref": "#/components/schemas/MutationResult"
                 }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
               }
             }
           },
@@ -1305,6 +1385,11 @@
                   ]
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
@@ -1356,6 +1441,11 @@
                 "schema": {
                   "$ref": "#/components/schemas/MutationResult"
                 }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
               }
             }
           },
@@ -1462,6 +1552,11 @@
                   ]
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
@@ -1501,6 +1596,11 @@
                 "schema": {
                   "$ref": "#/components/schemas/MutationResult"
                 }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
               }
             }
           },
@@ -1607,6 +1707,11 @@
                   ]
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
@@ -1687,6 +1792,11 @@
                   ]
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
@@ -1749,6 +1859,11 @@
                 "schema": {
                   "$ref": "#/components/schemas/MutationResult"
                 }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
               }
             }
           },
@@ -1910,6 +2025,11 @@
                   ]
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
@@ -1976,6 +2096,11 @@
                   "$ref": "#/components/schemas/TaskDetail"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
@@ -2027,6 +2152,11 @@
                 "schema": {
                   "$ref": "#/components/schemas/MutationResult"
                 }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
               }
             }
           },
@@ -2089,6 +2219,11 @@
                 "schema": {
                   "$ref": "#/components/schemas/TaskPoint"
                 }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
               }
             }
           },
@@ -2165,6 +2300,11 @@
                     "expiresAt"
                   ]
                 }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
               }
             }
           },
@@ -2261,6 +2401,11 @@
                   ]
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
@@ -2312,6 +2457,11 @@
                 "schema": {
                   "$ref": "#/components/schemas/InspectionReceipt"
                 }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
               }
             }
           },
@@ -2394,6 +2544,11 @@
                   ]
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
@@ -2445,6 +2600,11 @@
                 "schema": {
                   "$ref": "#/components/schemas/MutationResult"
                 }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
               }
             }
           },
@@ -2509,6 +2669,11 @@
                   "$ref": "#/components/schemas/MutationResult"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
@@ -2572,6 +2737,11 @@
                   "$ref": "#/components/schemas/MutationResult"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
@@ -2622,6 +2792,11 @@
                 "schema": {
                   "$ref": "#/components/schemas/Report"
                 }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
               }
             }
           },
@@ -2742,6 +2917,11 @@
                   ]
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
@@ -2794,6 +2974,11 @@
                   "$ref": "#/components/schemas/Report"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
@@ -2845,6 +3030,11 @@
                 "schema": {
                   "$ref": "#/components/schemas/Order"
                 }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
               }
             }
           },
@@ -2908,6 +3098,11 @@
                   "$ref": "#/components/schemas/MutationResult"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
@@ -2970,6 +3165,11 @@
                   "$ref": "#/components/schemas/MutationResult"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
@@ -3031,6 +3231,11 @@
                 "schema": {
                   "$ref": "#/components/schemas/MutationResult"
                 }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
               }
             }
           },
@@ -3159,6 +3364,11 @@
                     }
                   }
                 }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
               }
             }
           },
@@ -3335,6 +3545,11 @@
                   ]
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
@@ -3386,6 +3601,11 @@
                 "schema": {
                   "$ref": "#/components/schemas/OrderDetail"
                 }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
               }
             }
           },
@@ -3439,6 +3659,11 @@
                 "schema": {
                   "$ref": "#/components/schemas/MutationResult"
                 }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
               }
             }
           },
@@ -3501,6 +3726,11 @@
                 "schema": {
                   "$ref": "#/components/schemas/MutationResult"
                 }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
               }
             }
           },
@@ -3566,6 +3796,11 @@
                   "$ref": "#/components/schemas/MutationResult"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
@@ -3628,6 +3863,11 @@
                 "schema": {
                   "$ref": "#/components/schemas/MutationResult"
                 }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
               }
             }
           },
@@ -3721,6 +3961,11 @@
                   ]
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
@@ -3782,6 +4027,11 @@
                 "schema": {
                   "$ref": "#/components/schemas/MutationResult"
                 }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
               }
             }
           },
@@ -3931,6 +4181,11 @@
                   ]
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
@@ -3981,6 +4236,11 @@
                     "changed"
                   ]
                 }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
               }
             }
           },
@@ -4126,6 +4386,11 @@
                     "unassignedOrders"
                   ]
                 }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
               }
             }
           },
@@ -4302,6 +4567,11 @@
                   ]
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
@@ -4365,6 +4635,11 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
@@ -4416,6 +4691,11 @@
                 "schema": {
                   "$ref": "#/components/schemas/PlanDetail"
                 }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
               }
             }
           },
@@ -4469,6 +4749,11 @@
                   "$ref": "#/components/schemas/MutationResult"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
@@ -4518,6 +4803,11 @@
                 "schema": {
                   "$ref": "#/components/schemas/MutationResult"
                 }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
               }
             }
           },
@@ -4623,6 +4913,11 @@
                   ]
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
@@ -4674,6 +4969,11 @@
                 "schema": {
                   "$ref": "#/components/schemas/MutationResult"
                 }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
               }
             }
           },
@@ -4736,6 +5036,11 @@
                 "schema": {
                   "$ref": "#/components/schemas/MutationResult"
                 }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
               }
             }
           },
@@ -4808,6 +5113,11 @@
                   "$ref": "#/components/schemas/RouteDetail"
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
@@ -4877,6 +5187,11 @@
                   ]
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
@@ -4943,6 +5258,11 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
@@ -4987,6 +5307,11 @@
                     }
                   }
                 }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
               }
             }
           },
@@ -5084,6 +5409,11 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
@@ -5128,6 +5458,11 @@
                     }
                   }
                 }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
               }
             }
           },
@@ -5215,6 +5550,11 @@
                     "resumeTicket"
                   ]
                 }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
               }
             }
           },
@@ -5307,6 +5647,11 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              }
             }
           },
           "401": {
@@ -5328,6 +5673,11 @@
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
                 }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
               }
             }
           },
@@ -5396,6 +5746,11 @@
                     }
                   }
                 }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
               }
             }
           },
@@ -5481,6 +5836,11 @@
                     }
                   }
                 }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
               }
             }
           },
@@ -5581,6 +5941,11 @@
                     }
                   }
                 }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
               }
             }
           },
@@ -5697,6 +6062,11 @@
                     }
                   }
                 }
+              }
+            },
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
               }
             }
           },
@@ -8934,6 +9304,11 @@
               "$ref": "#/components/schemas/Problem"
             }
           }
+        },
+        "headers": {
+          "X-Trace-Id": {
+            "$ref": "#/components/headers/TraceId"
+          }
         }
       },
       "Error403": {
@@ -8943,6 +9318,11 @@
             "schema": {
               "$ref": "#/components/schemas/Problem"
             }
+          }
+        },
+        "headers": {
+          "X-Trace-Id": {
+            "$ref": "#/components/headers/TraceId"
           }
         }
       },
@@ -8954,6 +9334,11 @@
               "$ref": "#/components/schemas/Problem"
             }
           }
+        },
+        "headers": {
+          "X-Trace-Id": {
+            "$ref": "#/components/headers/TraceId"
+          }
         }
       },
       "Error409": {
@@ -8963,6 +9348,11 @@
             "schema": {
               "$ref": "#/components/schemas/Problem"
             }
+          }
+        },
+        "headers": {
+          "X-Trace-Id": {
+            "$ref": "#/components/headers/TraceId"
           }
         }
       },
@@ -8974,6 +9364,11 @@
               "$ref": "#/components/schemas/Problem"
             }
           }
+        },
+        "headers": {
+          "X-Trace-Id": {
+            "$ref": "#/components/headers/TraceId"
+          }
         }
       },
       "Error503": {
@@ -8984,6 +9379,20 @@
               "$ref": "#/components/schemas/Problem"
             }
           }
+        },
+        "headers": {
+          "X-Trace-Id": {
+            "$ref": "#/components/headers/TraceId"
+          }
+        }
+      }
+    },
+    "headers": {
+      "TraceId": {
+        "description": "服务端生成的请求追踪编号",
+        "schema": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
         }
       }
     }

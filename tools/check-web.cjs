@@ -11,7 +11,14 @@ module.exports=async function checkWeb(url,password,run,apply){
       page.on('pageerror',e=>errors.push(e.message))
       page.on('console',m=>{if(m.type()==='warning')errors.push(m.text().slice(0,100))})
       await page.clock.setFixedTime(new Date('2026-12-22T01:00:00Z'))
-      await page.goto(url+'/admin/index.html')
+      const [initial,diagnostic]=await Promise.all([
+        page.waitForResponse(r=>r.url().endsWith('/api/admin/v1/me')&&r.status()===401),
+        page.waitForEvent('console',m=>m.text().startsWith('[CampusGuard] HTTP 401 traceId=')),
+        page.goto(url+'/admin/index.html')
+      ])
+      const trace=initial.headers()['x-trace-id']
+      assert.match(trace,/^[0-9a-f]{32}$/)
+      assert.equal(diagnostic.text(),'[CampusGuard] HTTP 401 traceId='+trace)
       await page.fill('#username','reviewer')
       await page.fill('#password',password)
       await page.click('button[type=submit]')

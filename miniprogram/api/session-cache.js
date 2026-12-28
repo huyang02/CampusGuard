@@ -1,25 +1,26 @@
 // The synchronous marker never contains a credential. Older clients stored a WeChat opt-in boolean.
+const warn=require('./diagnostics')
 const key='campus:wechat:remembered'
 const slotPrefix='campus:resume:v1:'
 let generation=0
 function marker(){
-  try{return wx.getStorageSync?.(key)}catch{return false}
+  try{return wx.getStorageSync?.(key)}catch(e){warn('session.marker.read',e);return false}
 }
 function remove(slot){
   if(typeof slot!=='string'||!slot.startsWith(slotPrefix))return
-  try{wx.removeStorageSync(slot)}catch{}
+  try{wx.removeStorageSync(slot)}catch(e){warn('session.ticket.remove',e)}
 }
 function reset(wechat=false){
   generation++
   const old=marker()
   let saved=false
-  try{wx.setStorageSync(key,wechat);saved=true}catch{}
+  try{wx.setStorageSync(key,wechat);saved=true}catch(e){warn('session.marker.save',e)}
   remove(old?.slot)
   return saved
 }
 function supported(){
   try{return wx.canIUse?.('setStorage.object.encrypt')&&wx.canIUse('getStorage.object.encrypt')}
-  catch{return false}
+  catch(e){warn('session.encryption.check',e);return false}
 }
 function selected(base){
   const value=marker()
@@ -44,7 +45,7 @@ async function save(base,auth){
     }))
     if(id!==generation)return remove(slot)
     wx.setStorageSync(key,{slot,base,student})
-  }catch{remove(slot)}
+  }catch(e){warn('session.ticket.save',e);remove(slot)}
 }
 async function read(selection,base){
   if(!supported()||selection.base!==base)return null
@@ -54,7 +55,7 @@ async function read(selection,base){
     }))
     if(data?.base===base&&selected(base)?.slot===selection.slot&&Date.parse(data.expiresAt)>Date.now())
       return data.ticket
-  }catch{}
+  }catch(e){warn('session.ticket.read',e)}
   return null
 }
 module.exports={selected,wechatEnabled,reset,save,read}

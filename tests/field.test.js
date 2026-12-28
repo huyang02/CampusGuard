@@ -123,7 +123,7 @@ test('未传照片跨重启恢复，切换账号不可见，续传保持请求�
   assert.equal(files.size,0)
   assert.equal(storage.get('mock:1:201').items[0].photos[0].fileId,'77')
 })
-test('照片移除、草稿失效只清理对应副本',async t=>{
+test('移除照片仅清理对应文件，换版后的旧稿保留其余照片直到手动删除',async t=>{
   const {page,p,files,snap}=offline(t)
   await snap()
   await snap()
@@ -131,6 +131,10 @@ test('照片移除、草稿失效只清理对应副本',async t=>{
   await page.evidence({currentTarget:{dataset:{idx:0,photoid:p.items[0].photos[0].requestId,remove:'yes'}}})
   assert.equal(files.size,1)
   drafts.restore(page,{...p,version:2})
+  const [row]=drafts.list(page).rows
+  assert.equal(row.archived,true)
+  assert.equal(drafts.archive(page,row).urls.length,1)
+  drafts.clear(page,{id:row.rowKey})
   assert.equal(files.size,0)
 })
 test('空间不足或本地文件损坏不伪报照片可恢复',async t=>{
@@ -328,4 +332,100 @@ test('接管后仍可恢复同版草稿，点位变化则保留本人只读副�
   assert.equal(files.size,1)
   drafts.clear(page,{id:row.rowKey})
   assert.equal(files.size,0)
+})
+
+test('接管时无法写入中断标记，重启后已实查点位仍能找回本人原稿',async t=>{
+  const {page,p,storage,files,snap}=offline(t)
+  await snap()
+  const write=wx.setStorageSync
+  wx.setStorageSync=(key,value)=>{
+    if(key.endsWith(':interruptedAt'))throw Error('quota')
+    write(key,value)
+  }
+  wx.showModal=()=>{}
+  page.sessionReplaced(page.session,'异地登录')
+  assert.equal(page.session,null)
+  assert.equal(storage.has('mock:1:interruptedAt'),false)
+  const reopened={draftOwner:'mock:1',data:{inspector:true},checks:{},attempts:{}}
+  drafts.restore(reopened,{...p,version:2,status:'inspected',editable:false})
+  const [row]=drafts.list(reopened).rows
+  assert.ok(row?.archived)
+  assert.equal(row.awaiting,false)
+  const copy=drafts.archive(reopened,row)
+  assert.match(copy.notes,/有杂物/)
+  assert.deepEqual(copy.urls,[...files])
+  assert.equal(copy.urls.length,1)
+  assert.deepEqual(reopened.checks,{})
+  assert.deepEqual(reopened.attempts,{})
+  assert.deepEqual(drafts.list({...reopened,draftOwner:'mock:2'}).rows,[])
+})
+
+test('归档写入失败时原稿只读，新版保存及提交清理均不能覆盖原稿，恢复空间后可重试',async t=>{
+  const {page,p,storage,files,snap}=offline(t)
+  await snap()
+  const key='mock:1:201',original=structuredClone(storage.get(key)),write=wx.setStorageSync
+  wx.setStorageSync=(k,v)=>{
+    if(k.startsWith('mock:1:archive:'))throw Error('quota')
+    write(k,v)
+  }
+  const next={...p,version:2,items:[{key:'exit',verdict:'normal',photos:[],note:''}]}
+  drafts.restore(page,next)
+  assert.match(next.draftHint,/归档/)
+  assert.equal(page.checks['201:2'],undefined)
+  assert.equal(page.checks['201:1'],undefined)
+  const [row]=drafts.list(page).rows
+  assert.equal(row.archived,true)
+  assert.match(drafts.archive(page,row).notes,/有杂物/)
+  assert.equal(drafts.archive({...page,draftOwner:'mock:2'},row),undefined)
+  assert.ok(!drafts.save(page,next))
+  assert.match(next.draftHint,/归档/)
+  drafts.clear(page,next)
+  assert.deepEqual(storage.get(key),original)
+  assert.equal(files.size,1)
+  wx.setStorageSync=write
+  assert.equal(drafts.save(page,next),true)
+  assert.equal(storage.get(key).version,2)
+  assert.equal(drafts.list(page).rows.length,2)
+  assert.equal(drafts.clear(page,next),true)
+  const [saved]=drafts.list(page).rows
+  assert.equal(saved.archived,true)
+  assert.deepEqual(drafts.archive(page,saved).urls,[...files])
+  assert.equal(files.size,1)
+})
+
+test('归档写入后删除原稿中断，重启只列一次，手动删除不会遗留失去照片的原稿',async t=>{
+  const {page,p,storage,files,snap}=offline(t)
+  await snap()
+  const remove=wx.removeStorageSync
+  wx.removeStorageSync=()=>{throw Error('unavailable')}
+  drafts.restore(page,{...p,version:2})
+  assert.equal(storage.size,2)
+  wx.removeStorageSync=remove
+  const restarted={draftOwner:page.draftOwner,data:{inspector:true}}
+  const rows=drafts.list(restarted).rows
+  assert.equal(rows.length,1)
+  assert.equal(rows[0].archived,true)
+  assert.equal(drafts.archive(restarted,rows[0]).urls.length,1)
+  assert.equal(drafts.clear(restarted,{id:rows[0].rowKey}),true)
+  assert.equal(storage.size,0)
+  assert.equal(files.size,0)
+})
+
+test('别处核验的下一版本不会带入旧的待核验内容或自动上传本机照片',async t=>{
+  const {page,p,snap,files}=offline(t)
+  p.provisional=true
+  await snap()
+  const {preparePoint}=require('../miniprogram/api/task-model')
+  const next=preparePoint({id:p.id,version:2,status:'verified',actions:['fill'],items:[{key:'exit'}]},page)
+  assert.equal(next.items[0].note,'')
+  assert.deepEqual(next.items[0].photos,[])
+  page.data.detail.points=[next]
+  let requests=0
+  wx.uploadFile=wx.request=o=>{requests++;o.fail()}
+  await page.resumeConnection()
+  assert.equal(requests,0)
+  const [row]=drafts.list(page).rows
+  assert.ok(row.archived)
+  assert.deepEqual(drafts.archive(page,row).urls,[...files])
+  assert.equal(files.size,1)
 })

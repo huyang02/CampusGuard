@@ -135,13 +135,17 @@ class Subscriptions {
     void poll(){
         if(!wx.enabled()||!running.compareAndSet(false,true))return;
         worker.execute(()->{
+            long currentJob=0;
             try{
                 db.update("UPDATE ci_push_job SET state='unknown' WHERE state='sending' AND updated_at<UTC_TIMESTAMP(3)-INTERVAL 2 MINUTE");
-                for(long id:db.queryForList("SELECT id FROM ci_push_job WHERE state='queued' ORDER BY id LIMIT 20",Long.class))
+                for(long id:db.queryForList("SELECT id FROM ci_push_job WHERE state='queued' ORDER BY id LIMIT 20",Long.class)){
+                    currentJob=id;
                     dispatch(id);
+                    if(Thread.currentThread().isInterrupted())break;
+                }
             }catch(Exception e){
-                // Network exceptions can include request credentials.
-                org.slf4j.LoggerFactory.getLogger(getClass()).warn("Push worker paused: {}",e.getClass().getSimpleName());
+                if(e instanceof InterruptedException)Thread.currentThread().interrupt();
+                Diagnostics.error("push.poll jobId="+currentJob,e);
             }finally{running.set(false);}
         });
     }
@@ -170,10 +174,13 @@ class Subscriptions {
         try{
             result=wx.send(access,job.recipient(),id,job.scene(),job.at());
         }catch(Exception e){
+            if(e instanceof InterruptedException)Thread.currentThread().interrupt();
+            Diagnostics.warn("push.unknown jobId="+id,e);
             finish(id,"unknown",null);
             return;
         }
         finish(id,result==0?"sent":"failed",result);
+        if(result!=0)org.slf4j.LoggerFactory.getLogger(getClass()).warn("operation=push.rejected jobId={} result={}",id,result);
     }
     private void finish(long id,String state,Integer code){
         db.update("UPDATE ci_push_job SET state=?,result_code=? WHERE id=? AND state='sending'",state,code,id);

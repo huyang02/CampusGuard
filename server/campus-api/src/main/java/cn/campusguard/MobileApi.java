@@ -81,31 +81,13 @@ public class MobileApi {
         }
     }
 
-    @ExceptionHandler(Problem.class)
-    ResponseEntity<?> error(Problem e) {
-        if(e instanceof LoginSessions.Conflict c)
-            return ResponseEntity.status(409).body(Map.of("code",e.code,"message",e.getMessage(),"challenge",c.challenge));
-        return ResponseEntity.status(e.status).body(Map.of("code",e.code,"message",e.getMessage()));
-    }
-
-    @ExceptionHandler({NumberFormatException.class,org.springframework.validation.BindException.class,
-        org.springframework.http.converter.HttpMessageNotReadableException.class,
-        org.springframework.web.bind.MissingServletRequestParameterException.class,org.springframework.beans.TypeMismatchException.class})
-    ResponseEntity<?> invalid() {
-        return error(new Problem(422,"INVALID_INPUT","请检查请求参数"));
-    }
-
-    @ExceptionHandler(Exception.class)
-    ResponseEntity<?> unavailable(Exception e) {
-        // Network exceptions may include a URL containing the application secret.
-        org.slf4j.LoggerFactory.getLogger(getClass()).warn("Mobile API failure: {}", e.getClass().getName());
-        return error(new Problem(503,"SERVICE_UNAVAILABLE","服务暂不可用，请稍后重试"));
-    }
-
     private Problem denied() { return new Problem(403,"OUT_OF_SCOPE","当前身份无权查看该资源"); }
     private Problem expired() { return new Problem(401,"SESSION_REQUIRED","请重新登录"); }
 
-    private String openId(String code) throws Exception {
+    static final class WeChatFailure extends RuntimeException {
+        WeChatFailure(Exception cause){super("WeChat login unavailable",cause);}
+    }
+    private String openId(String code) {
         boolean fixture=testPort>0 && appId.isBlank() && secret.isBlank();
         if (!fixture && (appId.isBlank() || secret.isBlank()))
             throw new Problem(503,"WECHAT_UNCONFIGURED","尚未配置微信登录");
@@ -113,13 +95,21 @@ public class MobileApi {
         URI uri=UriComponentsBuilder.fromUriString(url)
             .queryParam("appid","{a}").queryParam("secret","{s}").queryParam("js_code","{c}")
             .queryParam("grant_type","authorization_code").encode().buildAndExpand(appId,secret,code).toUri();
-        var response=client.send(HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(6)).GET().build(),
-            HttpResponse.BodyHandlers.ofString());
-        if (response.statusCode()!=200) throw new IllegalStateException();
-        var body=json.readTree(response.body());
-        String openid=body.path("openid").asText("");
-        if (openid.isBlank()) throw expired();
-        return openid;
+        try{
+            var response=client.send(HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(6)).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+            if(response.statusCode()!=200)throw new java.io.IOException();
+            var body=json.readTree(response.body());
+            if(body==null||!body.isObject())throw new java.io.IOException();
+            String openid=body.path("openid").asText("");
+            if(openid.isBlank())throw expired();
+            return openid;
+        }catch(InterruptedException e){
+            Thread.currentThread().interrupt();
+            throw new WeChatFailure(e);
+        }catch(java.io.IOException e){
+            throw new WeChatFailure(e);
+        }
     }
 
     @PostMapping("/sessions/wechat")

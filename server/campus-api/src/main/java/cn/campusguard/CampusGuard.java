@@ -20,6 +20,11 @@ public class CampusGuard {
     @GetMapping("/")
     public String index() { return "CampusGuard"; }
 
+    @Bean
+    org.springframework.boot.task.ThreadPoolTaskSchedulerCustomizer scheduledFailures(){
+        return scheduler->scheduler.setErrorHandler(e->Diagnostics.error("scheduler.run",e));
+    }
+
     // The API controller checks the opaque mobile session on every protected operation.
     @Bean
     SecurityFilterChain api(HttpSecurity http) throws Exception {

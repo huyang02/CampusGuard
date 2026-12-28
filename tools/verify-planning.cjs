@@ -31,6 +31,10 @@ module.exports=async function verifyPlanning({run,call,request,m,i}){
   await write('/plans/4/draft?version=0',{...plan,points},403)
   await write('/plans/4/resume',{version:0,reason:'跨区'},403)
   const input={...plan,...ref,requestId:randomUUID()}
+  const planCount=run('SELECT COUNT(*) FROM ci_plan')
+  run("CREATE TRIGGER fail_web_plan BEFORE INSERT ON ci_plan_point FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='trace-private-plan'")
+  try{await write('/plans',input,503)}finally{run('DROP TRIGGER fail_web_plan')}
+  assert.equal(run('SELECT COUNT(*) FROM ci_plan'),planCount)
   const draft=await write('/plans',input)
   assert.deepEqual(await write('/plans',input),draft)
   await write('/plans',{...input,shiftKey:'changed'},409)

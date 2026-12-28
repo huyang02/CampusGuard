@@ -2,6 +2,37 @@
 
 基于 [RuoYi-Vue 72973e0](https://github.com/yangzongzhuan/RuoYi-Vue/tree/72973e0687b1aa371c942cc7d7727c2f4d5635ce)，保留 [MIT 许可](LICENSE)。父工程裁剪为 common、system、framework 和自研 campus-api。入口只扫描 cn.campusguard，显式导入若依 RedisCache。Web 管理端通过独立 Spring Security 过滤链、若依 SecurityUtils 的 BCrypt 验证及五张用户权限表接入班次查询、排班和人员管理，以 ci_account.sys_user_id 显式映射。未启用若依完整控制台、默认用户或代码生成器。先阅读 [Web 构建与首次开通](../admin-web/README.md)，再打包带有管理端的 JAR。小程序单独运行无需 21 至 24 号脚本。已有 Web 排班环境升级时用 [24 号脚本](../sql/24_plan_edit_grants.sql) 授予服务账号计划字段更新和草稿点位关联替换所需权限。Web 区域与点位维护使用 [23 号脚本](../sql/23_catalog_grants.sql) 增补区域新增、名称和状态更新权限。维护人员授权需执行 [22 号脚本](../sql/22_people_grants.sql)，仅补充两张业务关系表的指定列插入和删除权限。W2 沿用原有计划、任务、事件和幂等记录表，编辑草稿和恢复计划分别沿用创建和发布权限，开通演示校区独立测试员见 [Web 说明](../admin-web/README.md)。
 
+## 请求追踪与异常排查
+
+在微信开发者工具、浏览器或 Apifox 的网络面板打开失败请求，复制响应头 `X-Trace-Id`。小程序和 Web 的控制台也会在收到带有效编号的失败响应时输出 HTTP 状态和编号。使用 `tools/start-local.ps1` 启动时，可以在本机 PowerShell 查询。
+
+```powershell
+$trace = Read-Host '输入 32 位请求追踪编号'
+if ($trace -cnotmatch '^[0-9a-f]{32}$') { throw '请核对响应头' }
+Select-String -LiteralPath "$env:LOCALAPPDATA\CampusGuard\campus.log" -SimpleMatch "traceId=$trace "
+```
+
+[ApiTrace](campus-api/src/main/java/cn/campusguard/ApiTrace.java) 在安全过滤链之前生成独立编号，忽略客户端传入的同名头。业务重试复用原 requestId，每次 HTTP 请求都有新追踪号。断网、未抵达后端的请求、部分微信文件接口或网关直接拒绝的请求可能没有编号，此时按操作、时间和客户端提示排查。手机联调网关只透传格式正确的服务端追踪号。
+
+| 级别 | 何时记录 | 排查方法 |
+|---|---|---|
+| DEBUG | 正常响应，默认关闭 | 需要核对成功请求时，仅将 `cn.campusguard.ApiTrace` 调至 DEBUG |
+| INFO | 业务校验、登录、权限或版本冲突等 4xx | 先看操作名、状态和业务错误码。安全链直接返回时错误码可能为空 |
+| WARN | 配置缺失导致服务不可用、微信登录上游故障、推送结果不确定、可降级的配置或文件操作失败 | 核对配置和上游状态。推送按 jobId 查 ci_push_job，unknown 不自动重发 |
+| ERROR | 系统异常、数据库失败和后台作业异常 | 按操作名与应用栈定位，确认事务回滚及请求回执后再决定是否重试 |
+
+[统一错误处理](campus-api/src/main/java/cn/campusguard/ApiErrors.java) 保留业务错误码、状态及接管挑战。未预期的服务端异常返回 503 和通用提示。[诊断工具](campus-api/src/main/java/cn/campusguard/Diagnostics.java) 最多输出四层异常类型，每层最多五个校园业务栈帧，省略原始异常文本和请求参数。后台任务独立执行，用 jobId、taskId、planId 或 fileId 定位。日志只用于排查故障，业务操作历史仍查审计记录。
+
+以下为格式示意，编号和行号均为示例。
+
+```text
+INFO traceId=00000000000000000000000000000001 operation=MobileApi.me status=401 category=rejected code=SESSION_REQUIRED
+ERROR traceId=00000000000000000000000000000002 operation=AdminPlanning.create status=503 category=system code=SERVICE_UNAVAILABLE org.springframework.jdbc.UncategorizedSQLException at Planning.saveDraft:297
+WARN traceId=- operation=push.unknown jobId=42 java.net.http.HttpTimeoutException at WeChatPush.send:105
+```
+
+执行下方隔离联调命令并带上 `--campus --web --contract --web-browser`，可复测[并发追踪及日志脱敏](../tools/verify-trace.cjs)、[排班写入失败与同号重试](../tools/verify-planning.cjs)、整点提交回滚及模拟微信发送超时。测试触发器只建在临时库。另用 `node --test tests/diagnostics.test.js tests/field.test.js` 核对本机存储不足、断网恢复和凭据脱敏。
+
 ## 本地复测
 
 从项目根目录运行，使用 JDK 17、Maven、Node 22 和 MySQL 8。Windows 临时实例所需的独立 Redis 测试程序见 [环境说明](../docs/10-数据库实施与若依选型验证.md)。不需要另行下载若依源码。

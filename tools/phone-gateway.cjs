@@ -39,6 +39,8 @@ function gateway(config,port=8080){
       }
       reply.on('error',()=>fail(502,'BACKEND_UNAVAILABLE'))
       res.statusCode=reply.statusCode
+      const trace=reply.headers['x-trace-id']
+      if(typeof trace==='string'&&/^[0-9a-f]{32}$/.test(trace))res.setHeader('X-Trace-Id',trace)
       res.setHeader('Content-Type',reply.headers['content-type']||'application/octet-stream')
       const photo=path.match(/^\/api\/v1\/attachments\/(\d+)$/)
       if(!photo||reply.statusCode!==200)return reply.pipe(res)

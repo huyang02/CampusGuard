@@ -44,8 +44,8 @@ class WeChatPush {
     @PostConstruct
     void init(){
         if(fixture() && !config.equals("./subscriptions.json"))return;
-        if(!Files.isRegularFile(Path.of(config)))return;
         try{
+            if(!Files.isRegularFile(Path.of(config)))return;
             var parsed=json.readValue(Path.of(config).toFile(),Settings.class);
             if(!parsed.enabled())return;
             if(!fixture() && (testPort!=0 || appId.isBlank() || secret.isBlank()))throw new IllegalArgumentException();
@@ -63,7 +63,7 @@ class WeChatPush {
             }
             settings=parsed;
         }catch(Exception ex){
-            org.slf4j.LoggerFactory.getLogger(getClass()).warn("Invalid subscription settings, WeChat reminders disabled");
+            Diagnostics.warn("push.config.disabled",ex);
         }
     }
     boolean enabled(){return settings!=null&&!settings.templates().isEmpty();}
