@@ -12,10 +12,21 @@ function issue(item){
   return ''
 }
 function updateChecks(point){
-  point.missing=point.items.filter(i=>issue(i)).length
+  let first
+  point.missing=0
+  for(const [index,item] of point.items.entries()){
+    const message=issue(item)
+    if(!message)continue
+    point.missing++
+    if(!first)first={index,message}
+  }
   point.submitError=''
+  return first
 }
-function presentRecord(point,{receipt,items}){
+function presentRecord(point,{receipt,items},detail){
+  const definitions=checklists.get(detail)?.get(point.id)||point.items
+  const names=new Map(definitions.map(d=>[d.key,d.name]))
+  const reports=new Map(receipt.reports.map(r=>[r.itemKey,r]))
   const pending=receipt.reports.filter(r=>!r.orderId).length
   const orders=receipt.reports.length-pending
   const summary=[orders?orders+' 张工单已创建':'',pending?pending+' 项上报已收到，待核实':''].filter(Boolean)
@@ -23,9 +34,8 @@ function presentRecord(point,{receipt,items}){
     summary:summary.join(' · ')||'全部正常',
     remaining:receipt.remaining,
     entries:items.map(i=>{
-      const definition=point.items.find(d=>d.key===i.key)
-      const report=receipt.reports.find(r=>r.itemKey===i.key)
-      return {key:i.key,name:definition?.name||i.key,note:i.note||'',
+      const report=reports.get(i.key)
+      return {key:i.key,name:names.get(i.key)||i.key,note:i.note||'',
         result:i.verdict==='abnormal'?'异常':'正常',
         fileIds:i.fileIds||[],
         evidence:report?'上报 #'+report.reportId+' · '+i.fileIds.length+' 张照片':''}
@@ -35,16 +45,31 @@ function presentRecord(point,{receipt,items}){
 // Keep read-only checklists in the logic layer for this detail's lifetime.
 // Draft recovery and version checks still run for every stop before display.
 const checklists=new WeakMap()
-function showTask(page,task,managed){
+function showTask(page,task,managed,confirmed){
+  const layout=require('./route-layout')
   const detail=decorate(task)
+  let expanded=null
+  if(confirmed){
+    const stop=detail.points.find(p=>p.id===confirmed.pointId)
+    if(stop){
+      if(stop.status!=='inspected'||stop.inspectionId!==confirmed.inspectionId)
+        throw new Error('已收到实查回执，班次状态尚未同步，请刷新')
+      stop.record=confirmed.record
+      expanded=stop.id
+    }
+  }
   const definitions=new Map()
   detail.points=detail.points.map(p=>preparePoint(p,page,definitions))
-  require('./route-layout').arrange(detail,managed)
-  page.setData({detail,expanded:null,busy:false})
+  layout.arrange(detail,managed)
+  if(expanded){
+    const point=layout.reveal(detail,expanded)
+    detail.nextStop=layout.nextStop(detail.points,point.routeNo)
+  }
+  page.setData({detail,expanded,busy:false})
   checklists.set(page.data.detail,definitions)
 }
 function openItems(detail,point){
-  if(!point||point.items.length)return {}
+  if(!point||point.inspectionId||point.items.length)return {}
   const pending=checklists.get(detail)
   const definitions=pending?.get(point.id)
   if(!definitions)return {}
@@ -63,7 +88,7 @@ function preparePoint(p,page,definitions){
   if(['inspected','blocked'].includes(p.status))drafts.clearForm(drafts.blockKey(page,p.id))
   const editable=p.editable
   const key=p.id+':'+p.version
-  const defer=definitions&&!editable&&!p.inspectionId&&!p.draftReadFailed
+  const defer=definitions&&!editable&&!p.draftReadFailed
   if(defer)definitions.set(p.id,p.items)
   const items=defer?[]:p.items.map((item,index)=>{
     const old=editable&&cache[key]?.[index]
@@ -107,4 +132,4 @@ function decorate(t){
     hours:start.slice(11,16)+' – '+(tomorrow?'次日 ':'')+end.slice(11,16)}
 }
 
-module.exports={issue,updateChecks,presentRecord,preparePoint,showTask,openItems,labels,decorate}
+module.exports={updateChecks,presentRecord,preparePoint,showTask,openItems,labels,decorate}

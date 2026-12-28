@@ -161,7 +161,7 @@ const actions={
       this.setData({...initialData(),...profile,avatar:avatarFor(this.draftOwner),studentSession:true,liveTab:changing?3:0,
         liveDate:new Date(Date.now()+28800000).toISOString().slice(0,10),
         meter:dashboard(profile,auth.profile.overview,[])})
-      if(profile.binding==='approved')await this.loadLive(null,false,auth.profile)
+      if(profile.binding==='approved')await this.loadLive(null,{knownProfile:auth.profile})
       if(this.unloaded||this.session!==auth.sessionToken)return
       const requested=this.passwordAfterLogin&&this.passwordAfterLogin===this.draftOwner
       this.passwordAfterLogin=null
@@ -223,7 +223,7 @@ const actions={
   },
   signIn(){
     if(!this.data.signedOut||this.data.signingOut||this.data.busy)return
-    return this.loadLive(null,true)
+    return this.loadLive(null,{explicit:true})
   }
 }
 

@@ -1081,12 +1081,13 @@ async function testInspections(request,run,inspector,other,admin,upload,expired)
   assert.equal((await task()).checked,1)
   await send({...body,items:normal},409)
   await send({...body,requestId:randomUUID()},409)
-  for(const id of ['5002','5003']){
-    const checked=await scan(id)
-    if(id==='5002')await send({...body,version:checked.version},422,inspector,id)
-    const success=await send({...post,version:checked.version},200,inspector,id)
-    assert.deepEqual(success.reports,[])
-  }
+  const checked=await scan('5002')
+  await send({...body,version:checked.version},422,inspector,'5002')
+  const success=await send({...post,version:checked.version},200,inspector,'5002')
+  assert.deepEqual(success.reports,[])
+  await scan('5003')
+  await testLastStop(request,inspector,left,right)
+  assert.equal(run('SELECT COUNT(*) FROM ci_inspection WHERE task_point_id=5003'),'1')
   assert.equal((await task()).status,'completed')
   assert.equal((await task()).checked,3)
   assert.deepEqual(await send(body),receipt)
@@ -1098,6 +1099,50 @@ async function testInspections(request,run,inspector,other,admin,upload,expired)
   await request(record,other,403)
   assert.equal((await request('/inspections/701',inspector)).receipt.remaining,2)
   console.log('PASS inspection: scope, stale QR, checklist, photo ownership, rollback, duplicate review, notices, concurrent replay, completion')
+}
+
+// Drop only the first HTTP response, after MySQL has committed the last inspection.
+async function testLastStop(request,inspector,left,right){
+  const page={...require('../miniprogram/api/live'),session:inspector,data:{},setData(d){Object.assign(this.data,d)}}
+  const calls=[],writes=[]
+  let failure
+  global.wx={...mockStorage(),request(o){
+    const route=o.url.split('/api/v1')[1]
+    calls.push(route)
+    const token=o.header.Authorization.slice('Bearer '.length)
+    request(route,token,200,o.data).then(data=>{
+      if(route==='/task-points/5003/submit'){
+        writes.push({input:o.data,receipt:data})
+        if(writes.length===1)return o.fail({errMsg:'timeout'})
+      }
+      o.success({statusCode:200,data})
+    }).catch(err=>{failure=err;o.fail({errMsg:'fixture'})})
+  }}
+  const select=id=>page.toggleStop({currentTarget:{dataset:{id}}})
+  try{
+    await page.loadLive('500')
+    if(failure)throw failure
+    await select('5003')
+    const point=page.data.detail.points.find(p=>p.id==='5003')
+    point.items.forEach((item,idx)=>page.editCheck({currentTarget:{dataset:{idx,verdict:'normal'}}}))
+    calls.length=0
+    await page.submitPoint()
+    if(failure)throw failure
+    assert.equal(point.pendingSync,true)
+    await page.resumeConnection()
+    if(failure)throw failure
+    assert.deepEqual(calls,['/task-points/5003/submit','/task-points/5003/submit','/tasks/500'])
+    assert.deepEqual(writes[0],writes[1])
+    assert.deepEqual(writes[1].receipt.reports,[])
+    assert.equal(page.data.detail.status,'completed')
+    assert.equal(page.data.detail.points.find(p=>p.id==='5003').record.remaining,0)
+    await select('5001')
+    if(failure)throw failure
+    const record=page.data.detail.points.find(p=>p.id==='5001').record
+    assert.deepEqual(record.entries.map(row=>row.name),['通道','照明'])
+    assert.deepEqual(record.entries.map(row=>row.fileIds),[[left],[right]])
+    console.log('PASS mobile last stop: lost receipt, replay, one scoped refresh, historical names and photos')
+  }finally{page.onUnload();delete global.wx}
 }
 
 async function testChangePage(url,run,i,admin,other){

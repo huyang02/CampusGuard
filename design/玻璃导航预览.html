@@ -2420,6 +2420,25 @@ function marker(id,coords,content,color){
 function bounds(markers){
   return markers.length>1?markers.map(coordinate):[]
 }
+function routeMarker(id,pos,stops,numbers){
+  const abnormal=stops.some(p=>p.abnormal||p.status==='blocked')
+  const pending=stops.some(p=>p.status!=='inspected')
+  const verified=stops.some(p=>p.status==='verified')
+  const status=abnormal?'异常':verified?'已核验':pending?'待查':'已查'
+  const label=numbers.length>3?numbers[0]+' 等 '+numbers.length+' 站':numbers.join('、')
+  return marker(id,pos,status+' '+label,abnormal?'#b53d2e':verified?'#124c99':pending?'#854502':'#48515f')
+}
+// A status change cannot move a stop or alter the line joining the markers.
+function markerPatch(detail,pointId){
+  const index=detail.markers?.findIndex(m=>detail.markerStops?.[m.id]?.includes(pointId))
+  if(index==null||index<0)return {}
+  const current=detail.markers[index]
+  const byId=new Map(detail.points.map(p=>[p.id,p]))
+  const stops=detail.markerStops[current.id].map(id=>byId.get(id))
+  const updated=routeMarker(current.id,coordinate(current),stops,stops.map(p=>p.routeNo))
+  detail.markers[index]=updated
+  return {['detail.markers['+index+']']:updated}
+}
 function routeMap(task){
   const fallback=reference(task.areaName)
   const markers=[],lines=[],points=task.points||[],markerStops={}
@@ -2441,12 +2460,7 @@ function routeMap(task){
   })
   for(const {pos,id,stops,numbers} of clusters){
     markerStops[id]=stops.map(p=>p.id)
-    const abnormal=stops.some(p=>p.abnormal||p.status==='blocked')
-    const pending=stops.some(p=>p.status!=='inspected')
-    const verified=stops.some(p=>p.status==='verified')
-    const status=abnormal?'异常':verified?'已核验':pending?'待查':'已查'
-    const label=numbers.length>3?numbers[0]+' 等 '+numbers.length+' 站':numbers.join('、')
-    markers.push(marker(id,pos,status+' '+label,abnormal?'#b53d2e':verified?'#124c99':pending?'#854502':'#48515f'))
+    markers.push(routeMarker(id,pos,stops,numbers))
   }
   const exact=markers.length>0
   if(!exact&&fallback)markers.push(marker(1,coordinate(fallback),'综合楼区域 · 参考','#116852'))
@@ -2504,7 +2518,7 @@ function evidence(page,point){
   if(!f||page.seq!==f.seq||point.id!==f.id||point.version!==f.version||Date.now()-f.at>60000)return {}
   return {accuracy:f.accuracy,...(f.meters==null?{}:{distance:f.meters})}
 }
-module.exports={coordinate,distance,marker,bounds,routeMap,capture,verified,reset,evidence}
+module.exports={coordinate,distance,marker,bounds,routeMap,markerPatch,capture,verified,reset,evidence}
 
 return module.exports})({});
 modules["../../api/order-map"]=(function(module){const {location,reference}=require('./campus')
@@ -3719,7 +3733,7 @@ const actions={
       this.setData({...initialData(),...profile,avatar:avatarFor(this.draftOwner),studentSession:true,liveTab:changing?3:0,
         liveDate:new Date(Date.now()+28800000).toISOString().slice(0,10),
         meter:dashboard(profile,auth.profile.overview,[])})
-      if(profile.binding==='approved')await this.loadLive(null,false,auth.profile)
+      if(profile.binding==='approved')await this.loadLive(null,{knownProfile:auth.profile})
       if(this.unloaded||this.session!==auth.sessionToken)return
       const requested=this.passwordAfterLogin&&this.passwordAfterLogin===this.draftOwner
       this.passwordAfterLogin=null
@@ -3781,7 +3795,7 @@ const actions={
   },
   signIn(){
     if(!this.data.signedOut||this.data.signingOut||this.data.busy)return
-    return this.loadLive(null,true)
+    return this.loadLive(null,{explicit:true})
   }
 }
 
@@ -3802,10 +3816,21 @@ function issue(item){
   return ''
 }
 function updateChecks(point){
-  point.missing=point.items.filter(i=>issue(i)).length
+  let first
+  point.missing=0
+  for(const [index,item] of point.items.entries()){
+    const message=issue(item)
+    if(!message)continue
+    point.missing++
+    if(!first)first={index,message}
+  }
   point.submitError=''
+  return first
 }
-function presentRecord(point,{receipt,items}){
+function presentRecord(point,{receipt,items},detail){
+  const definitions=checklists.get(detail)?.get(point.id)||point.items
+  const names=new Map(definitions.map(d=>[d.key,d.name]))
+  const reports=new Map(receipt.reports.map(r=>[r.itemKey,r]))
   const pending=receipt.reports.filter(r=>!r.orderId).length
   const orders=receipt.reports.length-pending
   const summary=[orders?orders+' 张工单已创建':'',pending?pending+' 项上报已收到，待核实':''].filter(Boolean)
@@ -3813,9 +3838,8 @@ function presentRecord(point,{receipt,items}){
     summary:summary.join(' · ')||'全部正常',
     remaining:receipt.remaining,
     entries:items.map(i=>{
-      const definition=point.items.find(d=>d.key===i.key)
-      const report=receipt.reports.find(r=>r.itemKey===i.key)
-      return {key:i.key,name:definition?.name||i.key,note:i.note||'',
+      const report=reports.get(i.key)
+      return {key:i.key,name:names.get(i.key)||i.key,note:i.note||'',
         result:i.verdict==='abnormal'?'异常':'正常',
         fileIds:i.fileIds||[],
         evidence:report?'上报 #'+report.reportId+' · '+i.fileIds.length+' 张照片':''}
@@ -3825,16 +3849,31 @@ function presentRecord(point,{receipt,items}){
 // Keep read-only checklists in the logic layer for this detail's lifetime.
 // Draft recovery and version checks still run for every stop before display.
 const checklists=new WeakMap()
-function showTask(page,task,managed){
+function showTask(page,task,managed,confirmed){
+  const layout=require('./route-layout')
   const detail=decorate(task)
+  let expanded=null
+  if(confirmed){
+    const stop=detail.points.find(p=>p.id===confirmed.pointId)
+    if(stop){
+      if(stop.status!=='inspected'||stop.inspectionId!==confirmed.inspectionId)
+        throw new Error('已收到实查回执，班次状态尚未同步，请刷新')
+      stop.record=confirmed.record
+      expanded=stop.id
+    }
+  }
   const definitions=new Map()
   detail.points=detail.points.map(p=>preparePoint(p,page,definitions))
-  require('./route-layout').arrange(detail,managed)
-  page.setData({detail,expanded:null,busy:false})
+  layout.arrange(detail,managed)
+  if(expanded){
+    const point=layout.reveal(detail,expanded)
+    detail.nextStop=layout.nextStop(detail.points,point.routeNo)
+  }
+  page.setData({detail,expanded,busy:false})
   checklists.set(page.data.detail,definitions)
 }
 function openItems(detail,point){
-  if(!point||point.items.length)return {}
+  if(!point||point.inspectionId||point.items.length)return {}
   const pending=checklists.get(detail)
   const definitions=pending?.get(point.id)
   if(!definitions)return {}
@@ -3853,7 +3892,7 @@ function preparePoint(p,page,definitions){
   if(['inspected','blocked'].includes(p.status))drafts.clearForm(drafts.blockKey(page,p.id))
   const editable=p.editable
   const key=p.id+':'+p.version
-  const defer=definitions&&!editable&&!p.inspectionId&&!p.draftReadFailed
+  const defer=definitions&&!editable&&!p.draftReadFailed
   if(defer)definitions.set(p.id,p.items)
   const items=defer?[]:p.items.map((item,index)=>{
     const old=editable&&cache[key]?.[index]
@@ -3897,7 +3936,7 @@ function decorate(t){
     hours:start.slice(11,16)+' – '+(tomorrow?'次日 ':'')+end.slice(11,16)}
 }
 
-module.exports={issue,updateChecks,presentRecord,preparePoint,showTask,openItems,labels,decorate}
+module.exports={updateChecks,presentRecord,preparePoint,showTask,openItems,labels,decorate}
 
 return module.exports})({});
 modules["./subscriptions"]=(function(module){const tips={
@@ -4547,6 +4586,7 @@ module.exports={
 
 return module.exports})({});
 modules["../../api/live"]=(function(module){const choosePhoto=require('./choose-photo')
+const warn=require('./diagnostics')
 const feedback=require('../utils/feedback')
 const {place}=require('./campus')
 // Only the WeChat runtime uses this transport. No local demo fallback.
@@ -4559,11 +4599,53 @@ const changes=require('./point-changes')
 const layout=require('./route-layout')
 const transport=require('./transport')
 const {request,upload,login,previewPhoto}=transport
-const {issue,updateChecks,presentRecord,preparePoint,showTask,openItems,labels,decorate}=require('./task-model')
+const {updateChecks,presentRecord,preparePoint,showTask,openItems,labels,decorate}=require('./task-model')
 
 const account=require('./account')
 const personal=require('./personal')
 const dashboard=require('./dashboard')
+
+async function readTask(page,taskId,managed,seq,confirmed){
+  const token=page.session
+  let task
+  try{
+    task=await request('/tasks/'+taskId+(managed?'?scope=managed':''),token)
+  }catch(err){
+    if(seq!==page.seq||token!==page.session)return
+    if(page.data.noticeTask&&[403,404].includes(err.statusCode)){
+      page.setData({busy:false})
+      return page.returnToInbox('该班次已变更或已无查看权限')
+    }
+    throw err
+  }
+  if(seq!==page.seq||token!==page.session)return
+  if(task.id!==taskId)throw new Error('班次信息不匹配，请刷新')
+  page.checks=page.checks||{}
+  showTask(page,task,managed,confirmed)
+}
+
+// Publish the confirmed stop immediately. Keep it visible if the follow-up GET fails.
+function renderReceipt(page,detail,point,confirmed,abnormal,evidence){
+  Object.assign(point,evidence,{status:'inspected',label:labels.inspected,abnormal,
+    inspectionId:confirmed.inspectionId,record:confirmed.record,editable:false,canScan:false,
+    operation:'',itemCount:point.items.length,items:[]})
+  detail.nextStop=layout.nextStop(detail.points,point.routeNo)
+  detail.checked=detail.points.filter(p=>p.status==='inspected').length
+  detail.progress=100*detail.checked/detail.points.length
+  const patch={
+    ['detail.points['+detail.points.indexOf(point)+']']:point,
+    'detail.nextStop':detail.nextStop,'detail.checked':detail.checked,'detail.progress':detail.progress,
+    ...geo.markerPatch(detail,point.id)
+  }
+  const group=detail.points.filter(p=>p.groupKey===point.groupKey)
+  const head=group[0]
+  if(head?.groupStart){
+    head.groupProgress=group.filter(p=>p.status==='inspected').length+' / '+group.length
+    if(head!==point)patch['detail.points['+detail.points.indexOf(head)+'].groupProgress']=head.groupProgress
+  }
+  page.setData(patch)
+  feedback.success(page,'检查结果已提交')
+}
 
 // Re-resolve both indices after asynchronous work. A refresh may reorder the stops.
 function renderEvidence(page,point,item){
@@ -4657,19 +4739,21 @@ module.exports={
   },
   async submitPoint(){
     const {busy,submitting,expanded,detail}=this.data
-    const point=detail?.points.find(p=>p.id===expanded)
+    const index=detail?.points.findIndex(p=>p.id===expanded)
+    const point=detail?.points[index]
     if(!point?.editable||point.provisional||busy||submitting||this.data.scanning)return
+    const path='detail.points['+index+']'
     if(point.items.some(i=>i.uploading)){
       point.submitError='照片处理中，请稍候'
-      this.setData({detail})
+      this.setData({[path+'.submitError']:point.submitError})
       return
     }
-    updateChecks(point)
-    const index=point.items.findIndex(i=>issue(i))
-    if(index>=0){
-      const item=point.items[index]
-      item.validation=issue(item)
-      this.setData({detail},()=>wx.pageScrollTo({selector:'#check-'+point.id+'-'+index,duration:200}))
+    const invalid=updateChecks(point)
+    const fields={[path+'.missing']:point.missing,[path+'.submitError']:''}
+    if(invalid){
+      point.items[invalid.index].validation=invalid.message
+      this.setData({...fields,[path+'.items['+invalid.index+'].validation']:invalid.message},
+        ()=>wx.pageScrollTo({selector:'#check-'+point.id+'-'+invalid.index,duration:200}))
       return
     }
     const items=drafts.submissionItems(point.items)
@@ -4684,50 +4768,33 @@ module.exports={
     const {accuracy,distance}=attempt.location||{}
     const evidence=Number.isInteger(accuracy)?{accuracy,...(Number.isInteger(distance)?{distance}:{})}:{}
     this.fixRequest=null
-    const seq=this.seq
+    const seq=this.seq,token=this.session
+    const active=()=>!this.unloaded&&seq===this.seq&&token===this.session&&
+      this.data.detail===detail&&detail.points[index]===point
     drafts.save(this,point)
     point.pendingSync=false
-    this.setData({submitting:true,detail})
+    this.setData({...fields,submitting:true,[path+'.pendingSync']:false,[path+'.draftHint']:point.draftHint||''})
+    let receipt
     try{
-      const receipt=await request('/task-points/'+point.id+'/submit',this.session,
+      receipt=await request('/task-points/'+point.id+'/submit',token,
         {requestId:attempt.requestId,version:point.version,items,...evidence})
-      if(seq!==this.seq)return
+      if(!active())return
       const record=presentRecord(point,{receipt,items})
       drafts.clear(this,point)
       drafts.clearForm(drafts.blockKey(this,point.id))
       delete this.checks[key]
       delete this.attempts[key]
-      // Keep a confirmed receipt visible even if refreshing the task fails.
-      Object.assign(point,evidence)
-      point.status='inspected'
-      point.abnormal=items.some(i=>i.verdict==='abnormal')
-      detail.nextStop=layout.nextStop(detail.points,point.routeNo)
-      point.label=labels.inspected
-      point.inspectionId=receipt.inspectionId
-      point.editable=false
-      point.canScan=false
-      point.operation=''
-      point.items=point.items.map(i=>({...i,editable:false,photos:[],note:'',verdict:''}))
-      point.record=record
-      feedback.success(this,'检查结果已提交')
-      detail.checked=detail.points.filter(p=>p.status==='inspected').length
-      detail.progress=100*detail.checked/detail.points.length
-      const group=detail.points.filter(p=>p.groupKey===point.groupKey)
-      if(group[0]?.groupStart)group[0].groupProgress=group.filter(p=>p.status==='inspected').length+' / '+group.length
-      Object.assign(detail,geo.routeMap({...detail,points:detail.points.slice().sort((a,b)=>a.routeNo-b.routeNo)}))
-      this.setData({detail})
-      await this.loadLive(detail.id)
-      const current=this.data.detail
-      const updated=current?.points.find(p=>p.id===point.id&&p.inspectionId===receipt.inspectionId)
-      if(updated){
-        updated.record=record
-        layout.reveal(current,point.id)
-        current.nextStop=layout.nextStop(current.points,updated.routeNo)
-        this.setData({detail:current,expanded:point.id})
-      }
+      const confirmed={pointId:point.id,inspectionId:receipt.inspectionId,record}
+      renderReceipt(this,detail,point,confirmed,items.some(i=>i.verdict==='abnormal'),evidence)
+      await this.loadLive(detail.id,{confirmed})
     }catch(err){
-      if(seq!==this.seq)return
-      if([401,403,404].includes(err.statusCode)){
+      if(!active())return
+      if(receipt){
+        // A local display failure cannot turn a confirmed write into an automatic retry.
+        warn('inspection.receipt.display',err)
+        point.editable=false
+        this.setData({[path+'.editable']:false,liveError:'已收到实查回执，显示失败，请刷新班次'})
+      }else if([401,403,404].includes(err.statusCode)){
         this.checks={}
         this.attempts={}
         this.session=null
@@ -4742,7 +4809,7 @@ module.exports={
       }else{
         point.pendingSync=err.code!=='RECEIPT_UNCONFIRMED'&&(!err.statusCode||err.statusCode>=500)
         point.submitError=point.pendingSync?'未收到提交确认，留在本点位时恢复网络会自动重试。':err.message
-        this.setData({detail})
+        this.setData({[path+'.pendingSync']:point.pendingSync,[path+'.submitError']:point.submitError})
       }
     }finally{
       if(!this.unloaded)this.setData({submitting:false})
@@ -5036,7 +5103,7 @@ module.exports={
     this.setData({[path+'.reading']:true,[path+'.readError']:''})
     try{
       const result=await request('/inspections/'+point.inspectionId,this.session)
-      if(seq===this.seq)point.record=presentRecord(point,result)
+      if(seq===this.seq)point.record=presentRecord(point,result,detail)
     }catch(err){
       if(seq!==this.seq)return
       if([401,403].includes(err.statusCode)){
@@ -5095,7 +5162,7 @@ module.exports={
     return this.loadStatsRows(stats.metric,1)
   },
   retryLive(){return this.loadLive(this.liveTaskId)},
-  async loadLive(taskId,explicit=false,knownProfile=null){
+  async loadLive(taskId,{explicit=false,knownProfile=null,confirmed=null}={}){
     if(this.unloaded||(this.data.signedOut&&!explicit))return
     if(!taskId)this.statsReturn=null
     if(this.data.mapOpen&&taskId!==this.liveTaskId)this.setData({mapOpen:false})
@@ -5104,6 +5171,8 @@ module.exports={
     const seq=this.seq=(this.seq||0)+1
     this.setData({mapChoices:[],busy:true,liveError:'',scanError:'',changeForm:null,fixPoint:null,fixHint:''})
     try {
+      // The inspector-only task endpoint rechecks the same session, role and assigned stops.
+      if(confirmed)return await readTask(this,taskId,false,seq,confirmed)
       // 提前换码会触发单会话接管，使用现有会话直到到期或服务端拒绝。
       const fresh=!this.session || this.expiresAt<=Date.now()
       if(fresh&&this.data.studentSession)return this.expireStudent()
@@ -5154,22 +5223,7 @@ module.exports={
       }
       const {managed}=profile
       this.setData(profile)
-      if(taskId){
-        let task
-        try{
-          task=await request('/tasks/'+taskId+(managed?'?scope=managed':''),token)
-        }catch(err){
-          if(seq!==this.seq)return
-          if(this.data.noticeTask&&[403,404].includes(err.statusCode)){
-            this.setData({busy:false})
-            return this.returnToInbox('该班次已变更或已无查看权限')
-          }
-          throw err
-        }
-        if(seq!==this.seq)return
-        this.checks=this.checks||{}
-        return showTask(this,task,managed)
-      }
+      if(taskId)return await readTask(this,taskId,managed,seq)
       const date=this.data.liveDate
       const tasks=[]
       for(let page=1;;page++){
@@ -5201,7 +5255,9 @@ module.exports={
       const clear=[401,403,404].includes(e.statusCode)
       if(clear&&this.data.studentSession)return this.expireStudent()
       if(clear){this.checks={};this.attempts={};this.session=null;this.liveTaskId=null}
-      this.setData({...(clear?account.initialData():{}),busy:false,liveError:e.message,signedOut:!!this.data.signedOut})
+      const liveError=confirmed&&!clear?'检查已提交，班次刷新失败，请重试读取':e.message
+      if(confirmed&&!clear)warn('inspection.refresh',e)
+      this.setData({...(clear?account.initialData():{}),busy:false,liveError,signedOut:!!this.data.signedOut})
     }
   },
   onUnload(){

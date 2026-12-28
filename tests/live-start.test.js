@@ -101,7 +101,7 @@ test('有效期最后 30 秒首页和子页继续复用微信或学号会话',as
     home.data.studentSession=student
     home.expiresAt=Date.now()+15000
     assert.equal((await transport.childSession()).sessionToken,token)
-    await home.loadLive(null,false,profile)
+    await home.loadLive(null,{knownProfile:profile})
     assert.equal(home.session,token)
     assert.equal(home.data.liveError,'')
     assert.equal(calls.at(-1),'/api/v1/tasks')

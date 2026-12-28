@@ -15,6 +15,25 @@ function marker(id,coords,content,color){
 function bounds(markers){
   return markers.length>1?markers.map(coordinate):[]
 }
+function routeMarker(id,pos,stops,numbers){
+  const abnormal=stops.some(p=>p.abnormal||p.status==='blocked')
+  const pending=stops.some(p=>p.status!=='inspected')
+  const verified=stops.some(p=>p.status==='verified')
+  const status=abnormal?'异常':verified?'已核验':pending?'待查':'已查'
+  const label=numbers.length>3?numbers[0]+' 等 '+numbers.length+' 站':numbers.join('、')
+  return marker(id,pos,status+' '+label,abnormal?'#b53d2e':verified?'#124c99':pending?'#854502':'#48515f')
+}
+// A status change cannot move a stop or alter the line joining the markers.
+function markerPatch(detail,pointId){
+  const index=detail.markers?.findIndex(m=>detail.markerStops?.[m.id]?.includes(pointId))
+  if(index==null||index<0)return {}
+  const current=detail.markers[index]
+  const byId=new Map(detail.points.map(p=>[p.id,p]))
+  const stops=detail.markerStops[current.id].map(id=>byId.get(id))
+  const updated=routeMarker(current.id,coordinate(current),stops,stops.map(p=>p.routeNo))
+  detail.markers[index]=updated
+  return {['detail.markers['+index+']']:updated}
+}
 function routeMap(task){
   const fallback=reference(task.areaName)
   const markers=[],lines=[],points=task.points||[],markerStops={}
@@ -36,12 +55,7 @@ function routeMap(task){
   })
   for(const {pos,id,stops,numbers} of clusters){
     markerStops[id]=stops.map(p=>p.id)
-    const abnormal=stops.some(p=>p.abnormal||p.status==='blocked')
-    const pending=stops.some(p=>p.status!=='inspected')
-    const verified=stops.some(p=>p.status==='verified')
-    const status=abnormal?'异常':verified?'已核验':pending?'待查':'已查'
-    const label=numbers.length>3?numbers[0]+' 等 '+numbers.length+' 站':numbers.join('、')
-    markers.push(marker(id,pos,status+' '+label,abnormal?'#b53d2e':verified?'#124c99':pending?'#854502':'#48515f'))
+    markers.push(routeMarker(id,pos,stops,numbers))
   }
   const exact=markers.length>0
   if(!exact&&fallback)markers.push(marker(1,coordinate(fallback),'综合楼区域 · 参考','#116852'))
@@ -99,4 +113,4 @@ function evidence(page,point){
   if(!f||page.seq!==f.seq||point.id!==f.id||point.version!==f.version||Date.now()-f.at>60000)return {}
   return {accuracy:f.accuracy,...(f.meters==null?{}:{distance:f.meters})}
 }
-module.exports={coordinate,distance,marker,bounds,routeMap,capture,verified,reset,evidence}
+module.exports={coordinate,distance,marker,bounds,routeMap,markerPatch,capture,verified,reset,evidence}
