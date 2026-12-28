@@ -307,7 +307,12 @@ public class ReportQueries {
         return order(actor,id,true);
     }
 
-    private Map<String,Object> order(long actor,long id,boolean managedOnly) {
+    // Worker and merge candidate lists only need the authorized order's current scope and stage.
+    public Map<String,Object> managedSummary(long actor,long id) {
+        return orderInfo(actor,id,true);
+    }
+
+    private Map<String,Object> orderInfo(long actor,long id,boolean managedOnly) {
         String access=managedOnly?"mgr.area IS NOT NULL":"(mgr.area IS NOT NULL OR own.area IS NOT NULL)";
         var rows=sql.queryForList(ACCESS+ORDER_INFO+ORDER_SCOPE+" WHERE o.id=? AND "+access,actor,actor,id);
         if(rows.isEmpty()){
@@ -318,6 +323,11 @@ public class ReportQueries {
         }
         var row=rows.get(0);
         formatOrder(row);
+        return row;
+    }
+
+    private Map<String,Object> order(long actor,long id,boolean managedOnly) {
+        var row=orderInfo(actor,id,managedOnly);
         var sources=sql.queryForList("""
             SELECT CAST(r.id AS CHAR) AS id,r.note,DATE_FORMAT(r.created_at,'%Y-%m-%dT%H:%i:%s.%fZ') AS createdAt,
               (SELECT GROUP_CONCAT(file_id ORDER BY id) FROM ci_attachment_ref

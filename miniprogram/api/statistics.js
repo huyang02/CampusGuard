@@ -1,4 +1,5 @@
 const {place}=require('./campus')
+const {rowPatch}=require('./list-page')
 const labels={
   dueTasks:'到期班次',completedTasks:'已完成班次',onTimeTasks:'按期完成班次',
   missedPoints:'漏巡点位',outstandingPoints:'尚未补巡',
@@ -39,7 +40,7 @@ module.exports=request=>({
       this.setData({stats:null,detail:null,tasks:[],liveName:'',liveError:error.message})
       return
     }
-    this.setData({stats:{...this.data.stats,busy:false,error:error.message}})
+    this.setData({'stats.busy':false,'stats.error':error.message})
   },
   async loadStats(change={}){
     const previous=this.data.stats
@@ -90,9 +91,12 @@ module.exports=request=>({
     const s=this.data.stats
     if(!s?.report||s.busy||!labels[metric])return
     const seq=++this.statsSeq
-    const next={...s,metric,heading:labels[metric],busy:true,error:''}
-    this.setData({stats:next})
-    if(page===1)top()
+    const append=page>1
+    if(append)this.setData({'stats.busy':true,'stats.error':''})
+    else{
+      this.setData({stats:{...s,...reset,metric,heading:labels[metric]}})
+      top()
+    }
     try{
       const result=await request('/statistics/details?'+query(s)+'&metric='+metric+
         '&asOf='+encodeURIComponent(s.report.asOf)+'&page='+page+'&size=20',this.session)
@@ -100,7 +104,8 @@ module.exports=request=>({
       const expected=s.report.tasks.concat(s.report.orders).find(row=>row.key===metric).count
       if(result.total!==expected)throw new Error('记录已变化，请返回概览刷新后重试')
       const items=result.items.map(row=>({...row,label:place(row.label)}))
-      this.setData({stats:{...next,busy:false,page,total:result.total,rows:page===1?items:s.rows.concat(items)}})
+      if(!append)this.setData({stats:{...this.data.stats,busy:false,page,total:result.total,rows:items}})
+      else this.setData({...rowPatch('stats.rows',s.rows,items,true,result.total),'stats.busy':false,'stats.page':page})
     }catch(err){if(seq===this.statsSeq)this.statsFailure(err)}
   },
   async statsRecord(e){

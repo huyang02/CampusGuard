@@ -1,14 +1,22 @@
 const choosePhoto=require('./choose-photo')
 const feedback=require('../utils/feedback')
 const drafts=require('./drafts')
-function persist(page,form){
+function commitReason(page,pending){
+  const form=page.data.changeForm
+  if(form?.key!==pending.target||form.version!==pending.version||form.action!=='block')return
+  if(!page.data.detail?.points.some(p=>p.id===form.id&&p.version===form.version))return
+  persist(page,form)
+  page.setData({'changeForm.reason':form.reason,'changeForm.formState':form.formState})
+}
+function persist(page,form,submittedPayload){
   if(form.action!=='block'||!current(page,form)||!page.session)return
   const key=drafts.blockKey(page,form.id)
   if(!key)return
+  drafts.takeInput(page,form.key)
   const {version,reason,requestId,payload}=form
   const point=page.data.detail.points.find(p=>p.id===form.id)
   if(!point)return
-  const unchanged=requestId&&payload===JSON.stringify({version,reason:reason.trim(),fileIds:form.photos.map(p=>p.fileId)})
+  const unchanged=requestId&&payload===(submittedPayload||JSON.stringify({version,reason:reason.trim(),fileIds:form.photos.map(p=>p.fileId)}))
   form.formState=drafts.saveForm(key,{reason,version,summary:drafts.summary(page,point)},form.photos,unchanged?{requestId,payload}:null)
   return form.formState!=='failed'
 }
@@ -22,6 +30,7 @@ module.exports=(request,upload)=>({
   switchScope(e){
     const managed=e.currentTarget.dataset.scope==='managed'
     if(!this.data.dualRole||this.data.busy||this.data.submitting||this.data.managed===managed)return
+    drafts.leaveTask(this)
     this.setData({managed,tasks:[],detail:null})
     return this.loadLive()
   },
@@ -30,6 +39,7 @@ module.exports=(request,upload)=>({
     const point=detail?.points.find(p=>p.id===expanded)
     const action=point?.operation
     if(!titles[action]||busy||submitting||scanning||point.items.some(i=>i.uploading))return
+    drafts.flush(this)
     const form={key:++this.changeSequence,action,title:titles[action],id:point.id,
       reason:'',photos:[],error:'',choices:[],assigneeId:'',loading:action!=='block'}
     if(action==='block'){
@@ -58,7 +68,9 @@ module.exports=(request,upload)=>({
     }
   },
   cancelChange(){
-    if(!this.data.submitting)this.setData({changeForm:null})
+    if(this.data.submitting)return
+    drafts.flush(this)
+    this.setData({changeForm:null})
   },
   discardBlock(){
     const form=this.data.changeForm
@@ -66,6 +78,7 @@ module.exports=(request,upload)=>({
     wx.showModal({title:'放弃无法进入草稿？',content:'将删除这次说明和照片，保留巡检检查项。',confirmText:'放弃',success:r=>{
       if(!r.confirm||!current(this,form)||this.data.changeForm.uploading||this.data.submitting)return
       if(!drafts.clearForm(drafts.blockKey(this,form.id)))return wx.showToast({title:'清理失败，请重试',icon:'none'})
+      drafts.takeInput(this,form.key)
       this.setData({changeForm:null})
     }})
   },
@@ -76,11 +89,21 @@ module.exports=(request,upload)=>({
   },
   editReason(e){
     const form=this.data.changeForm
-    if(!form||this.data.submitting)return
+    if(!form||this.unloaded||this.data.submitting||form.reason===e.detail.value)return
     form.reason=e.detail.value
-    form.error=''
-    persist(this,form)
-    this.setData({changeForm:form})
+    const patch={}
+    if(form.error){
+      form.error=''
+      patch['changeForm.error']=''
+    }
+    if(form.action==='block'&&this.draftOwner&&this.session){
+      drafts.queueInput(this,form.key,'reason',form.version,commitReason)
+      if(form.formState!=='failed'&&form.formState!=='saving'){
+        form.formState='saving'
+        patch['changeForm.formState']=form.formState
+      }
+    }else patch['changeForm.reason']=form.reason
+    if(Object.keys(patch).length)this.setData(patch)
   },
   pickInspector(e){
     const form=this.data.changeForm
@@ -94,14 +117,19 @@ module.exports=(request,upload)=>({
     if(!form||form.uploading||this.data.submitting||!this.session||form.action!=='block')return
     const {remove,photoid}=e.currentTarget.dataset
     let photo=form.photos.find(p=>p.requestId===photoid)
-    if(photoid&&!photo)return
+    if((photoid||remove)&&!photo)return
     if(remove){
-      form.photos=form.photos.filter(p=>p!==photo)
-      persist(this,form)
-      form.error=''
+      const original=form.photos
+      form.photos=original.filter(p=>p!==photo)
+      if(persist(this,form)===false&&(photo.localId||photo.fileId)){
+        form.photos=original
+        form.error='移除失败，请检查本机存储后重试'
+      }else form.error=''
       this.setData({changeForm:form})
       return
     }
+    if(photo?.fileId)return
+    drafts.flush(this)
     form.uploading=true
     form.error=''
     this.setData({changeForm:form})
@@ -126,8 +154,9 @@ module.exports=(request,upload)=>({
         delete photo.localId
       }
       this.setData({changeForm:form})
-      Object.assign(photo,await upload(this.session,photo))
+      const result=await upload(this.session,photo)
       if(current(this,form)){
+        drafts.uploaded(photo,result)
         form.reason=this.data.changeForm.reason
         persist(this,form)
       }
@@ -156,7 +185,7 @@ module.exports=(request,upload)=>({
     else if(!block&&!form.assigneeId)form.error='请选择负责巡检的人员'
     else if(form.photos.some(p=>!p.fileId||Date.parse(p.expiresAt)<=Date.now()))form.error='请重试上传或移除失效照片'
     else form.error=''
-    if(form.error){this.setData({changeForm:form});return}
+    if(form.error){drafts.flush(this);this.setData({changeForm:form});return}
     const args={version:point.version,reason,...(block?{fileIds:form.photos.map(p=>p.fileId)}:{assigneeId:form.assigneeId})}
     const payload=JSON.stringify(args)
     if(form.payload!==payload){
@@ -164,7 +193,7 @@ module.exports=(request,upload)=>({
       form.requestId=form.action+'-'+Date.now()+'-'+Math.random()
     }
     const draft=block&&drafts.blockKey(this,point.id)
-    if(draft)persist(this,form)
+    if(draft)persist(this,form,payload)
     this.setData({submitting:true,changeForm:form})
     try{
       await request('/task-points/'+point.id+'/'+form.action,this.session,{...args,requestId:form.requestId})

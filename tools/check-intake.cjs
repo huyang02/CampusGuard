@@ -1,5 +1,6 @@
 const {chromium}=require('../.vendor/browser/node_modules/playwright-core')
 const assert=require('node:assert/strict')
+const checkDraftInput=require('./check-draft-input.cjs')
 const path=require('node:path')
 const {pathToFileURL}=require('node:url')
 
@@ -21,6 +22,7 @@ function simulate(){
     if(route==='/me')return ok({id:role==='admin'?'1':'2',name:'测试用户',binding:'approved',grants:[{role}]})
     if(route==='/tasks')return page([])
     if(route==='/points')return page([location])
+    if(route==='/attachments/11')return ok({url:o.url+'/image/'+'a'.repeat(36)})
     if(route==='/orders')return page([{id:'7',code:'CG-R-7',pointName:location.name,originalTime:row.createdAt,originalNote:'东侧消防通道被杂物堵塞',status:'unassigned',version:3}])
     if(o.method==='POST'){
       sent.push({route,...o.data})
@@ -32,11 +34,58 @@ function simulate(){
       return ok({id:row.id,version:o.data.version+1,eventId:'7',status:{link:'linked',withdraw:'withdrawn',reject:'invalid'}[action]})
     }
     const report={...row,actions:role==='admin'?['accept','link','reject']:['withdraw']}
+    if(route==='/reports'&&window.paging){
+      const n=Number(new URL(o.url).searchParams.get('page'))
+      const items=Array.from({length:n===1?20:1},(_,i)=>{
+        const id=String((n-1)*20+i+1)
+        return {...report,id,note:'分页上报'+id,fileIds:['4','5']}
+      })
+      return ok({page:n,total:21,items})
+    }
     if(route==='/reports')return page([report])
     if(route==='/reports/17')return ok(report)
     throw new Error(route)
   }
   show('/pages/home/index?mode=live')
+}
+
+// Replace the JS context mid-upload. Only the simulated private file and draft survive reload.
+function privateFiles(){
+  wx.env={USER_DATA_PATH:'/fixture'}
+  wx.getFileSystemManager=()=>({
+    copyFile:o=>{localStorage.setItem(o.destPath,o.srcPath);o.success()},
+    accessSync:path=>{if(!localStorage.getItem(path))throw Error('missing fixture')},
+    unlink:o=>localStorage.removeItem(o.filePath)
+  })
+}
+
+async function resumeUpload(page,click,wait){
+  const id=await page.evaluate(()=>window.interruptedUpload)
+  assert.match(id,/^photo-/)
+  await page.reload()
+  await page.evaluate(privateFiles)
+  await page.evaluate(simulate)
+  await page.evaluate(()=>{
+    const complete=wx.uploadFile
+    wx.uploadFile=o=>{
+      window.retried=[o.formData.requestId,localStorage.getItem(o.filePath)]
+      complete(o)
+    }
+    wx.downloadFile=o=>{
+      if(!o.url.includes('/attachments/11/image/'))return o.fail()
+      o.success({statusCode:200,tempFilePath:'/assets/before.svg'})
+    }
+  })
+  await click('[data-scope=new]')
+  await wait('已恢复本机草稿')
+  await click('.check-photo [data-tap=photo]:not([data-remove])')
+  await wait('已上传')
+  assert.deepEqual(await page.evaluate(()=>window.retried),[id,'/assets/before.svg'])
+  assert.equal(await page.evaluate(()=>Object.keys(localStorage).some(k=>k.startsWith('/fixture/'))),false)
+  assert.equal(await page.locator('.check-photo [data-tap=previewLocal]:visible').count(),0)
+  await click('.check-photo [data-tap=preview]')
+  await page.locator('dialog[open] img').evaluate(image=>image.decode())
+  await click('dialog button')
 }
 
 async function run(){
@@ -60,8 +109,16 @@ async function run(){
       await click('[data-scope=new]')
       await click('[data-field=pointId]')
       await click('[data-field=category][data-id=passage]')
-      await p.locator('textarea:visible').fill('楼梯口堆放纸箱，影响疏散。')
+      await checkDraftInput(p,'楼梯口堆放纸箱，影响疏散。',':report','note')
+      if(width===375){
+        await p.evaluate(privateFiles)
+        await p.evaluate(()=>{wx.uploadFile=o=>{window.interruptedUpload=o.formData.requestId}})
+      }
       await click('[data-tap=photo].intake-soft')
+      if(width===375){
+        await p.waitForFunction(()=>!!window.interruptedUpload)
+        await resumeUpload(p,click,wait)
+      }
       await wait('已上传')
       await snapshot('report')
       assert.ok(await p.locator('.form-save > :first-child').first().evaluate(el=>el.clientWidth>70||el.getBoundingClientRect().width>70))
@@ -82,7 +139,14 @@ async function run(){
       await click('[data-tap=submit]')
       await wait('已撤回上报')
       await p.evaluate(()=>{window.role='admin';show('/pages/home/index?mode=live')})
+      await p.evaluate(()=>{window.paging=true})
       await click('[data-scope=inbox]')
+      await wait('分页上报20')
+      await click('[data-tap=more]')
+      await wait('分页上报21')
+      assert.equal(await p.locator('.intake-card:visible').count(),21)
+      assert.equal(await p.locator('[data-tap=more]:visible').count(),0)
+      await p.evaluate(()=>{window.paging=false})
       await click('[data-mode=all]')
       await click('[data-mode=pending]')
       for(const action of ['link','accept','reject']){

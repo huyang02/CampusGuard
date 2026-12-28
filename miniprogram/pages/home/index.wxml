@@ -305,7 +305,7 @@
                   <button wx:for="{{changeForm.choices}}" wx:key="id" bindtap="pickInspector" data-id="{{item.id}}" class="{{changeForm.assigneeId===item.id?'selected':''}}">{{item.name}} · {{item.id}}</button>
                 </view>
               </view>
-              <textarea value="{{changeForm.reason}}" bindinput="editReason" disabled="{{submitting}}" maxlength="500" placeholder="{{changeForm.action==='block'?'例如，防火门上锁，无法进入':'请说明调度原因'}}"></textarea>
+              <textarea value="{{changeForm.reason}}" bindinput="editReason" bindblur="flushNote" disabled="{{submitting}}" maxlength="500" placeholder="{{changeForm.action==='block'?'例如，防火门上锁，无法进入':'请说明调度原因'}}"></textarea>
               <view wx:if="{{changeForm.action==='block'}}">
                 <view wx:if="{{changeForm.formState}}" class="form-save">
                   <text>{{formTips[changeForm.formState].text}}</text>
@@ -368,7 +368,7 @@
                       <button data-idx="{{index}}" data-verdict="abnormal" disabled="{{submitting}}" bindtap="editCheck" class="{{item.verdict==='abnormal'?'warn':''}}">异常</button>
                     </view>
                     <view wx:if="{{item.verdict==='abnormal'}}" class="reveal">
-                      <textarea disabled="{{submitting}}" data-idx="{{index}}" maxlength="500" bindinput="editCheck" value="{{item.note}}" placeholder="说明异常位置和现场情况"></textarea>
+                      <textarea disabled="{{submitting}}" data-idx="{{index}}" maxlength="500" bindinput="editCheck" bindblur="flushNote" value="{{item.note}}" placeholder="说明异常位置和现场情况"></textarea>
                       <view wx:for="{{item.photos}}" wx:key="requestId" class="check-photo">
                         <image wx:if="{{item.path}}" src="{{item.path}}" mode="aspectFill" bindtap="previewEvidence" data-photoid="{{item.requestId}}" data-idx="{{item.idx}}"></image>
                         <button wx:if="{{!item.path && item.fileId}}" data-file="{{item.fileId}}" bindtap="previewPhoto" loading="{{previewing===item.fileId}}">查看照片</button>

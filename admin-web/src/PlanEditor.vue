@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed,onUnmounted,ref,watch} from 'vue'
+import {computed,onUnmounted,ref,shallowRef,watch} from 'vue'
 import {ElButton} from 'element-plus'
 import {request} from './api'
 import {all,dates,mutation,period,problem,today,weekDays,within,type Catalog,type Cycle,type FullPlan,type Inspector,type Stop} from './planning'
@@ -14,58 +14,85 @@ const routeId=ref(draft?.routeId?'saved':'')
 const startLocal=ref(draft?.startLocal||'08:00'),endLocal=ref(draft?.endLocal||'09:00')
 const from=ref(start),to=ref(end),weekly=ref(cycle?.type==='weekly')
 const weekdays=ref(cycle?.type==='weekly'?[...cycle.weekdays]:[])
-const owners=ref<Inspector[]>([]),points=ref<Stop[]>([])
-const reading=ref(false),saving=ref(false),error=ref('')
+const owners=shallowRef<Inspector[]>([])
+const manual=ref<Stop[]>(draft&&!draft.routeId?draft.points.map(p=>({...p})):[])
+const routePoints=shallowRef<Stop[]>([])
+const readingOwners=ref(false),readingRoute=ref(false),saving=ref(false),error=ref('')
+const ownerError=ref(''),routeError=ref('')
+const reading=computed(()=>readingOwners.value||readingRoute.value)
 const send=mutation()
 const life=new AbortController()
-let choice:AbortController|undefined
+let ownerRead:AbortController|undefined,routeRead:AbortController|undefined
 const routes=computed(()=>props.catalog.routes.filter(r=>r.areaId===areaId.value&&r.status==='active'
   &&!(r.id===draft?.routeId&&r.version===draft.routeVersion)))
 const route=computed(()=>routeId.value==='saved'&&draft?.routeId
   ?{id:draft.routeId,version:draft.routeVersion}:routes.value.find(r=>r.id===routeId.value))
+const points=computed(()=>route.value?routePoints.value:manual.value)
+const areaNames=new Map(props.catalog.areas.map(a=>[a.id,a.name]))
+const pointNames=new Map(props.catalog.points.map(p=>[p.id,p.name]))
 const scope=computed(()=>within(props.catalog.areas,areaId.value))
 const places=computed(()=>props.catalog.points.filter(p=>p.enabled&&scope.value.has(p.areaId)))
 const standards=computed(()=>props.catalog.standards.filter(t=>t.latestVersionId&&scope.value.has(t.areaId)))
 const clock=computed(()=>period({startLocal:startLocal.value,endLocal:endLocal.value}))
-const label=(id:string)=>props.catalog.areas.find(a=>a.id===id)?.name
+const label=(id:string)=>areaNames.get(id)
 const fail=(e:unknown)=>{error.value=problem(e,m=>emit('expired',m))}
 function add(){
-  points.value.push({pointId:'',templateVersionId:standards.value[0]?.latestVersionId||'',seq:points.value.length+1})
+  manual.value.push({pointId:'',templateVersionId:standards.value[0]?.latestVersionId||'',seq:manual.value.length+1})
 }
 function earlier(i:number){
-  const [item]=points.value.splice(i,1)
-  points.value.splice(i-1,0,item)
+  const [item]=manual.value.splice(i,1)
+  manual.value.splice(i-1,0,item)
 }
 watch(from,value=>{if(value>to.value)to.value=value})
-watch(areaId,()=>{
-  routeId.value=routes.value[0]?.id||''
-  ownerId.value=''
-  owners.value=[]
-})
-watch([areaId,routeId],async()=>{
-  choice?.abort()
-  const controller=choice=new AbortController()
-  const {signal}=controller
-  points.value=[]
-  error.value=''
-  reading.value=true
+async function loadOwners(){
+  ownerRead?.abort()
+  ownerRead=new AbortController()
+  const {signal}=ownerRead
+  ownerError.value=''
+  readingOwners.value=true
   try{
-    const selected=route.value
-    const [people,path]=await Promise.all([
-      all<Inspector>('/assignees?areaId='+areaId.value,signal),
-      routeId.value==='saved'?draft:selected?request<{points:Stop[]}>('/routes/'+selected.id+'?version='+selected.version,{signal}):undefined
-    ])
+    const people=await all<Inspector>('/assignees?areaId='+areaId.value,signal)
     if(signal.aborted)return
     owners.value=people
     if(!people.some(p=>p.id===ownerId.value))ownerId.value=''
-    if(path)points.value=path.points
-    else if(draft&&!draft.routeId)points.value=draft.points.map(p=>({...p}))
-    else add()
-  }catch(e){if(!signal.aborted)fail(e)}
-  finally{if(!signal.aborted)reading.value=false}
+  }catch(e){if(!signal.aborted)ownerError.value=problem(e,m=>emit('expired',m))}
+  finally{if(!signal.aborted)readingOwners.value=false}
+}
+async function loadRoute(){
+  routeRead?.abort()
+  routeError.value=error.value=''
+  routePoints.value=[]
+  readingRoute.value=false
+  const selected=route.value
+  if(!selected){
+    if(!manual.value.length)add()
+    return
+  }
+  if(routeId.value==='saved'&&draft){
+    routePoints.value=draft.points
+    return
+  }
+  routeRead=new AbortController()
+  const {signal}=routeRead
+  readingRoute.value=true
+  try{
+    const path=await request<{points:Stop[]}>('/routes/'+selected.id+'?version='+selected.version,{signal})
+    if(!signal.aborted)routePoints.value=path.points
+  }catch(e){if(!signal.aborted)routeError.value=problem(e,m=>emit('expired',m))}
+  finally{if(!signal.aborted)readingRoute.value=false}
+}
+watch(areaId,(_,previous)=>{
+  if(previous!==undefined){
+    routeId.value=routes.value[0]?.id||''
+    ownerId.value=''
+    owners.value=[]
+    manual.value=[]
+  }
+  void loadOwners()
 },{immediate:!!draft})
+watch([areaId,routeId],loadRoute,{immediate:!!draft})
 async function save(){
-  if(saving.value||reading.value)return
+  if(saving.value||reading.value||ownerError.value||routeError.value||!ownerId.value)return
   error.value=''
   if(!shiftKey.value.trim()){error.value='请输入班次名称';return}
   if(startLocal.value===endLocal.value){error.value='起止时间不能相同';return}
@@ -86,7 +113,7 @@ async function save(){
   }catch(e){if(!life.signal.aborted)fail(e)}
   finally{saving.value=false}
 }
-onUnmounted(()=>{life.abort();choice?.abort()})
+onUnmounted(()=>{life.abort();ownerRead?.abort();routeRead?.abort()})
 </script>
 <template>
 <form class="panel editor" @submit.prevent="save">
@@ -98,8 +125,8 @@ onUnmounted(()=>{life.abort();choice?.abort()})
         <option disabled value="">选择管理区域</option>
         <option v-for="a in catalog.areas" :key="a.id" :value="a.id">{{a.parentId?label(a.parentId)+' / ':''}}{{a.name}}</option>
       </select></label>
-      <label>巡检员<select required id="plan-owner" v-model="ownerId" :disabled="!areaId||reading">
-        <option disabled value="">{{areaId&&!reading&&!owners.length?'该区域暂无巡检员':'选择执行人'}}</option>
+      <label>巡检员<select required id="plan-owner" v-model="ownerId" :disabled="!areaId||readingOwners||!!ownerError">
+        <option disabled value="">{{areaId&&!readingOwners&&!ownerError&&!owners.length?'该区域暂无巡检员':'选择执行人'}}</option>
         <option v-for="u in owners" :key="u.id" :value="u.id">{{u.name}} · #{{u.id}}</option>
       </select></label>
       <label>班次名称<input required maxlength="64" id="plan-shift" v-model="shiftKey" placeholder="例如 夜间消防巡检"></label>
@@ -119,8 +146,11 @@ onUnmounted(()=>{life.abort();choice?.abort()})
         <option v-if="draft?.routeId" value="saved">保留原路线 · {{routeName}} · v{{draft.routeVersion}}</option>
         <option v-for="r in routes" :key="r.id" :value="r.id">{{r.name}} · v{{r.version}}</option>
       </select></label>
-      <p v-if="reading">正在读取路线与执行人…</p>
-      <ol v-else-if="route"><li v-for="p in points" :key="p.seq">{{catalog.points.find(q=>q.id===p.pointId)?.name||'#'+p.pointId}} · 模板版本 #{{p.templateVersionId}}</li></ol>
+      <p v-if="ownerError" class="error" role="alert">{{ownerError}} <ElButton @click="loadOwners">重试读取巡检员</ElButton></p>
+      <p v-if="readingOwners">正在读取巡检员…</p>
+      <p v-if="routeError" class="error" role="alert">{{routeError}} <ElButton @click="loadRoute">重试读取路线</ElButton></p>
+      <p v-else-if="readingRoute">正在读取路线…</p>
+      <ol v-else-if="route"><li v-for="p in points" :key="p.seq">{{pointNames.get(p.pointId)||'#'+p.pointId}} · 模板版本 #{{p.templateVersionId}}</li></ol>
       <p v-else-if="!standards.length||!places.length">没有可用点位或已发布模板，请检查所选区域及下级区域。</p>
       <template v-else>
         <div v-for="(p,i) in points" :key="i" class="stop">
@@ -135,7 +165,7 @@ onUnmounted(()=>{life.abort();choice?.abort()})
             <option v-for="t in standards" :key="t.id" :value="t.latestVersionId">{{t.name}} · 版本 #{{t.latestVersionId}}</option>
           </select>
           <button type="button" :disabled="!i" @click="earlier(i)">上移</button>
-          <button type="button" @click="points.splice(i,1)">移除</button>
+          <button type="button" @click="manual.splice(i,1)">移除</button>
         </div>
         <ElButton :disabled="points.length>=100" @click="add">添加点位</ElButton>
       </template>
@@ -144,7 +174,7 @@ onUnmounted(()=>{life.abort();choice?.abort()})
   <p class="error" v-if="error" role="alert">{{error}}</p>
   <div class="actions">
     <ElButton :disabled="saving" @click="emit('close')">放弃编辑</ElButton>
-    <ElButton type="primary" native-type="submit" :loading="saving" :disabled="reading||!ownerId||!points.length||(!route&&!standards.length)">{{draft?'保存修改':'保存草稿'}}</ElButton>
+    <ElButton type="primary" native-type="submit" :loading="saving" :disabled="reading||!!ownerError||!!routeError||!ownerId||!points.length||(!route&&!standards.length)">{{draft?'保存修改':'保存草稿'}}</ElButton>
   </div>
 </form>
 </template>

@@ -183,6 +183,34 @@ test('旧提醒只提供本人消息入口，取消、换号、进入编辑或�
   assert.equal(opens,1)
 })
 
+test('编辑中暂缓提醒，迟到的旧响应和错误目标都不能打开工单',async t=>{
+  t.after(()=>delete global.wx)
+  const warnings=[],opened=[],reads=[]
+  global.wx={showToast:o=>warnings.push(o.title)}
+  let finish
+  const p=page(path=>{
+    reads.push(path)
+    if(path==='/subscriptions/1')return new Promise(resolve=>{finish=resolve})
+    return {scene:'other',targetId:'3'}
+  })
+  p.openInbox=()=>opened.push('inbox')
+  p.openWorkDetail=(...args)=>opened.push(args)
+  p.reminderId='1'
+  const first=p.followReminder()
+  p.data.workNested=true
+  p.reminderId='2'
+  await p.followReminder()
+  assert.deepEqual(reads,['/subscriptions/1'])
+  p.data.workNested=false
+  finish({scene:'assign',targetId:'1'})
+  await first
+  assert.equal(p.reminderId,'2')
+  await p.followReminder()
+  assert.deepEqual(opened,[])
+  assert.equal(p.reminderId,'2')
+  assert.match(warnings[0],/未能核对提醒/)
+})
+
 test('失效提醒弹窗失败有可见提示，断网保留重试编号',async t=>{
   t.after(()=>delete global.wx)
   const messages=[]

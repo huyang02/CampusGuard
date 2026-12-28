@@ -72,6 +72,7 @@ module.exports={
     const {busy,messageWriting,submitting,managed,worker,student,liveTab,inboxOpen}=this.data
     if(busy||messageWriting||submitting||!this.session)return
     if(tab===liveTab)return top()
+    this.flushNote()
     if(tab===1&&!kind){
       if(managed||worker)kind='dispatch'
       else if(student)kind='intake'

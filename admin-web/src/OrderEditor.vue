@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed,onMounted,onUnmounted,ref} from 'vue'
+import {computed,onMounted,onUnmounted,ref,watch} from 'vue'
 import {ElButton} from 'element-plus'
 import {HttpError} from './api'
 import {all,mutation} from './planning'
@@ -16,6 +16,12 @@ const person=ref(''),due=ref(''),level=ref('regular'),reason=ref('')
 const worker=computed(()=>workers.value.find(w=>w.id===person.value))
 const ctrl=new AbortController(),send=mutation()
 const instant=computed(()=>Date.parse(due.value+':00+08:00'))
+const validation=ref('')
+function validate(){
+  if(transfer)return reason.value.trim()?'':'请填写转派原因'
+  return Number.isFinite(instant.value)&&instant.value>Date.now()?'':'请选择将来的整改期限'
+}
+watch([due,reason],()=>{if(validation.value)validation.value=validate()})
 function cancel(){
   return !saving.value&&(!(person.value||due.value||reason.value||level.value!=='regular')||confirm('放弃尚未提交的'+label+'信息？'))
 }
@@ -39,8 +45,8 @@ async function submit(){
   if(saving.value||!worker.value||conflict.value)return
   error.value=''
   if(!preview.value){
-    if(transfer&&!reason.value.trim()){error.value='请填写转派原因';return}
-    if(!transfer&&(!Number.isFinite(instant.value)||instant.value<=Date.now())){error.value='请选择将来的整改期限';return}
+    validation.value=validate()
+    if(validation.value)return
     preview.value=true
     return
   }
@@ -88,7 +94,7 @@ onUnmounted(()=>ctrl.abort())
       <label>优先级<select v-model="level"><option value="regular">常规</option><option value="priority">优先</option></select></label>
     </div>
   </template>
-  <p v-if="error" role="alert" class="error">{{error}}</p>
+  <p v-if="validation||error" role="alert" class="error">{{validation||error}}</p>
   <ElButton v-if="conflict" @click="emit('reload')">重读工单</ElButton>
   <div v-else-if="workers.length" class="commit">
     <ElButton v-if="preview" :disabled="saving" @click="preview=false;error=''">返回修改</ElButton>

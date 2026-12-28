@@ -1,8 +1,11 @@
-const drafts=require('./drafts')
 const {site,place}=require('./campus')
 const dashboard=require('./dashboard')
+const drafts=require('./drafts')
 const transport=require('./transport')
 const security=require('./security')
+const warn=require('./diagnostics')
+const geo=require('./geo')
+const feedback=require('../utils/feedback')
 const names={admin:'区域管理员',inspector:'巡检员',worker:'整改员',student:'师生'}
 
 // Reuse the launch defaults so sign-out clears every live view in one render.
@@ -41,6 +44,13 @@ function profileState(me,previousScope,choice){
 }
 
 function clearAccount(page){
+  transport.releasePreview(page)
+  geo.reset(page)
+  feedback.dispose(page)
+  page.loginWarning=page.securityRequest=null
+  page.reminderAttempt=page.reminderId=null
+  drafts.flush(page)
+  page.unsavedChecks=null
   page.seq=(page.seq||0)+1
   page.statsSeq=(page.statsSeq||0)+1
   page.messageSeq=(page.messageSeq||0)+1
@@ -57,7 +67,7 @@ function avatarFor(owner){
   try{
     const value=wx.getStorageSync?.(owner+':avatar')
     return typeof value==='string'&&/^data:image\/(png|jpeg|webp);base64,[a-zA-Z0-9+/=]+$/.test(value)?value:''
-  }catch{return ''}
+  }catch(error){warn('avatar.read',error);return ''}
 }
 
 const actions={
@@ -187,6 +197,7 @@ const actions={
     if(busy||!this.session||liveTab!==3||activeRole===role||this.data.reminders)return
     if(roleOptions.length<2)return
     if(role!==''&&!roleOptions.some(r=>r.id===role))return
+    drafts.flush(this)
     this.checks={}
     this.attempts={}
     this.pendingScan=null

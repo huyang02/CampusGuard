@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "CampusGuard 本机管理端",
-    "version": "1.17.0",
+    "version": "1.22.0",
     "description": "服务端为每次 API 请求生成 X-Trace-Id 响应头，失败时可用于关联日志。同一业务请求重试时保留原 requestId，每次 HTTP 请求都有独立的追踪编号。"
   },
   "servers": [
@@ -59,10 +59,24 @@
           "binding"
         ]
       },
+      "PersonnelAreaLabels": {
+        "type": "object",
+        "description": "键为当前结果中出现的可见区域编号。仅当上级区域也在授权范围时，名称包含上级。",
+        "additionalProperties": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "label"],
+          "properties": {
+            "type": { "type": "string", "enum": ["campus", "building", "floor"] },
+            "label": { "type": "string" }
+          }
+        }
+      },
       "PersonDetail": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "areaLabels": { "$ref": "#/components/schemas/PersonnelAreaLabels" },
           "id": {
             "type": "string",
             "minLength": 1,
@@ -2118,7 +2132,32 @@
       "get": {
         "operationId": "admin_listPoints",
         "summary": "按区域查询点位",
+        "description": "只返回当前管理员辖区内符合全部条件的点位。默认按区域和点位排序。翻页时保持筛选条件与 firstId 一致。",
         "parameters": [
+          {
+            "name": "areaId",
+            "in": "query",
+            "description": "指定可管理区域，包含该区域及其下级。",
+            "schema": { "type": "integer", "format": "int64", "minimum": 1 }
+          },
+          {
+            "name": "enabled",
+            "in": "query",
+            "description": "省略时包含启用和停用点位。",
+            "schema": { "type": "boolean" }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "按名称、编码或可见区域路径匹配，忽略首尾空白和大小写。",
+            "schema": { "type": "string", "maxLength": 100 }
+          },
+          {
+            "name": "firstId",
+            "in": "query",
+            "description": "将符合条件的指定点位排在整个结果首位，不改变范围或总数。",
+            "schema": { "type": "integer", "format": "int64", "minimum": 1 }
+          },
           {
             "name": "page",
             "in": "query",
@@ -2848,6 +2887,12 @@
         "summary": "查看计划与按顺序排列的路线",
         "parameters": [
           {
+            "name": "withLabels",
+            "in": "query",
+            "description": "默认直接返回计划。传 true 时将原详情放入 plan，另返回辖区可见的点位名称、仍有巡检授权的负责人姓名及计划锁定版本的路线名。无授权或无对应记录时省略名称。",
+            "schema": { "type": "boolean", "default": false }
+          },
+          {
             "name": "id",
             "in": "path",
             "required": true,
@@ -2865,7 +2910,24 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "./openapi.json#/components/schemas/PlanDetail"
+                  "oneOf": [
+                    { "$ref": "./openapi.json#/components/schemas/PlanDetail" },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["plan", "pointNames"],
+                      "properties": {
+                        "plan": { "$ref": "./openapi.json#/components/schemas/PlanDetail" },
+                        "pointNames": {
+                          "type": "object",
+                          "description": "以点位编号为键，仅包含当前计划中可见的点位。",
+                          "additionalProperties": { "type": "string" }
+                        },
+                        "ownerName": { "type": "string" },
+                        "routeName": { "type": "string" }
+                      }
+                    }
+                  ]
                 }
               }
             },
@@ -3400,6 +3462,12 @@
         "summary": "仅展示管理范围内的岗位和区域",
         "parameters": [
           {
+            "name": "withAreas",
+            "in": "query",
+            "description": "传 true 时附带当前档案可见岗位对应的 areaLabels。",
+            "schema": { "type": "boolean", "default": false }
+          },
+          {
             "name": "id",
             "in": "path",
             "required": true,
@@ -3588,6 +3656,12 @@
         "summary": "待审核微信申请和可核验的候选档案",
         "parameters": [
           {
+            "name": "withAreas",
+            "in": "query",
+            "description": "传 true 时附带本页申请对应的 areaLabels。",
+            "schema": { "type": "boolean", "default": false }
+          },
+          {
             "name": "page",
             "in": "query",
             "required": false,
@@ -3624,6 +3698,7 @@
                         "$ref": "#/components/schemas/Application"
                       }
                     },
+                    "areaLabels": { "$ref": "#/components/schemas/PersonnelAreaLabels" },
                     "page": {
                       "type": "integer",
                       "minimum": 0
@@ -4639,6 +4714,15 @@
         "summary": "分页读取路线历史及停靠顺序",
         "parameters": [
           {
+            "name": "withLabels",
+            "in": "query",
+            "description": "仅附带当前页引用且在授权范围内的点位和标准版本。",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
             "name": "id",
             "in": "path",
             "required": true,
@@ -4684,6 +4768,53 @@
                     "items"
                   ],
                   "properties": {
+                    "pointLabels": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "areaId",
+                          "name",
+                          "code",
+                          "enabled"
+                        ],
+                        "properties": {
+                          "areaId": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "code": {
+                            "type": "string"
+                          },
+                          "enabled": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    },
+                    "standardLabels": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "name",
+                          "revision"
+                        ],
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "revision": {
+                            "type": "integer",
+                            "minimum": 1
+                          }
+                        }
+                      }
+                    },
                     "page": {
                       "type": "integer",
                       "minimum": 1
@@ -5840,6 +5971,15 @@
               "minLength": 1,
               "pattern": "^[1-9][0-9]{0,18}$"
             }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "required": false,
+            "description": "放大当前正在展示的工单材料时可提交该图的 ETag。每次请求仍核对权限、工单关联和附件内容。",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -5862,6 +6002,26 @@
             "headers": {
               "X-Trace-Id": {
                 "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "description": "当前文件内容标识，仅用于正在展示的图片。",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "鉴权成功且图片未变化，不返回图片正文。",
+            "headers": {
+              "X-Trace-Id": {
+                "$ref": "#/components/headers/TraceId"
+              },
+              "ETag": {
+                "description": "当前文件内容标识，仅用于正在展示的图片。",
+                "schema": {
+                  "type": "string"
+                }
               }
             }
           },

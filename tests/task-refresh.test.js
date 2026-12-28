@@ -245,6 +245,7 @@ test('断网扫码可填写，恢复后保留原稿与请求号，不重传整�
   assert.equal(point.provisional,true)
   page.editCheck({currentTarget:{dataset:{idx:0}},detail:{value:'门口有杂物'}})
   const key=page.draftOwner+':1'
+  page.onHide()
   assert.equal(storage.get(key).items[0].note,'门口有杂物')
   let retried
   wx.request=o=>{retried=o.data.requestId;request(o)}
@@ -300,4 +301,202 @@ test('相机和核验回执迟到时不覆盖新班次或写入原点位草稿',
     assert.equal(page.data.scanning,false)
     assert.equal(storage.size,0)
   }
+})
+
+async function editor(t,count=1){
+  t.mock.timers.enable({apis:['Date','setTimeout'],now:Date.parse('2026-12-28T00:00:00Z')})
+  const state=fixture(t,count,20)
+  const {page,points,event,storage,bytes}=state
+  for(const p of points)Object.assign(p,{version:2,status:'verified',actions:['fill']})
+  await page.openTask(event('888'))
+  page.data.expanded='1'
+  const point=page.data.detail.points[0]
+  for(const item of point.items)item.verdict='normal'
+  Object.assign(point.items[0],{verdict:'abnormal',note:'原始说明',photos:[{fileId:'9',expiresAt:'2099-01-01T00:00:00Z'}]})
+  const input=(value,idx=0)=>page.editCheck({currentTarget:{dataset:{idx}},detail:{value}})
+  const key=page.draftOwner+':1'
+  const saved=()=>storage.get(key)
+  bytes()
+  return {...state,point,input,key,saved}
+}
+
+test('超时后连续输入 100 字只保存一次，不逐字回传或序列化全表',async t=>{
+  const {page,point,input,bytes,patches,saved}=await editor(t,100)
+  wx.request=o=>o.fail()
+  await page.submitPoint()
+  assert.ok(saved().attempt.requestId)
+  assert.deepEqual(Object.keys(saved().attempt).sort(),['location','requestId'])
+  bytes()
+  const read=t.mock.method(wx,'getStorageSync'),write=t.mock.method(wx,'setStorageSync')
+  const stringify=t.mock.method(JSON,'stringify')
+  for(let n=1;n<=100;n++)input('测'.repeat(n))
+  assert.equal(point.pendingSync,false)
+  assert.equal(point.items[0].note,'测'.repeat(100))
+  assert.match(point.draftHint,/正在保存/)
+  t.mock.timers.tick(299)
+  assert.equal(read.mock.callCount(),0)
+  assert.equal(write.mock.callCount(),0)
+  t.mock.timers.tick(1)
+  assert.equal(stringify.mock.callCount(),0)
+  stringify.mock.restore()
+  assert.equal(read.mock.callCount(),1)
+  assert.equal(write.mock.callCount(),1)
+  assert.equal(saved().attempt,null)
+  assert.equal(saved().items[0].note,'测'.repeat(100))
+  assert.equal(patches.length,2)
+  assert.equal(page.pendingNote,null)
+  t.diagnostic(JSON.stringify({patchBytes:bytes(),draftBytes:Buffer.byteLength(JSON.stringify(saved()))}))
+})
+
+test('持续输入定期保存，停顿从最后一个字计时，清空说明立即更新缺项',async t=>{
+  const {input,saved,point,page}=await editor(t)
+  input('')
+  assert.equal(point.missing,1)
+  for(let n=1;n<=7;n++){
+    t.mock.timers.tick(200)
+    input('字'.repeat(n))
+  }
+  assert.equal(point.missing,0)
+  assert.equal(saved(),undefined)
+  t.mock.timers.tick(100)
+  assert.equal(saved().items[0].note,'字'.repeat(7))
+  input('补充')
+  t.mock.timers.tick(200)
+  input('补充说明')
+  t.mock.timers.tick(299)
+  assert.equal(saved().items[0].note,'字'.repeat(7))
+  t.mock.timers.tick(1)
+  assert.equal(saved().items[0].note,'补充说明')
+  assert.equal(page.pendingNote,null)
+})
+
+test('切换点位、失焦与隐藏时立即保存，离开班次释放可恢复的检查表',async t=>{
+  const {page,input,saved,event}=await editor(t,100)
+  const write=t.mock.method(wx,'setStorageSync')
+  input('门口')
+  await page.toggleStop(event('2'))
+  assert.equal(saved().items[0].note,'门口')
+  await page.toggleStop(event('1'))
+  input('门口有杂物')
+  page.flushNote()
+  input('门口有杂物，需清理')
+  page.onHide()
+  assert.equal(saved().items[0].note,'门口有杂物，需清理')
+  assert.equal(Object.keys(page.checks).length,100)
+  input('最后一次修改')
+  const load=page.loadLive
+  page.loadLive=()=>{}
+  page.backToTasks()
+  assert.deepEqual(page.checks,{})
+  assert.equal(saved().items[0].note,'最后一次修改')
+  t.mock.timers.tick(2000)
+  assert.equal(write.mock.callCount(),4)
+  await load.call(page,'888')
+  assert.equal(page.data.detail.points[0].items[0].note,'最后一次修改')
+})
+
+test('提交前带上最新说明，超时重开沿用原号，修改后必须换号',async t=>{
+  const {page,input,saved}=await editor(t)
+  const request=wx.request,sent=[]
+  wx.request=o=>{sent.push(structuredClone(o.data));o.fail()}
+  input('新说明')
+  await page.submitPoint()
+  assert.equal(sent[0].items[0].note,'新说明')
+  assert.equal(saved().attempt.requestId,sent[0].requestId)
+  page.checks={}
+  page.attempts={}
+  wx.request=request
+  await page.openTask({currentTarget:{dataset:{id:'888'}}})
+  page.data.expanded='1'
+  wx.request=o=>{sent.push(structuredClone(o.data));o.fail()}
+  await page.submitPoint()
+  assert.deepEqual(sent[1],sent[0])
+  input('现场有变化')
+  await page.submitPoint()
+  assert.notEqual(sent[2].requestId,sent[0].requestId)
+  assert.equal(saved().attempt.requestId,sent[2].requestId)
+})
+
+test('接管前保存最后一笔，迟到计时器不能写入其他账号',async t=>{
+  const {page,input,saved,storage}=await editor(t)
+  wx.showModal=()=>{}
+  const late=()=>assert.fail('旧账号的计时器未释放')
+  page.fixTimer=setTimeout(late,1000)
+  page.fixExpiry=setTimeout(late,1100)
+  page.cueTimer=setTimeout(late,1200)
+  page.loginWarning={token:page.session}
+  page.securityRequest={}
+  input('原账号尚未失焦')
+  page.sessionReplaced(page.session,'换设备登录')
+  assert.equal(page.loginWarning,null)
+  assert.equal(page.securityRequest,null)
+  assert.equal(saved().items[0].note,'原账号尚未失焦')
+  page.draftOwner='other'
+  t.mock.timers.tick(2000)
+  assert.equal(storage.has('other:1'),false)
+  assert.equal(page.pendingNote,null)
+})
+
+test('未失焦即卸载也能保存，写满后保留内存稿',async t=>{
+  const {page,input,saved,point}=await editor(t)
+  const write=wx.setStorageSync
+  wx.setStorageSync=()=>{throw Error('quota')}
+  input('尚未保存')
+  t.mock.timers.tick(300)
+  assert.match(point.draftHint,/当前页面/)
+  const load=page.loadLive
+  page.loadLive=()=>{}
+  page.backToTasks()
+  assert.equal(page.checks['1:2'][0].note,'尚未保存')
+  wx.setStorageSync=write
+  await load.call(page,'888')
+  page.data.expanded='1'
+  input('卸载前保存')
+  page.onUnload()
+  assert.equal(saved().items[0].note,'卸载前保存')
+  assert.equal(page.pendingNote,null)
+})
+
+test('旧版草稿核对原提交内容后恢复请求号，新版保存不再重复存放答案',async t=>{
+  const {page,storage,key,saved,input,event}=await editor(t)
+  const request=wx.request
+  let original
+  wx.request=o=>{original=o.data;o.fail()}
+  input('旧版说明')
+  await page.submitPoint()
+  const old=structuredClone(saved())
+  old.attempt.payload=JSON.stringify(original.items)
+  storage.set(key,old)
+  wx.request=request
+  page.checks={}
+  page.attempts={}
+  await page.openTask(event('888'))
+  page.data.expanded='1'
+  let retry
+  wx.request=o=>{retry=o.data;o.fail()}
+  await page.submitPoint()
+  assert.deepEqual(retry,original)
+  assert.equal('payload' in saved().attempt,false)
+  assert.equal('answers' in saved().attempt,false)
+})
+
+test('草稿切换账号、点位换版或主动删除后，过期回调不能回写',async t=>{
+  const {page,point,input,storage}=await editor(t)
+  const drafts=require('../miniprogram/api/drafts')
+  input('上一账号')
+  const previous=page.draftOwner
+  page.draftOwner='other'
+  t.mock.timers.tick(300)
+  assert.equal(storage.size,0)
+  page.draftOwner=previous
+  input('上一版本')
+  point.version++
+  t.mock.timers.tick(300)
+  assert.equal(storage.size,0)
+  point.version--
+  input('主动放弃')
+  drafts.clear(page,point)
+  t.mock.timers.tick(2000)
+  assert.equal(storage.size,0)
+  assert.equal(page.pendingNote,null)
 })

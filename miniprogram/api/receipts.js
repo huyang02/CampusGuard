@@ -20,6 +20,9 @@ function inspection(stop,input,result){
 function valid(route,input,result,detail){
   if(route==='/bindings/organizations')return Array.isArray(result)
   if(!object(result))return false
+  if(route==='/sessions/status')return typeof result.pending==='boolean'
+  if(route==='/sessions/revoke-others')return result.revoked===true
+  if(route==='/accounts/reset-code')return typeof result.code==='string'&&/^\d{10}$/.test(result.code)
   if(!input)return true
   const [,resource,target,action]=route.split('/')
   const next=Number.isSafeInteger(input.version)&&result.version===input.version+1

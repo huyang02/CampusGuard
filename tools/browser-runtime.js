@@ -15,7 +15,10 @@ const wx={
   setStorageSync:(key,v)=>localStorage.setItem(key,JSON.stringify(v)),
   removeStorageSync:key=>localStorage.removeItem(key),
   setClipboardData:({data,fail})=>navigator.clipboard?.writeText(data).then(()=>toast('已复制')).catch(fail),
-  showModal:({title,content,success})=>success({confirm:confirm(title+'\n'+content)}),
+  showModal:({title,content,success})=>{
+    const accepted=confirm(title+'\n'+content)
+    success?.({confirm:accepted})
+  },
   showToast:({title})=>toast(title),
   pageScrollTo:({scrollTop,duration,selector})=>selector?root.querySelector(selector)?.scrollIntoView({block:"center"}):root.scrollTo({top:scrollTop,behavior:duration?'smooth':'instant'}),
   navigateTo:({url})=>{stack.push(current);show(url)},
@@ -48,6 +51,14 @@ const wx={
   }
 }
 window.getCurrentPages=()=>stack.concat(current).map(entry=>entry.p)
+function applyPatch(data,patch){
+  for(const [key,value] of Object.entries(patch)){
+    const path=key.replace(/\[(\d+)\]/g,'.$1').split('.')
+    const field=path.pop()
+    const target=path.reduce((node,k)=>node[k],data)
+    target[field]=value
+  }
+}
 function bindPanel(el,parent,name){
   let panel,paint
   return ()=>{
@@ -65,7 +76,7 @@ function bindPanel(el,parent,name){
       data:{...definition.data,entry:el.getAttribute('entry'),target:el.getAttribute('target')},
       triggerEvent(type,detail){parent[el.getAttribute('bind'+type)]({detail})},
       setData(patch,done){
-        Object.assign(instance.data,patch)
+        applyPatch(instance.data,patch)
         if(panel!==instance||current.p!==parent)return
         if('detail' in patch||'compose' in patch||'opening' in patch||'mapPoint' in patch)
           definition.observers['detail,compose,opening,mapPoint'].call(instance,instance.data.detail,instance.data.compose,instance.data.opening,instance.data.mapPoint)
@@ -132,7 +143,7 @@ function bind(el,p){
   }
   if(el.tagName==='TEXTAREA'){
     el.onfocus=()=>p.focusNote?.()
-    el.onblur=()=>p.blurNote?.()
+    el.onblur=()=>p[el.getAttribute('bindblur')||'blurNote']?.()
     el.oninput=()=>p[el.getAttribute('bindinput')||'input']({currentTarget:el,detail:{value:el.value}})
   }
   const children=Array.from(el.childNodes).map(child=>bind(child,p))
@@ -172,12 +183,7 @@ function show(url,resume){
   let ready=false
   p.data=p.data||{}
   p.setData=(patch,done)=>{
-    for(const [key,value] of Object.entries(patch)){
-      const path=key.replace(/\[(\d+)\]/g,'.$1').split('.')
-      const field=path.pop()
-      const target=path.reduce((node,k)=>node[k],p.data)
-      target[field]=value
-    }
+    applyPatch(p.data,patch)
     if(ready&&current.p===p)render(p.data)
     done?.()
   }

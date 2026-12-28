@@ -44,9 +44,23 @@ public class Notices {
         }
         if(from!=null){filter+=" AND n.created_at>=?";args.add(from.atStartOfDay().minusHours(8));}
         if(to!=null){filter+=" AND n.created_at<?";args.add(to.plusDays(1).atStartOfDay().minusHours(8));}
-        long total=sql.queryForObject("SELECT COUNT(*) FROM ci_notice n"+filter,Long.class,args.toArray());
+        long total,unreadCount;
+        if(unread==null&&args.size()==1){
+            var counts=sql.queryForMap("SELECT COUNT(*) AS total,COUNT(*)-COUNT(read_at) AS unread FROM ci_notice n"+filter,actor);
+            total=((Number)counts.get("total")).longValue();
+            unreadCount=((Number)counts.get("unread")).longValue();
+        }else{
+            total=sql.queryForObject("SELECT COUNT(*) FROM ci_notice n"+filter,Long.class,args.toArray());
+            unreadCount=Boolean.TRUE.equals(unread)&&args.size()==1?total:unread(actor);
+        }
+        long skip=(page-1L)*size;
+        if(skip>=total)return Map.of("items",List.of(),"page",page,"total",total,"unreadCount",unreadCount);
+        // MySQL ignores the optional hint on older installations without the timeline index.
+        String hint=unread==null&&args.size()==1?"/*+ INDEX(n ix_notice_timeline) */ ":"";
         args.add(size);
-        args.add((page-1L)*size);
+        args.add(skip);
+        // Resolve the ordered page of IDs before joining source records.
+        String ids="SELECT "+hint+"n.id FROM ci_notice n"+filter+" ORDER BY n.created_at DESC,n.id DESC LIMIT ? OFFSET ?";
         // Scope only selects the entry point. Each detail endpoint rechecks current access.
         var rows=sql.queryForList("""
             SELECT CAST(n.id AS CHAR) AS id,n.title,n.target_type AS targetType,CAST(n.target_id AS CHAR) AS targetId,
@@ -55,14 +69,15 @@ public class Notices {
                    WHEN n.target_type='report' AND (r.reporter_id<>n.recipient_id OR r.status='pending') THEN 'managed'
                    WHEN n.target_type='order' AND (o.assignee_id IS NULL OR o.assignee_id<>n.recipient_id) THEN 'managed'
                    ELSE 'mine' END AS scope
-            FROM ci_notice n
+            FROM (/*page*/) selected JOIN ci_notice n ON n.id=selected.id
             LEFT JOIN ci_task_event e ON n.target_type='task' AND n.event_key LIKE 'task-event:%'
                 AND e.id=CAST(SUBSTRING_INDEX(n.event_key,':',-1) AS UNSIGNED)
             LEFT JOIN ci_report r ON n.target_type='report' AND r.id=n.target_id
             LEFT JOIN ci_work_order o ON n.target_type='order' AND o.id=n.target_id
-            """+filter+" ORDER BY n.created_at DESC,n.id DESC LIMIT ? OFFSET ?",args.toArray());
+            ORDER BY n.created_at DESC,n.id DESC
+            """.replace("/*page*/",ids),args.toArray());
         for(var row:rows)row.put("read",row.remove("readAt")!=null);
-        return Map.of("items",rows,"page",page,"total",total,"unreadCount",unread(actor));
+        return Map.of("items",rows,"page",page,"total",total,"unreadCount",unreadCount);
     }
 
     @Transactional(isolation=Isolation.READ_COMMITTED,rollbackFor=Exception.class)

@@ -139,6 +139,7 @@ module.exports={
   },
   refreshBinding(){return this.loadLive()},
   changeDate(e){
+    drafts.leaveTask(this)
     this.setData({liveDate:e.detail.value,tasks:[],detail:null})
     return this.loadLive()
   },
@@ -151,6 +152,12 @@ module.exports={
     detail.points[index]=restored
     this.setData({['detail.points['+index+']']:restored})
   },
+  flushNote(){drafts.flush(this)},
+  onHide(){
+    transport.releasePreview(this,true)
+    drafts.flush(this)
+    this.stopSessionWatch?.()
+  },
   async submitPoint(){
     const {busy,submitting,expanded,detail}=this.data
     const index=detail?.points.findIndex(p=>p.id===expanded)
@@ -158,6 +165,7 @@ module.exports={
     if(!point?.editable||point.provisional||busy||submitting||this.data.scanning)return
     const path='detail.points['+index+']'
     if(point.items.some(i=>i.uploading)){
+      drafts.flush(this)
       point.submitError='照片处理中，请稍候'
       this.setData({[path+'.submitError']:point.submitError})
       return
@@ -165,20 +173,20 @@ module.exports={
     const invalid=updateChecks(point)
     const fields={[path+'.missing']:point.missing,[path+'.submitError']:''}
     if(invalid){
+      drafts.flush(this)
       point.items[invalid.index].validation=invalid.message
       this.setData({...fields,[path+'.items['+invalid.index+'].validation']:invalid.message},
         ()=>wx.pageScrollTo({selector:'#check-'+point.id+'-'+invalid.index,duration:200}))
       return
     }
-    const items=drafts.submissionItems(point.items)
     const key=point.id+':'+point.version
-    const payload=JSON.stringify(items)
     this.attempts=this.attempts||{}
-    const location=point.accuracy?{}:geo.evidence(this,point)
-    const prior=this.attempts[key]
-    if(prior?.payload!==payload)
-      this.attempts[key]={payload,location,requestId:'submit-'+Date.now()+'-'+Math.random()}
+    if(!drafts.matches(this.attempts[key],point.items)){
+      const location=point.accuracy?{}:geo.evidence(this,point)
+      this.attempts[key]={answers:drafts.submissionItems(point.items),location,requestId:'submit-'+Date.now()+'-'+Math.random()}
+    }
     const attempt=this.attempts[key]
+    const items=attempt.answers
     const {accuracy,distance}=attempt.location||{}
     const evidence=Number.isInteger(accuracy)?{accuracy,...(Number.isInteger(distance)?{distance}:{})}:{}
     this.fixRequest=null
@@ -230,29 +238,38 @@ module.exports={
     }
   },
   editCheck(e){
-    if(this.data.submitting)return
-    const {detail,expanded}=this.data
+    const {detail,expanded,busy,scanning,submitting}=this.data
+    if(this.unloaded||busy||submitting||scanning)return
     const index=detail?.points.findIndex(p=>p.id===expanded)
     const point=detail?.points[index]
     const itemIndex=Number(e.currentTarget.dataset.idx)
     const item=point?.items[itemIndex]
-    if(!item?.editable||this.data.scanning)return
-    point.pendingSync=false
-    const field=e.detail?.value!==undefined?'note':'verdict'
-    item[field]=field==='note'?e.detail.value:e.currentTarget.dataset.verdict
-    item.validation=''
-    updateChecks(point)
-    drafts.save(this,point)
+    if(!item?.editable)return
+    const typing=e.detail?.value!==undefined
+    const field=typing?'note':'verdict'
+    const value=typing?e.detail.value:e.currentTarget.dataset.verdict
+    const previous=item[field]
+    if(typing&&previous===value)return
     const path='detail.points['+index+']'
     const entry=path+'.items['+itemIndex+']'
-    this.setData({
-      [entry+'.'+field]:item[field],
-      [entry+'.validation']:'',
-      [path+'.pendingSync']:false,
-      [path+'.submitError']:'',
-      [path+'.missing']:point.missing,
-      [path+'.draftHint']:point.draftHint||''
-    })
+    const patch={}
+    if(point.pendingSync)patch[path+'.pendingSync']=false
+    if(point.submitError)patch[path+'.submitError']=''
+    if(item.validation)patch[entry+'.validation']=''
+    item[field]=value
+    item.validation=''
+    point.pendingSync=false
+    point.submitError=''
+    // Native textarea already shows the input. Only a change in emptiness affects completeness.
+    const {missing,draftHint}=point
+    if(!typing||missing==null||!!previous.trim()!==!!value.trim())updateChecks(point)
+    if(point.missing!==missing)patch[path+'.missing']=point.missing
+    if(!typing||!drafts.queueNote(this,point,itemIndex)){
+      patch[entry+'.'+field]=value
+      drafts.save(this,point)
+    }
+    if(point.draftHint!==draftHint)patch[path+'.draftHint']=point.draftHint||''
+    if(Object.keys(patch).length)this.setData(patch)
   },
   async evidence(e){
     if(this.data.submitting)return
@@ -263,13 +280,14 @@ module.exports={
     if(!item?.editable||this.data.scanning||item.verdict!=='abnormal'||item.uploading)return
     let photo=item.photos.find(p=>p.requestId===photoid)
     if((photoid||remove)&&!photo)return
-    if(!remove&&(!this.session||(!photo&&item.photos.length>=6)))return
+    if(!remove&&(photo?.fileId||!this.session||(!photo&&item.photos.length>=6)))return
+    if(!remove)drafts.flush(this)
     point.pendingSync=false
     item.validation=''
     if(remove){
       const original=item.photos
       item.photos=item.photos.filter(p=>p!==photo)
-      if(!drafts.save(this,point)&&photo?.localId){
+      if(!drafts.save(this,point)&&this.draftOwner&&(photo.localId||photo.fileId)){
         item.photos=original
         item.error='移除失败，请检查本机存储后重试'
       }
@@ -299,11 +317,7 @@ module.exports={
       }
       const result=await upload(token,photo)
       if(this.unloaded||this.session!==token)return
-      Object.assign(photo,result)
-      if(photo.localId){
-        if(photo.path.startsWith(wx.env.USER_DATA_PATH+'/cg-pending-'))delete photo.path
-        delete photo.localId
-      }
+      drafts.uploaded(photo,result)
     }catch(err){
       if(photo){
         photo.retryOnConnect=!err.statusCode||err.statusCode>=500
@@ -311,6 +325,7 @@ module.exports={
       }
       else item.error=err.message
       if([401,403].includes(err.statusCode)&&seq===this.seq&&token===this.session&&!this.unloaded){
+        drafts.flush(this)
         this.session=null
         this.checks={}
         this.attempts={}
@@ -373,6 +388,7 @@ module.exports={
     const detail=this.data.detail,task=detail.id,token=this.session
     const point=detail.points.find(p=>p.id===e.currentTarget.dataset.id)
     if(!point||!point.canScan||point.items.some(i=>i.uploading))return
+    drafts.flush(this)
     const seq=this.seq
     const active=()=>!this.unloaded&&seq===this.seq&&this.session===token&&this.data.detail===detail&&detail.points.includes(point)
     this.setData({scanning:true,scanError:''})
@@ -441,6 +457,7 @@ module.exports={
     }finally{if(!this.unloaded)this.setData({scanning:false})}
   },
   revealStop(id){
+    drafts.flush(this)
     const detail=this.data.detail
     const point=layout.reveal(detail,id)
     if(point)this.setData({...openItems(detail,point),'detail.folded':detail.folded,expanded:id})
@@ -452,7 +469,7 @@ module.exports={
     if(!Object.prototype.hasOwnProperty.call(detail.folded,key))return
     layout.selectBuilding(detail,detail.folded[key]?key:null)
     const close=detail.points.some(p=>p.id===expanded&&detail.folded[p.groupKey])
-    if(close)geo.reset(this)
+    if(close){transport.releasePreview(this);drafts.flush(this);geo.reset(this)}
     this.setData({'detail.folded':detail.folded,...(close?{expanded:null,fixPoint:null,fixHint:'',scanError:''}:{})})
   },
   jumpStop(id){
@@ -460,16 +477,19 @@ module.exports={
     if(!detail||busy||submitting||scanning||changeForm)return
     const point=layout.reveal(detail,id)
     if(!point)return
+    drafts.flush(this)
     const changed=this.data.expanded!==id
     this.setData({...openItems(detail,point),'detail.folded':detail.folded,expanded:id,scanError:'',mapChoices:[]},
       ()=>wx.pageScrollTo({selector:'#route-'+id,duration:180}))
-    if(changed)this.locateExpanded()
+    if(changed){transport.releasePreview(this);this.locateExpanded()}
     return this.readRecord()
   },
   goNext(){return this.jumpStop(this.data.detail?.nextStop?.id)},
   toggleStop(e){
     if(this.data.submitting||this.data.scanning)return
     const id=e.currentTarget.dataset.id
+    drafts.flush(this)
+    transport.releasePreview(this)
     const expanded=this.data.expanded===id?null:id
     const detail=this.data.detail
     const point=expanded&&detail?.points.find(p=>p.id===expanded)
@@ -493,10 +513,11 @@ module.exports={
     const visible=()=>this.seq===seq&&this.session===token&&this.data.expanded===stop
     this.setData({previewing:id})
     try{
-      await previewPhoto(id,token,visible)
+      await previewPhoto(id,token,visible,this)
     }catch(err){
       if(!visible())return
       if(err.statusCode===401||(err.statusCode===403&&!err.download)){
+        drafts.flush(this)
         this.session=null
         this.checks={}
         this.attempts={}
@@ -521,6 +542,7 @@ module.exports={
     }catch(err){
       if(seq!==this.seq)return
       if([401,403].includes(err.statusCode)){
+        drafts.flush(this)
         this.session=null
         this.attempts={}
         this.checks={}
@@ -562,6 +584,8 @@ module.exports={
   openTask(e){return this.loadLive(e.currentTarget.dataset.id)},
   backToTasks(){
     if(this.data.submitting||this.data.scanning||this.data.changeForm?.uploading)return
+    transport.releasePreview(this)
+    drafts.leaveTask(this)
     if(this.data.noticeTask){
       geo.reset(this)
       return this.returnToInbox()
@@ -593,6 +617,9 @@ module.exports={
   },
   async fetchLive(load,{explicit=false,knownProfile=null,confirmed=null}){
     const {taskId}=load
+    transport.releasePreview(this)
+    if(this.data.detail&&taskId!==this.data.detail.id)drafts.leaveTask(this)
+    else drafts.flush(this)
     if(!taskId)this.statsReturn=null
     if(this.data.mapOpen&&taskId!==this.liveTaskId)this.setData({mapOpen:false})
     geo.reset(this)
@@ -692,6 +719,8 @@ module.exports={
     }
   },
   onUnload(){
+    transport.releasePreview(this)
+    drafts.flush(this)
     this.stopSessionWatch?.()
     feedback.dispose(this)
     geo.reset(this)

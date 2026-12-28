@@ -1,4 +1,4 @@
-import {HttpError,request,type Area,type Page,type Task} from './api'
+import {HttpError,request,type Area,type Task} from './api'
 
 export type Stop={pointId:string; templateVersionId:string; seq:number}
 export type Route={id:string; areaId:string; name:string; version:number; status:'active'|'retired'}
@@ -29,18 +29,31 @@ export function describe(c:Cycle){
 export function starts(c:Cycle,from:string,to:string){
   const [a,b]=dates(c)
   const result:string[]=[]
-  if(!from||!to||from<a||to>b||to<from||Date.parse(to)-Date.parse(from)>=31*DAY)return result
-  for(let d=Date.parse(from);d<=Date.parse(to);d+=DAY){
+  const first=Date.parse(from),last=Date.parse(to)
+  if(!from||!to||from<a||to>b||to<from||last-first>=31*DAY)return result
+  for(let d=first;d<=last;d+=DAY){
     if(c.type==='once'||c.weekdays.includes(new Date(d).getUTCDay()||7))result.push(iso(d))
   }
   return result
 }
 export function conflicts(plan:Plan,days:string[],other:Slot[]){
-  return other.filter(t=>days.some(day=>{
-    const a=Date.parse(day+'T'+plan.startLocal+':00+08:00')
-    const b=Date.parse(day+'T'+plan.endLocal+':00+08:00')+(plan.startLocal>plan.endLocal?DAY:0)
-    return a<Date.parse(t.dueAt)&&Date.parse(t.startAt)<b
+  // starts() returns increasing service dates. Keep touching endpoints disjoint.
+  const overnight=plan.startLocal>plan.endLocal?DAY:0
+  const windows=days.map(day=>({
+    start:Date.parse(day+'T'+plan.startLocal+':00+08:00'),
+    end:Date.parse(day+'T'+plan.endLocal+':00+08:00')+overnight
   }))
+  return other.filter(t=>{
+    const start=Date.parse(t.startAt),end=Date.parse(t.dueAt)
+    if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start)throw new Error('候选班次时间无效，请重新核对')
+    let lo=0,hi=windows.length
+    while(lo<hi){
+      const mid=(lo+hi)>>>1
+      if(windows[mid].end<=start)lo=mid+1
+      else hi=mid
+    }
+    return lo<windows.length&&windows[lo].start<end
+  })
 }
 export function within(areas:Area[],root:string){
   const set=new Set([root])
@@ -50,16 +63,7 @@ export function within(areas:Area[],root:string){
   }
   return set
 }
-export async function all<T extends {id:string}>(path:string,signal:AbortSignal):Promise<T[]>{
-  const rows=new Map<string,T>()
-  const base=path+(path.includes('?')?'&':'?')+'size=100&page='
-  for(let page=1;;page++){
-    const data=await request<Page<T>>(base+page,{signal})
-    for(const item of data.items)rows.set(item.id,item)
-    if(data.total===rows.size)return [...rows.values()]
-    if(data.items.length<100||rows.size!==page*100)throw new Error('列表已变化，请刷新后重试')
-  }
-}
+export {all} from './api'
 
 // One logical action keeps its exact body and requestId until the server confirms the result.
 export function mutation(){

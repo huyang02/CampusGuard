@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import {computed,onMounted,onUnmounted,ref} from 'vue'
+import {computed,onMounted,onUnmounted,ref,shallowRef} from 'vue'
 import {ElButton, ElInput, ElPagination} from 'element-plus'
 import 'element-plus/es/components/pagination/style/css'
 import {Search, Refresh} from '@element-plus/icons-vue'
-import {api,request,HttpError,type User,type Area,type Page} from './api'
-import {mutation} from './planning'
+import {request,HttpError,type User,type Area,type Page} from './api'
+import {all,mutation} from './planning'
 import PersonCreate from './PersonCreate.vue'
 import PersonTransfers from './PersonTransfers.vue'
 
@@ -22,13 +22,25 @@ const ordinary=['inspector','worker','student'] as const
 const states={approved:'已审核',unbound:'待绑定',disabled:'已停用',rejected:'已驳回',pending:'待审核'}
 type Grant={role:keyof typeof roles;areaId:string}
 type Summary={id:string;name:string;number:string;binding:keyof typeof states}
-type Person=Summary & {grants:Grant[];loginRole:string;editable:boolean;version:number}
+type AreaLabels=Record<string,{label:string;type:string}>
+type Person=Summary & {grants:Grant[];loginRole:string;editable:boolean;version:number;areaLabels:AreaLabels}
 type Application={id:string;number:string;version:number;areaId:string;createdAt:string;candidate?:{id:string;name:string;version:number}}
 type Impact={added:Grant[];removed:Grant[];tasks:string[];plans:string[];orders:string[]}
-const people=ref<Summary[]>([]),queue=ref<Application[]>([])
-const areas=ref<Area[]>([])
+const people=shallowRef<Summary[]>([]),queue=shallowRef<Application[]>([])
+const queueLabels=shallowRef<AreaLabels>({})
+const areas=shallowRef<Area[]>([])
+const areaOptions=computed(()=>{
+  const names=new Map(areas.value.map(a=>[a.id,a.name]))
+  return areas.value.map(a=>{
+    const parent=a.parentId&&names.get(a.parentId)
+    return {...a,label:parent?parent+' / '+a.name:a.name}
+  })
+})
+const catalogNames=computed(()=>new Map(areaOptions.value.map(a=>[a.id,a.label])))
 const reviewing=ref(false),editing=ref<'grant'|'disable'|'transfer'>(),busy=ref(false),saving=ref(false)
-const active=ref<Person>(),application=ref<Application>(),impact=ref<Impact>()
+const active=shallowRef<Person>(),application=shallowRef<Application>(),impact=ref<Impact>()
+const opening=ref(''),preparing=ref<'grant'|'create'|'transfers'>()
+const retry=shallowRef<()=>void>()
 const grants=ref<Grant[]>([])
 const page=ref(1),total=ref(0),size=10
 const search=ref(''),query=ref(''),error=ref(''),notice=ref(''),reason=ref('')
@@ -36,8 +48,8 @@ const decision=ref<'approve'|'reject'>(),verified=ref(false)
 const moving=computed(()=>editing.value==='transfer')
 const eligible=computed(()=>{
   const p=active.value
-  return canTransfer&&p?.editable&&p.binding==='approved'&&p.grants.every(g=>g.areaId===p.grants[0].areaId)
-    &&areas.value.some(a=>a.id===p.grants[0].areaId&&a.type==='building')
+  return canTransfer&&p?.editable&&p.binding==='approved'&&p.grants.length>0&&p.grants.every(g=>g.areaId===p.grants[0].areaId)
+    &&p.areaLabels[p.grants[0].areaId]?.type==='building'
 })
 const targetId=ref(''),receiverId=ref('')
 type Preview={source:string;target:string;receiver:string;impact:Impact}
@@ -46,13 +58,14 @@ const disabling=computed(()=>editing.value==='disable')
 const blocked=computed(()=>!!impact.value && !!(impact.value.tasks.length+impact.value.orders.length+impact.value.plans.length))
 const send=mutation()
 let controller=new AbortController()
+let detailRead:AbortController|undefined
 defineExpose({cancel})
 function areaName(id:string){
-  const a=areas.value.find(a=>a.id===id)
-  const parent=areas.value.find(p=>p.id===a?.parentId)
-  return a?(parent?parent.name+' / ':'')+a.name:'#'+id
+  return catalogNames.value.get(id)??active.value?.areaLabels[id]?.label??queueLabels.value[id]?.label??'#'+id
 }
 function clear(){
+  areas.value=[]
+  retry.value=undefined
   editing.value=undefined
   targetId.value=receiverId.value=''
   preview.value=undefined
@@ -64,7 +77,12 @@ function clear(){
 }
 function issue(e:unknown){
   if(e instanceof HttpError){
-    if(e.status===401||e.status===403)emit('expired',e.message)
+    if(e.status===401||e.status===403){
+      clear()
+      active.value=application.value=undefined
+      people.value=[];queue.value=[];queueLabels.value={}
+      emit('expired',e.message)
+    }
     error.value=e.message
   }else error.value=e instanceof Error&&e.name==='Error'?e.message:'请求未完成，请重试'
 }
@@ -77,41 +95,73 @@ function cancel(){
   return true
 }
 async function select(id:string){
+  if(opening.value===id||saving.value||preparing.value)return
+  if((editing.value&&active.value?.id===id)||application.value?.id===id)return
   if(!cancel())return
+  detailRead?.abort()
   active.value=application.value=undefined
   if(reviewing.value){application.value=queue.value.find(b=>b.id===id);return}
-  busy.value=true
-  const {signal}=controller
+  opening.value=id
+  detailRead=new AbortController()
+  const {signal}=detailRead
   try{
-    const person=await request<Person>('/people/'+id,{signal})
+    const person=await request<Person>('/people/'+id+'?withAreas=true',{signal})
     if(!signal.aborted)active.value=person
-  }catch(e){if(!signal.aborted)issue(e)}
-  finally{if(!signal.aborted)busy.value=false}
+  }catch(e){
+    if(!signal.aborted){
+      retry.value=()=>void select(id)
+      issue(e)
+    }
+  }finally{if(!signal.aborted)opening.value=''}
 }
-async function load(n=1,tab=reviewing.value,keep='',message=''){
-  if(!cancel())return
+async function load(n=1,tab=reviewing.value,keep='',message='',term=query.value){
+  if(busy.value||saving.value)return
+  if(transfers.value)clear() // The transfer panel already checked canLeave before emitting close.
+  else if(!cancel())return
   controller.abort()
+  detailRead?.abort()
+  opening.value=''
   controller=new AbortController()
   const {signal}=controller
   busy.value=true
-  reviewing.value=tab
+  // Only replace an existing result once the requested filter or page succeeds.
+  // After a confirmed write or returning from a transfer the previous list is obsolete.
+  if(message||transfers.value){
+    people.value=[];queue.value=[];total.value=0;queueLabels.value={}
+    transfers.value=false
+  }
   active.value=application.value=undefined
-  people.value=[];queue.value=[];total.value=0
   notice.value=message
-  page.value=n
   const params=new URLSearchParams({page:String(n),size:String(size)})
-  if(!tab&&query.value)params.set('search',query.value)
+  if(!tab&&term)params.set('search',term)
   try{
-    const [regions,data]=await Promise.all([api.areas(signal),
-      tab?request<Page<Application>>('/bindings?'+params,{signal}):request<Page<Summary>>('/people?'+params,{signal})])
+    const data=tab?await request<Page<Application>&{areaLabels:AreaLabels}>('/bindings?withAreas=true&'+params,{signal})
+      :await request<Page<Summary>>('/people?'+params,{signal})
     if(signal.aborted)return
-    areas.value=regions
+    if(n>1&&!data.items.length){
+      busy.value=false
+      void load(Math.max(1,Math.min(n-1,Math.ceil(data.total/size))),tab,'',message,term)
+      return
+    }
+    page.value=n
+    reviewing.value=tab
+    if(!tab)query.value=term
     total.value=data.total
-    if(n>1&&!data.items.length){void load(n-1,tab,'',message);return}
-    if(tab)queue.value=data.items as Application[]
-    else people.value=data.items as Summary[]
-    if(data.items.length)await select(data.items.find(item=>item.id===keep)?.id||data.items[0].id)
-  }catch(e){if(!signal.aborted)issue(e)}
+    if('areaLabels' in data){
+      people.value=[]
+      queue.value=data.items
+      queueLabels.value=data.areaLabels
+    }else{
+      queue.value=[];queueLabels.value={}
+      people.value=data.items
+    }
+    if(data.items.length)void select(data.items.find(item=>item.id===keep)?.id||data.items[0].id)
+  }catch(e){
+    if(!signal.aborted){
+      retry.value=()=>void load(n,tab,keep,message,term)
+      issue(e)
+    }
+  }
   finally{if(!signal.aborted)busy.value=false}
 }
 function created(id:string){
@@ -119,8 +169,29 @@ function created(id:string){
   search.value=query.value=id
   void load(1,false,id,'已建档 #'+id+'，等待本人微信申请绑定')
 }
+async function prepare(mode:'grant'|'create'|'transfers'){
+  if(busy.value||saving.value||preparing.value||!cancel())return
+  detailRead?.abort()
+  opening.value=''
+  preparing.value=mode
+  busy.value=true
+  const {signal}=controller
+  try{
+    const result=await all<Area>('/areas',signal)
+    if(signal.aborted)return
+    areas.value=result
+    if(mode==='create')creating.value=true
+    else if(mode==='transfers')transfers.value=true
+    else edit('grant')
+  }catch(e){
+    if(!signal.aborted){
+      retry.value=()=>void prepare(mode)
+      issue(e)
+    }
+  }finally{preparing.value=undefined;busy.value=false}
+}
 function edit(mode:'grant'|'disable'|'transfer'){
-  clear()
+  if(mode!=='grant')clear()
   notice.value=''
   editing.value=mode
   grants.value=active.value!.grants.map(g=>({...g}))
@@ -179,7 +250,7 @@ async function submit(){
   }
 }
 onMounted(()=>load())
-onUnmounted(()=>controller.abort())
+onUnmounted(()=>{controller.abort();detailRead?.abort()})
 </script>
 
 <template>
@@ -187,22 +258,22 @@ onUnmounted(()=>controller.abort())
   <div class="titlebar">
     <div><h1>人员与授权</h1><p>{{user.grants.map(a=>a.areaName).join('、')}}</p></div>
     <div v-if="!creating&&!transfers" class="actions">
-      <ElButton :icon="Refresh" :disabled="busy||saving" @click="load(page,reviewing,active?.id)">刷新</ElButton>
-      <ElButton v-if="canCreate" type="primary" :disabled="busy||saving" @click="cancel() && (creating=true)">新建档案</ElButton>
+      <ElButton :icon="Refresh" :disabled="busy||saving" @click="load(page,reviewing,active?.id||application?.id||opening)">刷新</ElButton>
+      <ElButton v-if="canCreate" type="primary" :loading="preparing==='create'" :disabled="busy||saving" @click="prepare('create')">新建档案</ElButton>
     </div>
   </div>
   <PersonTransfers v-if="transfers" ref="transferPanel" :user="user" :areas="areas"
-    @close="transfers=false;load(page,false,active?.id)" @expired="emit('expired',$event)"/>
+    @close="load(page,false,active?.id)" @expired="emit('expired',$event)"/>
   <PersonCreate v-else-if="creating" ref="creator" :areas="areas" :area-name="areaName"
     @created="created" @close="cancel" @expired="emit('expired',$event)"/>
   <template v-else>
   <div class="panel bar">
     <nav>
       <button :aria-pressed="!reviewing" :disabled="busy||saving" @click="load(1,false)">人员档案</button>
-      <button v-if="canTransfer" :disabled="busy||saving" @click="cancel() && (transfers=true)">移交记录</button>
+      <button v-if="canTransfer" :disabled="busy||saving" @click="prepare('transfers')">移交记录</button>
       <button v-if="canReview" :aria-pressed="reviewing" :disabled="busy||saving" @click="load(1,true)">绑定审核</button>
     </nav>
-    <form v-if="!reviewing" class="actions" @submit.prevent="query=search.trim();load()">
+    <form v-if="!reviewing" class="actions" @submit.prevent="load(1,false,'','',search.trim())">
       <ElInput v-model="search" placeholder="姓名或档案编号" :prefix-icon="Search" maxlength="80" :disabled="saving" clearable/>
       <ElButton native-type="submit" :disabled="busy||saving">查询</ElButton>
     </form>
@@ -212,7 +283,7 @@ onUnmounted(()=>controller.abort())
     <section class="panel directory" aria-label="人员列表">
       <div class="bar"><b>{{reviewing?'待核验的微信申请':'辖区人员'}}</b><span>共 {{total}} {{reviewing?'条':'人'}}</span></div>
       <p v-if="!total" class="notice">{{busy?'读取中…':error?'读取失败':reviewing?'暂无待审核申请':'没有匹配的人员'}}</p>
-      <button v-for="p in people" :key="p.id" :disabled="busy||saving" :aria-pressed="active?.id===p.id" @click="select(p.id)">
+      <button v-for="p in people" :key="p.id" :disabled="busy||saving" :aria-pressed="(opening||active?.id)===p.id" @click="select(p.id)">
         <span class="badge" :class="{completed:p.binding==='approved'}">{{states[p.binding]}}</span>
         <b>{{p.name}}</b><small>档案 #{{p.id}}　{{p.number}}</small>
       </button>
@@ -224,7 +295,8 @@ onUnmounted(()=>controller.abort())
         :page-size="size" :current-page="page" @current-change="(n:number)=>load(n)"/>
     </section>
     <section class="panel profile" aria-label="档案详情">
-      <p v-if="busy" class="notice">正在核对档案…</p>
+      <p v-if="preparing" class="notice">正在读取可选区域…</p>
+      <p v-else-if="busy||opening" class="notice">正在核对档案…</p>
       <template v-else-if="active">
         <small>档案 #{{active.id}}　·　{{active.number}}</small>
         <h2>{{active.name}}</h2>
@@ -235,7 +307,7 @@ onUnmounted(()=>controller.abort())
         <div class="pair" v-for="g in active.grants" :key="g.role+g.areaId">
           <b>{{roles[g.role]}}</b><span>{{areaName(g.areaId)}}</span>
         </div>
-        <ElButton v-if="active.editable&&canEdit&&!editing" type="primary" @click="edit('grant')">调整授权</ElButton>
+        <ElButton v-if="active.editable&&canEdit&&!editing" type="primary" @click="prepare('grant')">调整授权</ElButton>
         <ElButton v-if="eligible&&!editing" @click="edit('transfer')">跨区移交</ElButton>
         <ElButton v-if="active.editable&&canDisable&&!editing" type="danger" plain @click="edit('disable')">停用账号</ElButton>
         <form v-if="editing" @submit.prevent="submit">
@@ -256,7 +328,7 @@ onUnmounted(()=>controller.abort())
                 <option v-for="r in ordinary" :key="r" :value="r">{{roles[r]}}</option>
               </select>
               <select v-model="g.areaId" required aria-label="辖区" @change="syncArea(g.areaId)"><option value="" disabled>选择辖区</option>
-                <option v-for="a in areas" :key="a.id" :value="a.id" :disabled="active.binding==='unbound'&&a.type==='floor'">{{areaName(a.id)}}</option>
+                <option v-for="a in areaOptions" :key="a.id" :value="a.id" :disabled="active.binding==='unbound'&&a.type==='floor'">{{a.label}}</option>
               </select>
               <ElButton text @click="grants.splice(i,1)">移除</ElButton>
             </div>
@@ -307,8 +379,8 @@ onUnmounted(()=>controller.abort())
         </fieldset>
         <ElButton type="primary" native-type="submit" :loading="saving" :disabled="!decision||!reason.trim()||(decision==='approve'&&!verified)">确认审核</ElButton>
       </form>
-      <p v-else class="notice">{{reviewing?'选中申请后核对候选档案':'选中人员后查看岗位与辖区'}}</p>
-      <p v-if="error" class="error" role="alert">{{error}}</p>
+      <p v-else-if="!error" class="notice">{{reviewing?'选中申请后核对候选档案':'选中人员后查看岗位与辖区'}}</p>
+      <p v-if="error" class="error" role="alert">{{error}} <ElButton v-if="retry" @click="retry()">重试</ElButton></p>
     </section>
   </div>
   </template>

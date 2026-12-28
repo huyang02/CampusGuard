@@ -7,7 +7,7 @@ import 'element-plus/es/components/icon/style/css'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import {CircleCheckFilled, User as Person, Lock, SwitchButton} from '@element-plus/icons-vue'
 import {api,HttpError,type User} from './api'
-import Standards from './Standards.vue'
+const Standards=defineAsyncComponent(()=>import('./Standards.vue'))
 import Catalog from './Catalog.vue'
 const People=defineAsyncComponent(()=>import('./People.vue'))
 import Plans from './Plans.vue'
@@ -47,6 +47,7 @@ const password=ref('')
 const loading=ref(true)
 const message=ref('')
 const retry=ref(false)
+let authentication:AbortController|undefined
 
 function invalidate(msg:string){
   user.value=undefined
@@ -56,6 +57,9 @@ function invalidate(msg:string){
 }
 
 async function authenticate(action:'resume'|'login'|'logout'){
+  if(authentication)return
+  authentication=new AbortController()
+  const {signal}=authentication
   loading.value=true
   message.value=''
   retry.value=false
@@ -63,20 +67,25 @@ async function authenticate(action:'resume'|'login'|'logout'){
     if(action==='logout'){
       invalidate('')
       username.value=''
-      await api.logout()
+      await api.logout(signal)
+      if(signal.aborted)return
       channel.postMessage('logout')
       return
     }
     if(action==='login'){
-      await api.login(username.value.trim(),password.value)
+      await api.login(username.value.trim(),password.value,signal)
+      if(signal.aborted)return
       channel.postMessage('login')
     }
-    user.value=await api.me()
-    const rights=user.value.permissions
+    const current=await api.me(signal)
+    if(signal.aborted)return
+    const rights=current.permissions
+    user.value=current
     section.value=rights.includes('campus:task:read')?'tasks':rights.includes('campus:people:read')?'people':
       rights.includes('campus:point:read')?'catalog':rights.includes('campus:standard:read')?'standards':
       rights.includes('campus:report:read')?'intake':rights.includes('campus:order:read')?'orders':rights.includes('campus:statistics:read')?'statistics':'audit'
   } catch(e){
+    if(signal.aborted)return
     if(action==='logout'){
       message.value='退出尚未确认，请重试退出'
       retry.value=true
@@ -84,13 +93,22 @@ async function authenticate(action:'resume'|'login'|'logout'){
       message.value=action==='login'?'账号、密码或管理权限无效':''
     }else message.value=e instanceof HttpError?e.message:'无法连接管理服务，请稍后重试'
   } finally {
-    loading.value=false
-    password.value=''
+    if(authentication?.signal===signal){
+      authentication=undefined
+      loading.value=false
+      password.value=''
+    }
   }
 }
 const channel=new BroadcastChannel('campus-admin-session')
-channel.onmessage=()=>{ if(user.value) invalidate('管理端登录已在其他标签页变化，请刷新') }
-onUnmounted(()=>channel.close())
+channel.onmessage=()=>{
+  if(!user.value&&!authentication&&!retry.value)return
+  authentication?.abort()
+  authentication=undefined
+  loading.value=retry.value=false
+  invalidate('管理端登录已在其他标签页变化，请刷新')
+}
+onUnmounted(()=>{authentication?.abort();channel.close()})
 onMounted(()=>authenticate('resume'))
 </script>
 

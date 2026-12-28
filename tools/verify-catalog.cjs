@@ -21,6 +21,41 @@ module.exports=async function verifyCatalog({call,run,request,m}){
   const add={requestId:randomUUID(),areaId:area.id,name:'测试入口',code:'W3-POINT'}
   await call('/points',422,{...add,areaId:'2'})
   const p=await call('/points',200,add)
+  const query=params=>call('/points?'+new URLSearchParams(params))
+  const ids=data=>data.items.map(x=>x.id)
+  const all=await call('/points')
+  const building=await query({areaId:2})
+  assert.deepEqual(building,all)
+  assert.ok(building.total>2&&building.total===building.items.length)
+  assert.equal((await request('/points?areaId=2',m)).total,0)
+  const match={areaId:2,enabled:true,search:' 教学楼 a 栋 / 隔离层 '}
+  assert.deepEqual(ids(await query(match)),[p.id])
+  assert.deepEqual(ids(await query({search:'w3-point'})),[p.id])
+  assert.deepEqual(ids(await query({search:'测试入口'})),[p.id])
+  assert.equal((await query({search:'演示校区'})).total,0)
+  assert.equal((await query({search:'%'})).total,0)
+  const paged=[]
+  for(let page=1;page<=Math.ceil(all.total/2);page++){
+    const result=await query({areaId:2,page,size:2,firstId:p.id})
+    assert.equal(result.total,all.total)
+    paged.push(...ids(result))
+  }
+  assert.deepEqual(paged,[p.id,...ids(all).filter(id=>id!==p.id)])
+  assert.deepEqual(await query({areaId:11,firstId:p.id}),await query({areaId:11}))
+  assert.deepEqual(await query({firstId:999999}),all)
+  await call('/points?areaId=3',403)
+  for(const invalid of ['areaId=0','firstId=-1','search='+'a'.repeat(101),'size=101'])
+    await call('/points?'+invalid,422)
+  const grant=id=>run('UPDATE ci_account_area SET area_id='+id+' WHERE account_role_id=15')
+  try{
+    grant(1)
+    assert.deepEqual(ids(await query({areaId:1,search:'演示校区 / 教学楼 A 栋 / 隔离层'})),[p.id])
+    grant(area.id)
+    assert.deepEqual(ids(await query({firstId:101})),[p.id])
+    assert.equal((await query({search:'教学楼 A 栋'})).total,0)
+    assert.deepEqual(ids(await query({search:'隔离层'})),[p.id])
+    await call('/points?areaId=2',403)
+  }finally{grant(2)}
   const path='/points/'+p.id
   const label=v=>path+'/label?version='+v
   assert.equal((await call(label(0))).qrContent,p.qrContent)
@@ -52,10 +87,12 @@ module.exports=async function verifyCatalog({call,run,request,m}){
   const disable=update(4)
   const receipt=await call(path+'/disable',200,disable)
   assert.deepEqual(await call(path+'/disable',200,disable),receipt)
+  assert.equal((await query({...match,firstId:p.id})).total,0)
+  assert.deepEqual(ids(await query({...match,enabled:false})),[p.id])
   await call(label(5),409)
   await call(path+'/reissue',409,update(5))
   await call(path+'/enable',200,update(5))
   assert.equal((await call(label(6))).qrVersion,3)
   await call(path+'/disable',200,update(6))
-  console.log('PASS W3 catalog scope, location, impact, label, concurrent issue, retirement and mobile visibility')
+  console.log('PASS W3 catalog subtree paging, visible paths, priority, location, impact, label, concurrent issue, retirement and mobile visibility')
 }

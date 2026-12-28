@@ -13,8 +13,9 @@ module.exports=async function verifyWeb({url,run,request,m,i,wxLogin,student,log
        INSERT INTO sys_role_menu VALUES(101,2001);`)
   const contract=process.argv.includes('--contract')?await require('./web-contract.cjs')():null
   let cookie='',token=''
-  async function call(route,status=200,body){
+  async function call(route,status=200,body,ifNoneMatch){
     const headers={cookie}
+    if(ifNoneMatch)headers['If-None-Match']=ifNoneMatch
     if(body && token)headers['X-CSRF-TOKEN']=token
     if(body && !(body instanceof URLSearchParams)){
       headers['Content-Type']='application/json'
@@ -29,7 +30,7 @@ module.exports=async function verifyWeb({url,run,request,m,i,wxLogin,student,log
       assert.match(next,/SameSite=Strict/i)
       cookie=next.split(';')[0]
     }
-    assert.ok([].concat(status).includes(r.status),route+' returned '+r.status+', expected '+status)
+    assert.ok([].concat(status).includes(r.status),route.split('?')[0]+' returned '+r.status+', expected '+status)
     status=r.status
     const type=r.headers.get('content-type')?.split(';')[0]
     const workbook=type==='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -37,7 +38,14 @@ module.exports=async function verifyWeb({url,run,request,m,i,wxLogin,student,log
     const binary=workbook||type?.startsWith('image/')
     if(binary)assert.match(r.headers.get('cache-control'),/no-store/)
     const data=status===200?(binary?{type,bytes:Buffer.from(await r.arrayBuffer())}:await r.json()):undefined
-    if(r.ok)contract?.check(route,status,data,body?'post':'get')
+    if(status===200&&binary&&route.startsWith('/orders/'))data.etag=r.headers.get('etag')
+    if(status===304){
+      assert.ok(ifNoneMatch)
+      assert.equal(r.headers.get('etag'),ifNoneMatch)
+      assert.match(r.headers.get('cache-control'),/no-store/)
+      assert.equal((await r.arrayBuffer()).byteLength,0)
+    }
+    if(r.ok||status===304)contract?.check(route,status,data,body?'post':'get')
     return data
   }
   async function csrf(){token=(await call('/csrf')).token}
@@ -95,10 +103,16 @@ module.exports=async function verifyWeb({url,run,request,m,i,wxLogin,student,log
     await login()
     const where=table==='ci_account'?' WHERE id=5':''
     run(`UPDATE ${table} SET ${col}='${off}'${where}`)
-    await call(tasks,401)
-    run(`UPDATE ${table} SET ${col}='${on}'${where}`)
+    // The console reads areas and content in parallel. Every request sharing
+    // this revoked session must see a login challenge, regardless of order.
+    try{
+      const results=await Promise.allSettled(Array.from({length:8},(_,i)=>call(i%2?tasks:'/areas',401)))
+      const failed=results.find(result=>result.status==='rejected')
+      if(failed)throw failed.reason
+    }finally{run(`UPDATE ${table} SET ${col}='${on}'${where}`)}
     await call('/me',401)
   }
+  console.log('PASS concurrent Web revocation: 3 sessions, 8 reads each, no session reuse after access restoration')
   await csrf()
   if(process.argv.includes('--web-browser'))await require('./check-web.cjs')(url,password,run,async width=>{
     const applicant=(await wxLogin('browser-w3-'+width)).sessionToken

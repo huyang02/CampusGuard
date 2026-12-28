@@ -20,6 +20,11 @@ function simulate(){
     const unreadCount=messages.filter(n=>!n.read).length
     if(route==='/sessions/wechat')return ok({sessionToken:'test'})
     if(route==='/subscriptions/81')return ok({scene:'assign',targetId:'41'})
+    if(route==='/subscriptions/84'){
+      window.reminderReads=(window.reminderReads||0)+1
+      if(window.reminderReads===1)return o.fail({errMsg:'request:fail timeout'})
+      return ok({scene:'assign',targetId:'41'})
+    }
     if(route==='/subscriptions/82'||route==='/subscriptions/83'){
       window.submitted=true
       return o.success({statusCode:403,data:{code:'OUT_OF_SCOPE',message:'提醒已失效或当前账号无权查看'}})
@@ -228,6 +233,18 @@ async function run(){
       await p.evaluate(()=>{window.taskMode=false;show('/pages/home/index?mode=live&reminder=81')})
       await wait('整改说明')
       await back()
+      await p.evaluate(()=>{
+        wx.getEnterOptionsSync=()=>({query:{reminder:'84'}})
+        return current.p.onShow()
+      })
+      assert.equal(await p.evaluate(()=>current.p.reminderId),'84')
+      await p.evaluate(()=>current.p.onShow())
+      await wait('整改说明')
+      await back()
+      await p.evaluate(()=>current.p.onShow())
+      assert.equal(await p.evaluate(()=>window.reminderReads),2)
+      assert.equal(await p.locator('.dispatch:visible').count(),0)
+      await p.evaluate(()=>{delete wx.getEnterOptionsSync})
       const prompt=p.waitForEvent('dialog')
       const launch=p.evaluate(()=>show('/pages/home/index?mode=live&reminder=82'))
       const dialog=await prompt

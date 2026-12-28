@@ -890,7 +890,7 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
                   <button data-for="{{changeForm.choices}}" wx:key="id" data-tap="pickInspector" data-id="{{item.id}}" class="{{changeForm.assigneeId===item.id?'selected':''}}">{{item.name}} · {{item.id}}</button>
                 </div>
               </div>
-              <textarea value="{{changeForm.reason}}" bindinput="editReason" disabled="{{submitting}}" maxlength="500" placeholder="{{changeForm.action==='block'?'例如，防火门上锁，无法进入':'请说明调度原因'}}"></textarea>
+              <textarea value="{{changeForm.reason}}" bindinput="editReason" bindblur="flushNote" disabled="{{submitting}}" maxlength="500" placeholder="{{changeForm.action==='block'?'例如，防火门上锁，无法进入':'请说明调度原因'}}"></textarea>
               <div data-if="{{changeForm.action==='block'}}">
                 <div data-if="{{changeForm.formState}}" class="form-save">
                   <span>{{formTips[changeForm.formState].text}}</span>
@@ -953,7 +953,7 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
                       <button data-idx="{{index}}" data-verdict="abnormal" disabled="{{submitting}}" data-tap="editCheck" class="{{item.verdict==='abnormal'?'warn':''}}">异常</button>
                     </div>
                     <div data-if="{{item.verdict==='abnormal'}}" class="reveal">
-                      <textarea disabled="{{submitting}}" data-idx="{{index}}" maxlength="500" bindinput="editCheck" value="{{item.note}}" placeholder="说明异常位置和现场情况"></textarea>
+                      <textarea disabled="{{submitting}}" data-idx="{{index}}" maxlength="500" bindinput="editCheck" bindblur="flushNote" value="{{item.note}}" placeholder="说明异常位置和现场情况"></textarea>
                       <div data-for="{{item.photos}}" wx:key="requestId" class="check-photo">
                         <img data-if="{{item.path}}" src="{{item.path}}" mode="aspectFill" data-tap="previewEvidence" data-photoid="{{item.requestId}}" data-idx="{{item.idx}}">
                         <button data-if="{{!item.path && item.fileId}}" data-file="{{item.fileId}}" data-tap="previewPhoto" loading="{{previewing===item.fileId}}">查看照片</button>
@@ -1489,11 +1489,11 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
               <div data-if="{{item.location.building}}" class="spot-name">{{item.location.spot}}</div>
               <div class="hint issue-type">{{item.type}}</div>
               <div class="intake-note">{{item.note}}</div>
-              <div class="flex muted"><span>{{item.date}} · {{item.fileIds.length}} 张照片</span><div class="glyph k-chevron-right"></div></div>
+              <div class="flex muted"><span>{{item.date}} · {{item.photoCount}} 张照片</span><div class="glyph k-chevron-right"></div></div>
             </div>
           </div>
         </div>
-        <button data-if="{{rows.length!==total && !loading}}" data-tap="more">加载更多</button>
+        <button data-if="{{total>rows.length && !loading}}" data-tap="more">加载更多</button>
       </div>
       <div data-if="{{fading}}" class="filter-wait muted">正在读取…</div>
     </div>
@@ -1515,7 +1515,7 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
     </div>
     <div class="panel">
       <div class="intake-heading">现场记录</div>
-      <textarea maxlength="500" bindinput="input" value="{{note}}" disabled="{{writing}}" placeholder="描述隐患位置和现场情况"></textarea>
+      <textarea maxlength="500" bindinput="input" bindblur="flushInput" value="{{note}}" disabled="{{writing}}" placeholder="描述隐患位置和现场情况"></textarea>
       <div data-if="{{formState}}" class="form-save">
         <span>{{formTips[formState].text}}</span>
         <button data-tap="discardForm" disabled="{{writing || uploading}}">放弃草稿</button>
@@ -1682,7 +1682,7 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
             </div>
           </div>
         </div>
-        <button data-if="{{!loading && rows.length!==total}}" data-tap="more">加载更多</button>
+        <button data-if="{{!loading && total>rows.length}}" data-tap="more">加载更多</button>
       </div>
       <div data-if="{{fading}}" class="filter-wait muted">正在读取…</div>
     </div>
@@ -1750,7 +1750,7 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
     </div>
     <div data-if="{{operation==='submit' || operation==='review'}}" class="panel reveal">
       <div class="intake-heading">{{operation==='submit'?'整改说明':'复查意见 · 第 '+detail.rounds[0].roundNo+' 轮'}}</div>
-      <textarea data-field="reason" bindinput="input" value="{{reason}}" maxlength="500" disabled="{{writing}}"
+      <textarea data-field="reason" bindinput="input" bindblur="flushInput" value="{{reason}}" maxlength="500" disabled="{{writing}}"
         placeholder="{{operation==='submit'?'说明处理措施和整改结果':'退回时请说明需补充的内容'}}"></textarea>
       <div data-if="{{operation==='submit'}}">
       <div data-if="{{formState}}" class="form-save">
@@ -1842,6 +1842,9 @@ function inspection(stop,input,result){
 function valid(route,input,result,detail){
   if(route==='/bindings/organizations')return Array.isArray(result)
   if(!object(result))return false
+  if(route==='/sessions/status')return typeof result.pending==='boolean'
+  if(route==='/sessions/revoke-others')return result.revoked===true
+  if(route==='/accounts/reset-code')return typeof result.code==='string'&&/^\d{10}$/.test(result.code)
   if(!input)return true
   const [,resource,target,action]=route.split('/')
   const next=Number.isSafeInteger(input.version)&&result.version===input.version+1
@@ -2125,11 +2128,12 @@ async function authenticate(route,input,active=()=>true){
       title:'账号已有登录',
       content:'可能是其他设备或本机上次登录。继续将退出原会话，未提交的草稿不会同步到本机。请确认是本人操作。',
       confirmText:'继续登录',cancelText:'取消',
-      success:r=>resolve(r.confirm),fail:()=>resolve(false)
-    }))
+      success:r=>resolve(!!r.confirm),fail:failure=>{warn('session.confirm',failure);resolve(null)}
+    })).catch(failure=>{warn('session.confirm',failure);return null})
     if(!confirm||!active()){
       // The challenge also expires server-side when the network is unavailable.
       request('/sessions/cancel',null,{challenge:err.challenge}).catch(e=>warn('session.cancel',e))
+      if(confirm===null)throw new Error('未能打开登录确认窗口，本次未接管，请重试')
       throw Object.assign(new Error('已取消登录，原会话仍然有效'),{code:'LOGIN_CANCELLED'})
     }
     return request('/sessions/confirm',null,{challenge:err.challenge})
@@ -2168,26 +2172,84 @@ async function childSession(forceLogin=false,embedded=false) {
   }
   return auth
 }
-async function previewPhoto(id,token,visible){
-  const {url}=await request('/attachments/'+id,token)
-  if(!visible())return
-  // Never forward a session to a different host supplied by a response.
-  const prefix=base()+'/attachments/'+id+'/image/'
-  if(!url.startsWith(prefix)||!/^[-a-f0-9]{36}$/.test(url.slice(prefix.length)))
-    throw new Error('照片服务地址与接口不一致')
-  const path=await new Promise((resolve,reject)=>wx.downloadFile({
-    url,header:headers(token),timeout:preview?30000:15000,
-    success:r=>r.statusCode===200?resolve(r.tempFilePath):
-      reject(Object.assign(new Error('预览已失效，请重试'),{statusCode:r.statusCode,download:true,traceId:failureTrace(r.header,r.statusCode)})),
-    fail:()=>reject(new Error('下载失败，请重试'))
-  }))
-  if(visible())wx.previewImage({current:path,urls:[path],fail:()=>wx.showToast({title:'无法打开照片',icon:'none'})})
+// Preview URLs and bytes are private. Authorize every open and hold at most one temporary file per view.
+const previews=new WeakMap()
+function removePreview(path){
+  if(!path||!wx.getFileSystemManager)return
+  const fail=e=>warn('photo.preview.remove',e)
+  try{wx.getFileSystemManager().unlink({filePath:path,fail})}catch(e){fail(e)}
+}
+function releasePreview(owner,hide=false){
+  const state=previews.get(owner)
+  // Opening the native viewer can itself hide the page.
+  if(!state||(hide&&state.open))return
+  previews.delete(owner)
+  state.cancel?.()
+  removePreview(state.path)
+}
+async function previewPhoto(id,token,visible,owner){
+  if(owner)releasePreview(owner)
+  const state={}
+  if(owner)previews.set(owner,state)
+  const active=()=>!owner||previews.get(owner)===state
+  try{
+    const {url}=await request('/attachments/'+id,token)
+    if(!active()||!visible())return
+    // Never forward a session to a different host supplied by a response.
+    const prefix=base()+'/attachments/'+id+'/image/'
+    if(typeof url!=='string'||!url.startsWith(prefix)||!/^[-a-f0-9]{36}$/.test(url.slice(prefix.length)))
+      throw new Error('照片服务地址与接口不一致')
+    await new Promise((resolve,reject)=>{
+      const fail=e=>{
+        if(active())warn('photo.preview.download',e)
+        reject(new Error('下载失败，请重试'))
+      }
+      const options={
+        url,header:headers(token),timeout:preview?30000:15000,
+        success:r=>{
+          if(!active()||r.statusCode!==200||!r.tempFilePath){
+            removePreview(r.tempFilePath)
+            if(!active())return resolve()
+            return reject(Object.assign(new Error('预览已失效，请重试'),{statusCode:r.statusCode,download:true,traceId:failureTrace(r.header,r.statusCode)}))
+          }
+          state.path=r.tempFilePath
+          resolve()
+        },
+        fail
+      }
+      let task
+      try{task=wx.downloadFile(options)}catch(e){return fail(e)}
+      state.cancel=()=>{
+        resolve()
+        try{task?.abort?.()}catch(e){warn('photo.preview.abort',e)}
+      }
+    })
+    state.cancel=null
+    if(!active()||!visible())return
+    state.open=true
+    const fail=e=>{
+      if(!active())return
+      warn('photo.preview.open',e)
+      if(owner)releasePreview(owner)
+      else removePreview(state.path)
+      if(visible())wx.showToast({title:'无法打开照片',icon:'none'})
+    }
+    try{wx.previewImage({current:state.path,urls:[state.path],fail})}catch(e){fail(e)}
+  }catch(err){
+    state.open=false
+    if(active())throw err
+  }finally{
+    if(active()&&!state.open){
+      if(owner)previews.delete(owner)
+      removePreview(state.path)
+    }
+  }
 }
 function storageOwner(id){
   const deployment=preview&&/^[a-f0-9]{32}$/.test(preview.deployment)?'preview-'+preview.deployment:base()
   return id?'campus:live:v1:'+deployment+':'+id:null
 }
-module.exports={loginState,resume,saveLogin:cache.save,authenticate,storageOwner,get base(){return base()},configurePreview,request,upload,login,childSession,previewPhoto,signedOut,markSignedOut}
+module.exports={loginState,resume,saveLogin:cache.save,authenticate,storageOwner,get base(){return base()},configurePreview,request,upload,login,childSession,previewPhoto,releasePreview,signedOut,markSignedOut}
 
 return module.exports})({});
 modules["./choose-photo"]=(function(module){// Prepare only on selection. Persist and retry the same bytes under one requestId.
@@ -2404,6 +2466,7 @@ module.exports={searchPlace,site,place,reference,location}
 
 return module.exports})({});
 modules["./geo"]=(function(module){const {reference}=require('./campus')
+const warn=require('./diagnostics')
 const rad=Math.PI/180
 function coordinate(p){
   if(Number.isFinite(p?.latitude)&&Math.abs(p.latitude)<=90&&Number.isFinite(p.longitude)&&Math.abs(p.longitude)<=180)
@@ -2503,9 +2566,14 @@ function capture(page,id){
     },60000)
     page.fixExpiry.unref?.()
   }
-  page.fixTimer=setTimeout(()=>finish(null),6000)
+  const failed=error=>{
+    if(page.fixRequest!==request)return
+    if(!/cancel|用户取消/i.test(error?.errMsg||''))warn('location.read',error)
+    finish(null)
+  }
+  page.fixTimer=setTimeout(()=>failed({errMsg:'timeout'}),6000)
   page.fixTimer.unref?.()
-  try{wx.getLocation({type:'gcj02',success:finish,fail:()=>finish(null)})}catch{finish(null)}
+  try{wx.getLocation({type:'gcj02',success:finish,fail:failed})}catch(error){failed(error)}
 }
 // A fix can arrive while the camera or verification request is open.
 function verified(page,point){
@@ -2881,6 +2949,13 @@ function restoreFile(p,idx){
   try{wx.getFileSystemManager().accessSync(path)}catch(e){warn('photo.pending.read',e);return null}
   return {path,idx,localId:p.localId,requestId:p.localId,retryOnConnect:true,error:'待上传'}
 }
+// A restored thumbnail points at the private copy released after the next successful save.
+// A fresh camera thumbnail is independent and can still be opened without a download.
+function uploaded(photo,{fileId,expiresAt}){
+  if(photo.localId&&photo.path===localPath(photo.localId))delete photo.path
+  delete photo.localId
+  Object.assign(photo,{fileId,expiresAt,retryOnConnect:false,failed:false,error:''})
+}
 function storageKey(page,point){
   return page.draftOwner && page.draftOwner+':'+point.id
 }
@@ -2904,7 +2979,93 @@ function submissionItems(items){
   return items.map(i=>i.verdict==='normal'?{key:i.key,verdict:'normal'}:
     {key:i.key,verdict:'abnormal',note:i.note.trim(),fileIds:i.photos.map(p=>p.fileId)})
 }
-function save(page,point){
+// All keystrokes in a burst share one timer and the live point. Never copy text into a queue.
+const idleMs=300,maxWaitMs=1500
+function takeInput(page,target){
+  const pending=page.pendingNote
+  if(!pending||pending.target!==target)return
+  clearTimeout(pending.timer)
+  page.pendingNote=null
+  return pending
+}
+function flush(page){
+  const pending=takeInput(page,page.pendingNote?.target)
+  if(!pending||page.unloaded||page.gone||page.session!==pending.session||page.draftOwner!==pending.owner)return
+  return pending.commit(page,pending)
+}
+// One timer per page or work panel. The controller validates the destination again on flush.
+function queueInput(page,target,field,version,commit){
+  const old=page.pendingNote
+  const now=Date.now()
+  if(old&&old.target===target&&old.field===field&&old.version===version&&
+     old.owner===page.draftOwner&&old.session===page.session){
+    old.due=Math.min(now+idleMs,old.deadline)
+    return
+  }
+  flush(page)
+  const pending={owner:page.draftOwner,session:page.session,target,field,version,commit,
+    due:now+idleMs,deadline:now+maxWaitMs}
+  page.pendingNote=pending
+  function check(){
+    if(page.pendingNote!==pending)return
+    const wait=pending.due-Date.now()
+    if(wait>0&&wait<=maxWaitMs)pending.timer=setTimeout(check,wait)
+    else flush(page)
+  }
+  pending.timer=setTimeout(check,idleMs)
+}
+function commitNote(page,pending){
+  const point=pending.target
+  if(point.version===pending.version&&point.editable&&page.data.detail?.points.includes(point))
+    return save(page,point,pending)
+}
+function queueNote(page,point,index){
+  if(!page.draftOwner||!point.editable)return false
+  queueInput(page,point,index,point.version,commitNote)
+  if(!page.unsavedChecks?.has(point.id+':'+point.version))point.draftHint='正在保存本机草稿…'
+  return true
+}
+
+// Returning to a shift restores durable drafts from storage. Keep any work that only exists here.
+function leaveTask(page){
+  flush(page)
+  for(const point of page.data.detail?.points||[]){
+    const key=point.id+':'+point.version
+    const items=page.checks?.[key]
+    if(!items||page.unsavedChecks?.has(key)||items.some(i=>i.uploading||
+        i.photos.some(photo=>!photo.localId&&!photo.fileId)))continue
+    delete page.checks[key]
+    delete page.attempts?.[key]
+  }
+}
+
+// Compare the exact submitted fields, ignoring display state and notes on normal items.
+function matches(attempt,items){
+  const answers=attempt?.answers
+  return answers?.length===items.length&&items.every((item,index)=>{
+    const answer=answers[index]
+    if(item.key!==answer.key||item.verdict!==answer.verdict)return false
+    if(item.verdict==='normal')return true
+    return item.note.trim()===answer.note&&item.photos.length===answer.fileIds.length&&
+      item.photos.every((photo,i)=>photo.fileId===answer.fileIds[i])
+  })
+}
+function save(page,point,pending=takeInput(page,point)){
+  const result=write(page,point)
+  if(!result&&point.editable){
+    if(!page.unsavedChecks)page.unsavedChecks=new Set()
+    page.unsavedChecks.add(point.id+':'+point.version)
+  }
+  if(!pending)return result
+  const i=page.data.detail?.points.indexOf(point)
+  if(!page.unloaded&&i>=0){
+    const path='detail.points['+i+']'
+    page.setData({[path+'.items['+pending.field+'].note']:point.items[pending.field].note,
+      [path+'.draftHint']:point.draftHint})
+  }
+  return result
+}
+function write(page,point){
   const key=storageKey(page,point)
   if(!key||!point.editable||point.draftReadFailed)return
   const cacheKey=point.id+':'+point.version
@@ -2915,8 +3076,9 @@ function save(page,point){
         {fileId:p.fileId,expiresAt:p.expiresAt}:{localId:p.localId}),
       interrupted:i.photos.some(p=>!p.fileId&&!p.localId)
     }))
-    const attempt=page.attempts?.[point.id+':'+point.version]
-    const unchanged=attempt&&point.items.every(i=>i.verdict)&&attempt.payload===JSON.stringify(submissionItems(point.items))
+    const prior=page.attempts?.[cacheKey]
+    // The stored items already contain the complete answer set.
+    const attempt=matches(prior,point.items)?{requestId:prior.requestId,location:prior.location}:null
     const previous=wx.getStorageSync(key)
     const changed=previous&&!sameVersion(previous,point)
     if(changed){
@@ -2928,7 +3090,7 @@ function save(page,point){
     }
     const before=changed?[]:pendingFiles(previous)
     const after=pendingFiles({items})
-    wx.setStorageSync(key,{summary:summary(page,point),version:point.version,provisional:!!point.provisional,items,attempt:unchanged?attempt:null})
+    wx.setStorageSync(key,{summary:summary(page,point),version:point.version,provisional:!!point.provisional,items,attempt})
     page.unsavedChecks?.delete(cacheKey)
     // Commit metadata first, so a storage error never invalidates the previous draft.
     for(const id of before)if(!after.has(id))release(id)
@@ -2936,13 +3098,12 @@ function save(page,point){
       after.size?'草稿已存到本机 · '+after.size+' 张照片待上传':'草稿已存到本机 · 照片暂存 24 小时'
     return true
   }catch(e){
-    if(!page.unsavedChecks)page.unsavedChecks=new Set()
-    page.unsavedChecks.add(cacheKey)
     warn('draft.save',e)
     point.draftHint=unavailable
   }
 }
 function clear(page,point){
+  if(page.pendingNote?.target.id===point.id)takeInput(page,page.pendingNote.target)
   const key=storageKey(page,point)
   if(!key)return
   try{
@@ -3073,8 +3234,13 @@ function restore(page,point){
     })
     page.checks[cacheKey]=restored
     if(data.attempt&&!missing&&!pending){
-      page.attempts=page.attempts||{}
-      page.attempts[cacheKey]=data.attempt
+      const {requestId,location,payload}=data.attempt
+      const answers=submissionItems(restored)
+      // Older clients stored the serialized answers alongside the draft.
+      if(requestId&&(!payload||payload===JSON.stringify(answers))){
+        page.attempts=page.attempts||{}
+        page.attempts[cacheKey]={requestId,location,answers}
+      }
     }
     point.draftHint=missing?'已恢复本机草稿，请检查照片':pending?'已恢复本机草稿 · '+pending+' 张照片待上传':'已恢复本机草稿'
   }catch(e){
@@ -3185,20 +3351,28 @@ function readForm(id,version){
 function blockKey(page,id){
   return page.draftOwner&&page.draftOwner+':block:'+id
 }
-module.exports={archive,retryArchives,summary,submissionItems,save,clear,restore,list,keep,copy,release,restoreFile,blockKey,clearForm,readForm,saveForm,formTips}
+module.exports={queueInput,takeInput,queueNote,flush,leaveTask,matches,archive,retryArchives,summary,submissionItems,save,clear,restore,list,keep,copy,release,restoreFile,uploaded,blockKey,clearForm,readForm,saveForm,formTips}
 
 return module.exports})({});
 modules["./point-changes"]=(function(module){const choosePhoto=require('./choose-photo')
 const feedback=require('../utils/feedback')
 const drafts=require('./drafts')
-function persist(page,form){
+function commitReason(page,pending){
+  const form=page.data.changeForm
+  if(form?.key!==pending.target||form.version!==pending.version||form.action!=='block')return
+  if(!page.data.detail?.points.some(p=>p.id===form.id&&p.version===form.version))return
+  persist(page,form)
+  page.setData({'changeForm.reason':form.reason,'changeForm.formState':form.formState})
+}
+function persist(page,form,submittedPayload){
   if(form.action!=='block'||!current(page,form)||!page.session)return
   const key=drafts.blockKey(page,form.id)
   if(!key)return
+  drafts.takeInput(page,form.key)
   const {version,reason,requestId,payload}=form
   const point=page.data.detail.points.find(p=>p.id===form.id)
   if(!point)return
-  const unchanged=requestId&&payload===JSON.stringify({version,reason:reason.trim(),fileIds:form.photos.map(p=>p.fileId)})
+  const unchanged=requestId&&payload===(submittedPayload||JSON.stringify({version,reason:reason.trim(),fileIds:form.photos.map(p=>p.fileId)}))
   form.formState=drafts.saveForm(key,{reason,version,summary:drafts.summary(page,point)},form.photos,unchanged?{requestId,payload}:null)
   return form.formState!=='failed'
 }
@@ -3212,6 +3386,7 @@ module.exports=(request,upload)=>({
   switchScope(e){
     const managed=e.currentTarget.dataset.scope==='managed'
     if(!this.data.dualRole||this.data.busy||this.data.submitting||this.data.managed===managed)return
+    drafts.leaveTask(this)
     this.setData({managed,tasks:[],detail:null})
     return this.loadLive()
   },
@@ -3220,6 +3395,7 @@ module.exports=(request,upload)=>({
     const point=detail?.points.find(p=>p.id===expanded)
     const action=point?.operation
     if(!titles[action]||busy||submitting||scanning||point.items.some(i=>i.uploading))return
+    drafts.flush(this)
     const form={key:++this.changeSequence,action,title:titles[action],id:point.id,
       reason:'',photos:[],error:'',choices:[],assigneeId:'',loading:action!=='block'}
     if(action==='block'){
@@ -3248,7 +3424,9 @@ module.exports=(request,upload)=>({
     }
   },
   cancelChange(){
-    if(!this.data.submitting)this.setData({changeForm:null})
+    if(this.data.submitting)return
+    drafts.flush(this)
+    this.setData({changeForm:null})
   },
   discardBlock(){
     const form=this.data.changeForm
@@ -3256,6 +3434,7 @@ module.exports=(request,upload)=>({
     wx.showModal({title:'放弃无法进入草稿？',content:'将删除这次说明和照片，保留巡检检查项。',confirmText:'放弃',success:r=>{
       if(!r.confirm||!current(this,form)||this.data.changeForm.uploading||this.data.submitting)return
       if(!drafts.clearForm(drafts.blockKey(this,form.id)))return wx.showToast({title:'清理失败，请重试',icon:'none'})
+      drafts.takeInput(this,form.key)
       this.setData({changeForm:null})
     }})
   },
@@ -3266,11 +3445,21 @@ module.exports=(request,upload)=>({
   },
   editReason(e){
     const form=this.data.changeForm
-    if(!form||this.data.submitting)return
+    if(!form||this.unloaded||this.data.submitting||form.reason===e.detail.value)return
     form.reason=e.detail.value
-    form.error=''
-    persist(this,form)
-    this.setData({changeForm:form})
+    const patch={}
+    if(form.error){
+      form.error=''
+      patch['changeForm.error']=''
+    }
+    if(form.action==='block'&&this.draftOwner&&this.session){
+      drafts.queueInput(this,form.key,'reason',form.version,commitReason)
+      if(form.formState!=='failed'&&form.formState!=='saving'){
+        form.formState='saving'
+        patch['changeForm.formState']=form.formState
+      }
+    }else patch['changeForm.reason']=form.reason
+    if(Object.keys(patch).length)this.setData(patch)
   },
   pickInspector(e){
     const form=this.data.changeForm
@@ -3284,14 +3473,19 @@ module.exports=(request,upload)=>({
     if(!form||form.uploading||this.data.submitting||!this.session||form.action!=='block')return
     const {remove,photoid}=e.currentTarget.dataset
     let photo=form.photos.find(p=>p.requestId===photoid)
-    if(photoid&&!photo)return
+    if((photoid||remove)&&!photo)return
     if(remove){
-      form.photos=form.photos.filter(p=>p!==photo)
-      persist(this,form)
-      form.error=''
+      const original=form.photos
+      form.photos=original.filter(p=>p!==photo)
+      if(persist(this,form)===false&&(photo.localId||photo.fileId)){
+        form.photos=original
+        form.error='移除失败，请检查本机存储后重试'
+      }else form.error=''
       this.setData({changeForm:form})
       return
     }
+    if(photo?.fileId)return
+    drafts.flush(this)
     form.uploading=true
     form.error=''
     this.setData({changeForm:form})
@@ -3316,8 +3510,9 @@ module.exports=(request,upload)=>({
         delete photo.localId
       }
       this.setData({changeForm:form})
-      Object.assign(photo,await upload(this.session,photo))
+      const result=await upload(this.session,photo)
       if(current(this,form)){
+        drafts.uploaded(photo,result)
         form.reason=this.data.changeForm.reason
         persist(this,form)
       }
@@ -3346,7 +3541,7 @@ module.exports=(request,upload)=>({
     else if(!block&&!form.assigneeId)form.error='请选择负责巡检的人员'
     else if(form.photos.some(p=>!p.fileId||Date.parse(p.expiresAt)<=Date.now()))form.error='请重试上传或移除失效照片'
     else form.error=''
-    if(form.error){this.setData({changeForm:form});return}
+    if(form.error){drafts.flush(this);this.setData({changeForm:form});return}
     const args={version:point.version,reason,...(block?{fileIds:form.photos.map(p=>p.fileId)}:{assigneeId:form.assigneeId})}
     const payload=JSON.stringify(args)
     if(form.payload!==payload){
@@ -3354,7 +3549,7 @@ module.exports=(request,upload)=>({
       form.requestId=form.action+'-'+Date.now()+'-'+Math.random()
     }
     const draft=block&&drafts.blockKey(this,point.id)
-    if(draft)persist(this,form)
+    if(draft)persist(this,form,payload)
     this.setData({submitting:true,changeForm:form})
     try{
       await request('/task-points/'+point.id+'/'+form.action,this.session,{...args,requestId:form.requestId})
@@ -3432,6 +3627,10 @@ module.exports=function dashboard(profile,overview,tasks,previous){
 
 return module.exports})({});
 modules["./security"]=(function(module){const transport=require('./transport')
+const warn=require('./diagnostics')
+function modal(options){
+  try{wx.showModal(options)}catch(err){options.fail(err)}
+}
 const platforms={devtools:'微信开发者工具',ios:'iOS',android:'Android',ohos:'鸿蒙',mac:'Mac',windows:'Windows'}
 const states={active:'当前登录',replaced:'已被替换',expired:'已到期',password:'已改密',logout:'已退出'}
 const local=value=>new Date(Date.parse(value)+28800000).toISOString().slice(5,16).replace('T',' ')
@@ -3470,21 +3669,32 @@ module.exports=(clearAccount,initialData)=>({
     if(!/^[0-9]{4,32}$/.test(personNo))return this.setData({'security.issueError':'请输入正确的学号'})
     const active=()=>!this.unloaded&&this.session===token&&this.securityRequest===attempt&&this.data.security?.current
     this.setData({'security.issuing':true,'security.issueError':''})
-    wx.showModal({
+    modal({
       title:'已核对本人证件？',content:'请确认申请人证件上的学号为 '+personNo+'。发码会替换之前的重置码。',confirmText:'确认发码',
       success:async r=>{
         if(!active())return
         try{
           if(!r.confirm)return
           const result=await transport.request('/accounts/reset-code',token,{personNo})
-          if(active())wx.showModal({title:'重置码仅展示一次',content:result.code+'\n请当面交给学号尾号 '+personNo.slice(-4)+' 的本人，10 分钟内使用。',showCancel:false,success:()=>{}})
+          if(active())modal({
+            title:'重置码仅展示一次',content:result.code+'\n请当面交给学号尾号 '+personNo.slice(-4)+' 的本人，10 分钟内使用。',
+            showCancel:false,
+            fail:err=>{
+              warn('reset.display',err)
+              if(active())this.setData({'security.issueError':'重置码已生成，但未能显示。请重新核对身份后发码，旧码会失效。'})
+            }
+          })
         }catch(err){
-          if(active())this.setData({'security.issueError':err.message})
+          if(active())this.setData({'security.issueError':err.statusCode>=400&&err.statusCode<500?
+            err.message:'发码结果尚未确认。请核对身份后重新发码，旧码会失效。'})
         }finally{
           if(active())this.setData({'security.issuing':false})
         }
       },
-      fail:()=>{if(active())this.setData({'security.issuing':false})}
+      fail:err=>{
+        warn('reset.confirm',err)
+        if(active())this.setData({'security.issuing':false,'security.issueError':'确认窗口未能打开，尚未发码，请重试。'})
+      }
     })
   },
   watchSession(){
@@ -3498,23 +3708,33 @@ module.exports=(clearAccount,initialData)=>({
   },
   async checkSession(){
     const token=this.session
-    if(!token||this.unloaded||this.data.signedOut||this.checkingToken===token)return
+    if(!token||this.unloaded||this.data.signedOut||this.checkingToken===token||this.revoking===token)return
+    const revision=this.revokeRevision
     this.checkingToken=token
     try{
       const state=await transport.request('/sessions/status',token)
-      if(this.session!==token||this.unloaded)return
+      if(this.session!==token||this.unloaded||this.revokeRevision!==revision)return
       if(this.data.security?.current&&this.data.security.pending!==state.pending)
         this.setData({'security.pending':state.pending})
-      if(!state.pending){this.warnedToken=null;return}
-      if(this.warnedToken===token)return
-      this.warnedToken=token
-      wx.showModal({
+      if(!state.pending){this.loginWarning=null;return}
+      if(this.loginWarning?.token===token)return
+      const warning=this.loginWarning={token}
+      const active=()=>this.loginWarning===warning&&this.session===token&&!this.unloaded
+      modal({
         title:'有新的登录请求',content:'另一会话已通过身份验证，正在等待确认。如非本人操作，请阻止本次登录并检查账号安全。',
         confirmText:'阻止登录',cancelText:'知道了',
-        success:r=>{if(r.confirm&&this.session===token&&!this.unloaded)this.revokeOthers()}
+        success:r=>{if(r.confirm&&active())this.revokeOthers()},
+        fail:err=>{
+          warn('session.warning',err)
+          if(active())this.loginWarning=null
+        }
       })
     }catch(err){
-      if(this.session!==token||this.unloaded||err.statusCode!==401)return
+      if(this.session!==token||this.unloaded)return
+      if(err.statusCode!==401){
+        warn('session.status',err)
+        return
+      }
       if(err.code==='SESSION_REPLACED')return this.sessionReplaced(token,err.message)
       if(this.data.studentSession)return this.expireStudent()
       transport.markSignedOut()
@@ -3532,7 +3752,8 @@ module.exports=(clearAccount,initialData)=>({
     const pages=typeof getCurrentPages==='function'?getCurrentPages():[]
     const pos=pages.indexOf(this)
     if(pos>=0&&pos<pages.length-1)wx.navigateBack?.({delta:pages.length-1-pos})
-    wx.showModal({title:'账号已在别处登录',content:message+advice,showCancel:student,
+    modal({title:'账号已在别处登录',content:message+advice,showCancel:student,
+      fail:err=>warn('session.replaced',err),
       confirmText:student?'修改密码':'重新登录',cancelText:'重新登录',
       success:r=>{
         if(!student||!r.confirm||this.unloaded||this.session||!this.data.signedOut)return
@@ -3568,25 +3789,32 @@ module.exports=(clearAccount,initialData)=>({
   async revokeOthers(){
     const token=this.session
     if(!token||this.revoking===token)return
+    this.revokeRevision=(this.revokeRevision||0)+1
     this.revoking=token
     try{
       await transport.request('/sessions/revoke-others',token,{})
       if(this.session!==token||this.unloaded)return
-      this.warnedToken=null
+      this.loginWarning=null
       if(this.data.security)this.setData({'security.pending':false})
       wx.showToast({title:'已保留当前登录',icon:'success'})
     }catch(error){
-      if(this.session===token&&!this.unloaded)wx.showToast({title:error.message,icon:'none'})
+      if(this.session===token&&!this.unloaded){
+        this.loginWarning=null
+        wx.showToast({title:error.message,icon:'none'})
+      }
     }finally{if(this.revoking===token)this.revoking=null}
   }
 })
 
 return module.exports})({});
-modules["./account"]=(function(module){const drafts=require('./drafts')
-const {site,place}=require('./campus')
+modules["./account"]=(function(module){const {site,place}=require('./campus')
 const dashboard=require('./dashboard')
+const drafts=require('./drafts')
 const transport=require('./transport')
 const security=require('./security')
+const warn=require('./diagnostics')
+const geo=require('./geo')
+const feedback=require('../utils/feedback')
 const names={admin:'区域管理员',inspector:'巡检员',worker:'整改员',student:'师生'}
 
 // Reuse the launch defaults so sign-out clears every live view in one render.
@@ -3625,6 +3853,13 @@ function profileState(me,previousScope,choice){
 }
 
 function clearAccount(page){
+  transport.releasePreview(page)
+  geo.reset(page)
+  feedback.dispose(page)
+  page.loginWarning=page.securityRequest=null
+  page.reminderAttempt=page.reminderId=null
+  drafts.flush(page)
+  page.unsavedChecks=null
   page.seq=(page.seq||0)+1
   page.statsSeq=(page.statsSeq||0)+1
   page.messageSeq=(page.messageSeq||0)+1
@@ -3641,7 +3876,7 @@ function avatarFor(owner){
   try{
     const value=wx.getStorageSync?.(owner+':avatar')
     return typeof value==='string'&&/^data:image\/(png|jpeg|webp);base64,[a-zA-Z0-9+/=]+$/.test(value)?value:''
-  }catch{return ''}
+  }catch(error){warn('avatar.read',error);return ''}
 }
 
 const actions={
@@ -3771,6 +4006,7 @@ const actions={
     if(busy||!this.session||liveTab!==3||activeRole===role||this.data.reminders)return
     if(roleOptions.length<2)return
     if(role!==''&&!roleOptions.some(r=>r.id===role))return
+    drafts.flush(this)
     this.checks={}
     this.attempts={}
     this.pendingScan=null
@@ -3971,6 +4207,13 @@ function rows(items,panel){
 const visible=(page,panel)=>page.data.liveTab===3&&!page.data.studentSession&&page.data.reminders&&
   page.session===panel.token&&page.subscriptionPanel===panel&&selectedRole(page.data)===panel.role&&!page.unloaded
 
+function canFollow(page){
+  const d=page.data
+  return !page.unloaded&&!d.signedOut&&!d.signingOut&&!d.studentSession&&!d.busy&&
+    !d.detail&&!d.workNested&&!d.submitting&&!d.messageWriting&&!d.security&&
+    !d.changingPassword&&!d.recovering&&!d.reminders?.busy
+}
+
 function closePanels(page){
   if(page.data.reminders)page.closeReminders()
   if(page.data.help)page.closeHelp()
@@ -4053,15 +4296,18 @@ module.exports=request=>({
   },
   async followReminder(){
     const id=this.reminderId,token=this.session
-    if(!id||!token||this.data.busy||this.data.signedOut)return
+    if(!id||!token||!canFollow(this))return
     this.reminderId=null
     const attempt=this.reminderAttempt={}
-    const current=()=>!this.unloaded&&token===this.session&&this.reminderAttempt===attempt&&
-      !this.data.signedOut&&!this.data.signingOut&&!this.data.detail&&!this.data.workNested&&
-      !this.data.submitting&&!this.data.messageWriting&&!this.data.security&&!this.data.busy
+    const current=()=>token===this.session&&this.reminderAttempt===attempt&&!this.reminderId&&canFollow(this)
     try{
       const target=await request('/subscriptions/'+id,token)
       if(!current())return
+      if(!['assign','returned','report','review','security'].includes(target?.scene)||
+        typeof target.targetId!=='string'||!/^[1-9]\d{0,18}$/.test(target.targetId)){
+        warn('reminder.invalid')
+        throw Error('未能核对提醒内容，请重试')
+      }
       closePanels(this)
       if(target.scene==='security'){
         this.switchLiveTab(3)
@@ -4295,7 +4541,57 @@ module.exports=request=>({
 })
 
 return module.exports})({});
+modules["./list-page"]=(function(module){const {request}=require('./transport')
+const {fadeOut}=require('../utils/list-fade')
+
+// WeChat accepts indexed setData paths. Do not send the previous pages again.
+function rowPatch(path,rows,items,append,total){
+  if(!append)return {[path]:items}
+  const ids=new Set(items.map(row=>row.id))
+  if(!items.length||rows.length+items.length>total||ids.size!==items.length||rows.some(row=>ids.has(row.id)))
+    throw new Error('列表已变化，请下拉刷新后重试')
+  const patch={}
+  items.forEach((row,i)=>{patch[path+'['+(rows.length+i)+']']=row})
+  return patch
+}
+
+// Share only an outstanding read of the same view. Refresh and permission checks never reuse a result.
+function loadPage(owner,route,{page,selection,reset,decorate,extra}){
+  const previous=owner.listRead
+  if(previous&&previous.route===route&&previous.seq===owner.seq&&previous.token===owner.session)
+    return previous.promise
+  const read={route,seq:++owner.seq,token:owner.session}
+  owner.listRead=read
+  const current=()=>!owner.gone&&owner.seq===read.seq&&owner.session===read.token
+  const append=page>1
+  async function run(){
+    const fade=selection&&fadeOut(owner)
+    if(selection)owner.setData({...selection,notice:'',fading:true,loading:true})
+    else if(append)owner.setData({loading:true,error:''})
+    else owner.setData({...reset,fading:false,filtered:false,opening:false,detail:null,loading:true,error:'',rows:[],page:0,total:0})
+    try{
+      const result=await request(route,read.token)
+      if(fade)await fade
+      if(!current())return
+      const items=result.items.map(decorate)
+      const rows=rowPatch('rows',owner.data.rows,items,append,result.total)
+      owner.setData({...rows,...extra,loading:false,fading:false,filtered:!!selection,error:'',page,total:result.total})
+    }catch(err){
+      if(!current())return
+      if(selection)owner.setData({rows:[],page:0,total:0})
+      owner.fail(err)
+    }finally{
+      if(owner.listRead===read)owner.listRead=null
+    }
+  }
+  read.promise=run()
+  return read.promise
+}
+module.exports={rowPatch,loadPage}
+
+return module.exports})({});
 modules["./statistics"]=(function(module){const {place}=require('./campus')
+const {rowPatch}=require('./list-page')
 const labels={
   dueTasks:'到期班次',completedTasks:'已完成班次',onTimeTasks:'按期完成班次',
   missedPoints:'漏巡点位',outstandingPoints:'尚未补巡',
@@ -4336,7 +4632,7 @@ module.exports=request=>({
       this.setData({stats:null,detail:null,tasks:[],liveName:'',liveError:error.message})
       return
     }
-    this.setData({stats:{...this.data.stats,busy:false,error:error.message}})
+    this.setData({'stats.busy':false,'stats.error':error.message})
   },
   async loadStats(change={}){
     const previous=this.data.stats
@@ -4387,9 +4683,12 @@ module.exports=request=>({
     const s=this.data.stats
     if(!s?.report||s.busy||!labels[metric])return
     const seq=++this.statsSeq
-    const next={...s,metric,heading:labels[metric],busy:true,error:''}
-    this.setData({stats:next})
-    if(page===1)top()
+    const append=page>1
+    if(append)this.setData({'stats.busy':true,'stats.error':''})
+    else{
+      this.setData({stats:{...s,...reset,metric,heading:labels[metric]}})
+      top()
+    }
     try{
       const result=await request('/statistics/details?'+query(s)+'&metric='+metric+
         '&asOf='+encodeURIComponent(s.report.asOf)+'&page='+page+'&size=20',this.session)
@@ -4397,7 +4696,8 @@ module.exports=request=>({
       const expected=s.report.tasks.concat(s.report.orders).find(row=>row.key===metric).count
       if(result.total!==expected)throw new Error('记录已变化，请返回概览刷新后重试')
       const items=result.items.map(row=>({...row,label:place(row.label)}))
-      this.setData({stats:{...next,busy:false,page,total:result.total,rows:page===1?items:s.rows.concat(items)}})
+      if(!append)this.setData({stats:{...this.data.stats,busy:false,page,total:result.total,rows:items}})
+      else this.setData({...rowPatch('stats.rows',s.rows,items,true,result.total),'stats.busy':false,'stats.page':page})
     }catch(err){if(seq===this.statsSeq)this.statsFailure(err)}
   },
   async statsRecord(e){
@@ -4804,6 +5104,7 @@ module.exports={
   },
   refreshBinding(){return this.loadLive()},
   changeDate(e){
+    drafts.leaveTask(this)
     this.setData({liveDate:e.detail.value,tasks:[],detail:null})
     return this.loadLive()
   },
@@ -4816,6 +5117,12 @@ module.exports={
     detail.points[index]=restored
     this.setData({['detail.points['+index+']']:restored})
   },
+  flushNote(){drafts.flush(this)},
+  onHide(){
+    transport.releasePreview(this,true)
+    drafts.flush(this)
+    this.stopSessionWatch?.()
+  },
   async submitPoint(){
     const {busy,submitting,expanded,detail}=this.data
     const index=detail?.points.findIndex(p=>p.id===expanded)
@@ -4823,6 +5130,7 @@ module.exports={
     if(!point?.editable||point.provisional||busy||submitting||this.data.scanning)return
     const path='detail.points['+index+']'
     if(point.items.some(i=>i.uploading)){
+      drafts.flush(this)
       point.submitError='照片处理中，请稍候'
       this.setData({[path+'.submitError']:point.submitError})
       return
@@ -4830,20 +5138,20 @@ module.exports={
     const invalid=updateChecks(point)
     const fields={[path+'.missing']:point.missing,[path+'.submitError']:''}
     if(invalid){
+      drafts.flush(this)
       point.items[invalid.index].validation=invalid.message
       this.setData({...fields,[path+'.items['+invalid.index+'].validation']:invalid.message},
         ()=>wx.pageScrollTo({selector:'#check-'+point.id+'-'+invalid.index,duration:200}))
       return
     }
-    const items=drafts.submissionItems(point.items)
     const key=point.id+':'+point.version
-    const payload=JSON.stringify(items)
     this.attempts=this.attempts||{}
-    const location=point.accuracy?{}:geo.evidence(this,point)
-    const prior=this.attempts[key]
-    if(prior?.payload!==payload)
-      this.attempts[key]={payload,location,requestId:'submit-'+Date.now()+'-'+Math.random()}
+    if(!drafts.matches(this.attempts[key],point.items)){
+      const location=point.accuracy?{}:geo.evidence(this,point)
+      this.attempts[key]={answers:drafts.submissionItems(point.items),location,requestId:'submit-'+Date.now()+'-'+Math.random()}
+    }
     const attempt=this.attempts[key]
+    const items=attempt.answers
     const {accuracy,distance}=attempt.location||{}
     const evidence=Number.isInteger(accuracy)?{accuracy,...(Number.isInteger(distance)?{distance}:{})}:{}
     this.fixRequest=null
@@ -4895,29 +5203,38 @@ module.exports={
     }
   },
   editCheck(e){
-    if(this.data.submitting)return
-    const {detail,expanded}=this.data
+    const {detail,expanded,busy,scanning,submitting}=this.data
+    if(this.unloaded||busy||submitting||scanning)return
     const index=detail?.points.findIndex(p=>p.id===expanded)
     const point=detail?.points[index]
     const itemIndex=Number(e.currentTarget.dataset.idx)
     const item=point?.items[itemIndex]
-    if(!item?.editable||this.data.scanning)return
-    point.pendingSync=false
-    const field=e.detail?.value!==undefined?'note':'verdict'
-    item[field]=field==='note'?e.detail.value:e.currentTarget.dataset.verdict
-    item.validation=''
-    updateChecks(point)
-    drafts.save(this,point)
+    if(!item?.editable)return
+    const typing=e.detail?.value!==undefined
+    const field=typing?'note':'verdict'
+    const value=typing?e.detail.value:e.currentTarget.dataset.verdict
+    const previous=item[field]
+    if(typing&&previous===value)return
     const path='detail.points['+index+']'
     const entry=path+'.items['+itemIndex+']'
-    this.setData({
-      [entry+'.'+field]:item[field],
-      [entry+'.validation']:'',
-      [path+'.pendingSync']:false,
-      [path+'.submitError']:'',
-      [path+'.missing']:point.missing,
-      [path+'.draftHint']:point.draftHint||''
-    })
+    const patch={}
+    if(point.pendingSync)patch[path+'.pendingSync']=false
+    if(point.submitError)patch[path+'.submitError']=''
+    if(item.validation)patch[entry+'.validation']=''
+    item[field]=value
+    item.validation=''
+    point.pendingSync=false
+    point.submitError=''
+    // Native textarea already shows the input. Only a change in emptiness affects completeness.
+    const {missing,draftHint}=point
+    if(!typing||missing==null||!!previous.trim()!==!!value.trim())updateChecks(point)
+    if(point.missing!==missing)patch[path+'.missing']=point.missing
+    if(!typing||!drafts.queueNote(this,point,itemIndex)){
+      patch[entry+'.'+field]=value
+      drafts.save(this,point)
+    }
+    if(point.draftHint!==draftHint)patch[path+'.draftHint']=point.draftHint||''
+    if(Object.keys(patch).length)this.setData(patch)
   },
   async evidence(e){
     if(this.data.submitting)return
@@ -4928,13 +5245,14 @@ module.exports={
     if(!item?.editable||this.data.scanning||item.verdict!=='abnormal'||item.uploading)return
     let photo=item.photos.find(p=>p.requestId===photoid)
     if((photoid||remove)&&!photo)return
-    if(!remove&&(!this.session||(!photo&&item.photos.length>=6)))return
+    if(!remove&&(photo?.fileId||!this.session||(!photo&&item.photos.length>=6)))return
+    if(!remove)drafts.flush(this)
     point.pendingSync=false
     item.validation=''
     if(remove){
       const original=item.photos
       item.photos=item.photos.filter(p=>p!==photo)
-      if(!drafts.save(this,point)&&photo?.localId){
+      if(!drafts.save(this,point)&&this.draftOwner&&(photo.localId||photo.fileId)){
         item.photos=original
         item.error='移除失败，请检查本机存储后重试'
       }
@@ -4964,11 +5282,7 @@ module.exports={
       }
       const result=await upload(token,photo)
       if(this.unloaded||this.session!==token)return
-      Object.assign(photo,result)
-      if(photo.localId){
-        if(photo.path.startsWith(wx.env.USER_DATA_PATH+'/cg-pending-'))delete photo.path
-        delete photo.localId
-      }
+      drafts.uploaded(photo,result)
     }catch(err){
       if(photo){
         photo.retryOnConnect=!err.statusCode||err.statusCode>=500
@@ -4976,6 +5290,7 @@ module.exports={
       }
       else item.error=err.message
       if([401,403].includes(err.statusCode)&&seq===this.seq&&token===this.session&&!this.unloaded){
+        drafts.flush(this)
         this.session=null
         this.checks={}
         this.attempts={}
@@ -5038,6 +5353,7 @@ module.exports={
     const detail=this.data.detail,task=detail.id,token=this.session
     const point=detail.points.find(p=>p.id===e.currentTarget.dataset.id)
     if(!point||!point.canScan||point.items.some(i=>i.uploading))return
+    drafts.flush(this)
     const seq=this.seq
     const active=()=>!this.unloaded&&seq===this.seq&&this.session===token&&this.data.detail===detail&&detail.points.includes(point)
     this.setData({scanning:true,scanError:''})
@@ -5106,6 +5422,7 @@ module.exports={
     }finally{if(!this.unloaded)this.setData({scanning:false})}
   },
   revealStop(id){
+    drafts.flush(this)
     const detail=this.data.detail
     const point=layout.reveal(detail,id)
     if(point)this.setData({...openItems(detail,point),'detail.folded':detail.folded,expanded:id})
@@ -5117,7 +5434,7 @@ module.exports={
     if(!Object.prototype.hasOwnProperty.call(detail.folded,key))return
     layout.selectBuilding(detail,detail.folded[key]?key:null)
     const close=detail.points.some(p=>p.id===expanded&&detail.folded[p.groupKey])
-    if(close)geo.reset(this)
+    if(close){transport.releasePreview(this);drafts.flush(this);geo.reset(this)}
     this.setData({'detail.folded':detail.folded,...(close?{expanded:null,fixPoint:null,fixHint:'',scanError:''}:{})})
   },
   jumpStop(id){
@@ -5125,16 +5442,19 @@ module.exports={
     if(!detail||busy||submitting||scanning||changeForm)return
     const point=layout.reveal(detail,id)
     if(!point)return
+    drafts.flush(this)
     const changed=this.data.expanded!==id
     this.setData({...openItems(detail,point),'detail.folded':detail.folded,expanded:id,scanError:'',mapChoices:[]},
       ()=>wx.pageScrollTo({selector:'#route-'+id,duration:180}))
-    if(changed)this.locateExpanded()
+    if(changed){transport.releasePreview(this);this.locateExpanded()}
     return this.readRecord()
   },
   goNext(){return this.jumpStop(this.data.detail?.nextStop?.id)},
   toggleStop(e){
     if(this.data.submitting||this.data.scanning)return
     const id=e.currentTarget.dataset.id
+    drafts.flush(this)
+    transport.releasePreview(this)
     const expanded=this.data.expanded===id?null:id
     const detail=this.data.detail
     const point=expanded&&detail?.points.find(p=>p.id===expanded)
@@ -5158,10 +5478,11 @@ module.exports={
     const visible=()=>this.seq===seq&&this.session===token&&this.data.expanded===stop
     this.setData({previewing:id})
     try{
-      await previewPhoto(id,token,visible)
+      await previewPhoto(id,token,visible,this)
     }catch(err){
       if(!visible())return
       if(err.statusCode===401||(err.statusCode===403&&!err.download)){
+        drafts.flush(this)
         this.session=null
         this.checks={}
         this.attempts={}
@@ -5186,6 +5507,7 @@ module.exports={
     }catch(err){
       if(seq!==this.seq)return
       if([401,403].includes(err.statusCode)){
+        drafts.flush(this)
         this.session=null
         this.attempts={}
         this.checks={}
@@ -5227,6 +5549,8 @@ module.exports={
   openTask(e){return this.loadLive(e.currentTarget.dataset.id)},
   backToTasks(){
     if(this.data.submitting||this.data.scanning||this.data.changeForm?.uploading)return
+    transport.releasePreview(this)
+    drafts.leaveTask(this)
     if(this.data.noticeTask){
       geo.reset(this)
       return this.returnToInbox()
@@ -5258,6 +5582,9 @@ module.exports={
   },
   async fetchLive(load,{explicit=false,knownProfile=null,confirmed=null}){
     const {taskId}=load
+    transport.releasePreview(this)
+    if(this.data.detail&&taskId!==this.data.detail.id)drafts.leaveTask(this)
+    else drafts.flush(this)
     if(!taskId)this.statsReturn=null
     if(this.data.mapOpen&&taskId!==this.liveTaskId)this.setData({mapOpen:false})
     geo.reset(this)
@@ -5357,6 +5684,8 @@ module.exports={
     }
   },
   onUnload(){
+    transport.releasePreview(this)
+    drafts.flush(this)
     this.stopSessionWatch?.()
     feedback.dispose(this)
     geo.reset(this)
@@ -5373,16 +5702,40 @@ const key=()=>Date.now()+'-'+Math.random()
 
 const files=require('./drafts')
 const {clearForm:clear}=files
-function save(page){
+function flushInput(){files.flush(this)}
+function commitText(page,pending){
+  if(page.formKey!==pending.target)return
+  if(pending.field==='note'){
+    if(!page.data.compose)return
+  }else if(page.data.operation!=='submit'||page.data.detail?.version!==pending.version)return
+  save(page,pending)
+}
+function input(page,field,value){
+  if(page.gone||page.data.writing||page.data[field]===value)return
+  if(!page.session||!page.formKey||!(page.data.compose||page.data.operation==='submit')){
+    page.setData({[field]:value,error:''})
+    return
+  }
+  page.data[field]=value
+  files.queueInput(page,page.formKey,field,page.data.detail?.version,commitText)
+  const patch={}
+  if(page.data.error)patch.error=''
+  if(page.data.formState!=='failed'&&page.data.formState!=='saving')
+    patch.formState='saving'
+  if(Object.keys(patch).length)page.setData(patch)
+}
+function save(page,editing=files.takeInput(page,page.formKey)){
   const id=page.formKey
   if(!id||page.gone||!page.session)return
   const {photos,compose,note,category,pointId,reason,detail}=page.data
   const fields=compose?{note,category,pointId}:{reason,version:detail.version}
   const formState=files.saveForm(id,fields,photos,page.pending)
-  page.setData({formState})
+  if(editing)page.setData({formState,[editing.field]:page.data[editing.field]})
+  else if(page.data.formState!==formState)page.setData({formState})
   return formState!=='failed'
 }
 function restore(page,id,locations){
+  files.flush(page)
   page.formKey=id
   page.pending=null
   const old=id&&files.readForm(id,locations?undefined:page.data.detail.version)
@@ -5405,13 +5758,14 @@ function discardForm(){
   wx.showModal({title:'放弃草稿？',content:'将清空本次填写的内容和照片。',confirmText:'放弃',success:r=>{
     if(!r.confirm||this.gone||this.formKey!==id||this.data.writing||this.data.uploading)return
     if(!clear(id))return this.setData({formState:'clearFailed'})
+    files.takeInput(this,id)
     this.pending=null
     this.setData({photos:[],formState:'',error:'',...(this.data.compose?{note:'',category:'',pointId:''}:{reason:''})})
   }})
 }
 module.exports={
   formTips:files.formTips,
-  save,restore,clear,discardForm,previewLocal,
+  input,flushInput,flush:files.flush,save,restore,clear,discardForm,previewLocal,
   async photo(e){
     if(!this.session||this.data.uploading||this.data.writing)return
     const {id,remove}=e.currentTarget.dataset
@@ -5419,7 +5773,17 @@ module.exports={
     const current=()=>!this.gone&&this.session===token&&this.formKey===form
     const photos=this.data.photos
     let photo=photos.find(p=>p.requestId===id)
-    if(remove){this.setData({photos:photos.filter(p=>p!==photo),error:''});save(this);return}
+    if((id||remove)&&!photo)return
+    if(remove){
+      this.data.photos=photos.filter(p=>p!==photo)
+      const saved=save(this)
+      if(saved===false&&(photo.localId||photo.fileId))
+        return this.setData({photos,error:'移除失败，请检查本机存储后重试'})
+      this.setData({photos:this.data.photos,error:''})
+      return
+    }
+    if(photo?.fileId)return
+    files.flush(this)
     this.setData({uploading:true,error:''})
     try{
       if(!photo){
@@ -5440,8 +5804,9 @@ module.exports={
         files.release(photo.localId)
         delete photo.localId
       }
-      Object.assign(photo,await upload(token,photo))
+      const result=await upload(token,photo)
       if(current()){
+        files.uploaded(photo,result)
         this.setData({photos})
         save(this)
       }
@@ -5571,6 +5936,7 @@ module.exports={
     const {busy,messageWriting,submitting,managed,worker,student,liveTab,inboxOpen}=this.data
     if(busy||messageWriting||submitting||!this.session)return
     if(tab===liveTab)return top()
+    this.flushNote()
     if(tab===1&&!kind){
       if(managed||worker)kind='dispatch'
       else if(student)kind='intake'
@@ -5620,6 +5986,7 @@ module.exports=({data,onLoad,onUnload,onShow,onHide,...methods})=>({
 })
 
 return module.exports})({})
+modules['../../api/list-page']=modules['./list-page']
 const factories={home:function(Page){const api=require('../../api/inspection')
 const ui=require('../../utils/ui')
 const live=require('../../api/live')
@@ -5643,14 +6010,14 @@ Page({
     }
     this.setData({tab:Number(q.tab)||0})
   },
-  onHide(){this.stopSessionWatch()},
   onShow(){
     if(!this.data.live)return this.refresh()
     this.watchSession()
     const entered=wx.getEnterOptionsSync?.().query?.reminder
-    if(entered&&entered!==this.lastReminder&&/^[1-9][0-9]{0,18}$/.test(entered)){
+    // A failed lookup keeps its ID. A completed or denied lookup must not reopen on show.
+    if(entered&&(entered!==this.lastReminder||entered===this.reminderId)&&/^[1-9][0-9]{0,18}$/.test(entered)){
       this.lastReminder=this.reminderId=entered
-      if(!this.data.detail&&!this.data.workNested&&!this.data.submitting&&!this.data.security)return this.followReminder()
+      return this.followReminder()
     }
     if(this.data.inboxOpen&&!this.data.workTarget)return this.refreshInbox()
   },
@@ -5804,8 +6171,9 @@ Page({
 const evidence=require('../../api/evidence')
 const {storageOwner}=require('../../api/transport')
 const {place,location}=require('../../api/campus')
-const {fadeOut,finishListFade}=require('../../utils/list-fade')
-const {request,childSession,previewPhoto}=require('../../api/transport')
+const {finishListFade}=require('../../utils/list-fade')
+const {loadPage}=require('../../api/list-page')
+const {request,childSession,previewPhoto,releasePreview}=require('../../api/transport')
 const navigation=require('../../utils/page-navigation')
 const kinds={passage:'通道占用',light:'照明故障',other:'其他隐患'}
 const progress={received:'已收到',accepted:'已受理',handling:'处理中',resolved:'已处理',rejected:'未受理',withdrawn:'已撤回'}
@@ -5840,8 +6208,10 @@ module.exports=()=>({
     this.setData({direct:!!this.noticeTarget&&this.data.embedded,inbox:this.scope==='inbox'})
     return this.start()
   },
-  onUnload(){feedback.dispose(this);this.finishListFade();this.seq++;this.session=null;this.gone=true},
+  onHide(){releasePreview(this,true);evidence.flush(this)},
+  onUnload(){releasePreview(this);evidence.flush(this);feedback.dispose(this);this.finishListFade();this.seq++;this.session=null;this.gone=true},
   async start(){
+    evidence.flush(this)
     const seq=++this.seq
     this.setData({loading:true,error:''})
     try{
@@ -5870,11 +6240,13 @@ module.exports=()=>({
   fail(err){
     if(this.gone)return
     if([401,403].includes(err.statusCode)){
+      releasePreview(this)
+      evidence.flush(this)
       this.formKey=null
       this.forceLogin=true
       this.session=null
       this.pending=null
-      this.setData({rows:[],detail:null,compose:false,notice:'',locations:[],photos:[],note:'',pointId:'',reason:'',orders:[],action:''})
+      this.setData({rows:[],page:0,total:0,detail:null,compose:false,notice:'',locations:[],photos:[],note:'',pointId:'',reason:'',orders:[],action:''})
     }
     this.setData({fading:false,opening:false,loading:false,writing:false,error:err.message})
   },
@@ -5884,26 +6256,20 @@ module.exports=()=>({
     return this.list()
   },
   async list(append=false,selection){
+    releasePreview(this)
+    evidence.flush(this)
     if(!this.session)return this.start()
     if(this.data.direct)return this.open({currentTarget:{dataset:{id:this.noticeTarget}}})
-    const seq=++this.seq
     const {inbox}=this.data
     const {waiting}=selection||this.data
     const page=append?this.data.page+1:1
-    const fade=selection&&fadeOut(this)
-    if(selection)this.setData({...selection,notice:'',fading:true,loading:true})
-    else this.setData({fading:false,filtered:false,opening:false,loading:true,compose:false,error:'',detail:null,action:'',orders:[],...(!append?{rows:[],page:0,total:0}:{})})
-    try{
-      const result=await request('/reports?scope='+this.scope+'&page='+page+'&size=20'+(inbox&&waiting?'&status=pending':''),this.session)
-      if(fade)await fade
-      if(seq!==this.seq)return
-      const rows=result.items.map(row=>decorate(row,inbox))
-      this.setData({loading:false,fading:false,filtered:!!selection,shownWaiting:waiting,error:'',page,rows:append?this.data.rows.concat(rows):rows,total:result.total})
-    }catch(err){
-      if(seq!==this.seq)return
-      if(selection)this.setData({rows:[],page:0,total:0})
-      this.fail(err)
-    }
+    const route='/reports?scope='+this.scope+'&page='+page+'&size=20'+(inbox&&waiting?'&status=pending':'')
+    return loadPage(this,route,{page,selection,extra:{shownWaiting:waiting},
+      reset:{compose:false,action:'',orders:[],locations:[]},
+      decorate:row=>{
+        const {id,note,progress,location,label,date,type,canWithdraw}=decorate(row,inbox)
+        return {id,note,progress,location,label,date,type,canWithdraw,photoCount:row.fileIds?.length||0}
+      }})
   },
   more(){if(!this.data.loading)return this.list(true)},
   back(){
@@ -5928,7 +6294,7 @@ module.exports=()=>({
   },
   async compose(){
     const seq=++this.seq
-    this.setData({compose:true,loading:true,notice:'',error:'',locations:[]})
+    this.setData({compose:true,rows:[],total:0,page:0,detail:null,orders:[],loading:true,notice:'',error:'',locations:[]})
     try{
       const locations=(await this.all('/points?scope=report')).map(p=>({...p,name:place(p.name)}))
       if(seq!==this.seq)return
@@ -5951,7 +6317,7 @@ module.exports=()=>({
         orders=await this.all('/orders?openOnly=true&pointId='+row.pointId+'&category='+encodeURIComponent(row.category))
         orders=orders.map(o=>({...o,pointName:place(o.pointName),label:orderState[o.status],date:o.originalTime?localTime(o.originalTime):''}))
       }
-      if(seq===this.seq)this.setData({opening:false,loading:false,detail,orders})
+      if(seq===this.seq)this.setData({opening:false,loading:false,detail,orders,rows:[],page:0,total:0})
     }catch(err){if(seq===this.seq)this.fail(err)}
   },
   select(e){
@@ -5960,10 +6326,9 @@ module.exports=()=>({
     this.setData({[field]:id,error:''})
     if(this.data.compose)evidence.save(this)
   },
+  flushInput:evidence.flushInput,
   input(e){
-    if(this.data.writing)return
-    this.setData({[this.data.compose?'note':'reason']:e.detail.value,error:''})
-    if(this.data.compose)evidence.save(this)
+    evidence.input(this,this.data.compose?'note':'reason',e.detail.value)
   },
   action(e){
     if(this.data.writing)return
@@ -5974,7 +6339,7 @@ module.exports=()=>({
     if(this.data.previewing||!(/^[1-9][0-9]*$/).test(e.currentTarget.dataset.id))return
     const id=e.currentTarget.dataset.id,seq=this.seq
     this.setData({previewing:id})
-    try{await previewPhoto(id,this.session,()=>seq===this.seq)}
+    try{await previewPhoto(id,this.session,()=>seq===this.seq&&!this.hidden&&!this.gone,this)}
     catch(err){if(seq===this.seq)this.fail(err)}
     finally{if(!this.gone)this.setData({previewing:''})}
   },
@@ -5984,7 +6349,7 @@ module.exports=()=>({
   async submit(){
     const {writing,uploading,loading,detail,action,orders,orderId,reason,compose,pointId,category,note,photos}=this.data
     if(writing||uploading||loading||!this.session)return
-    const invalid=error=>this.setData({error})
+    const invalid=error=>{evidence.flush(this);this.setData({error})}
     let route='/reports',body
     if(compose){
       if(!pointId||!category||!note.trim())return invalid('请选择点位、隐患类型并填写现场说明')
@@ -6042,8 +6407,9 @@ Page(module.exports())
 const evidence=require('../../api/evidence')
 const {storageOwner}=require('../../api/transport')
 const {place,location,searchPlace}=require('../../api/campus')
-const {fadeOut,finishListFade}=require('../../utils/list-fade')
-const {childSession,request,previewPhoto}=require('../../api/transport')
+const {finishListFade}=require('../../utils/list-fade')
+const {loadPage}=require('../../api/list-page')
+const {childSession,request,previewPhoto,releasePreview}=require('../../api/transport')
 const navigation=require('../../utils/page-navigation')
 const orderMap=require('../../api/order-map')
 const emptyQuery=()=>({keyword:'',from:'',to:'',late:false})
@@ -6066,7 +6432,8 @@ function describe(o){
     ...o.rounds.map(r=>({key:'round-'+r.id,title:'第 '+r.roundNo+' 轮整改 · '+r.workerName,note:r.note,date:time(r.submittedAt),
       fileIds:r.fileIds,review:r.decision?((r.decision==='return'?'退回整改':'通过复查')+' · '+time(r.reviewedAt)):'待复查',reason:r.reason||''}))
   ]
-  return {...decorate(o),evidence,events:o.events.map(e=>({...e,label:events[e.action]||e.action,date:time(e.at),
+  return {...decorate(o),evidence,sources:o.sources.map(r=>({id:r.id})),rounds:o.rounds.map(r=>({id:r.id,roundNo:r.roundNo})),
+    events:o.events.map(e=>({id:e.id,actor:e.actor,reason:e.reason||'',label:events[e.action]||e.action,date:time(e.at),
     change:e.targetCode?e.sourceCode+' → '+e.targetCode:(e.oldAssigneeName?e.oldAssigneeName+' → ':'')+(e.assigneeName||'')}))}
 }
 module.exports=()=>({
@@ -6096,7 +6463,7 @@ module.exports=()=>({
     this.setData({direct:!!this.noticeTarget&&this.data.embedded,managed,filters,filter:filters[0].id})
     return this.start()
   },
-  onHide(){this.hidden=true},
+  onHide(){releasePreview(this,true);evidence.flush(this);this.hidden=true},
   onShow(){
     if(!this.hidden)return
     this.hidden=false
@@ -6106,8 +6473,9 @@ module.exports=()=>({
       return this.data.detail?this.read(this.data.detail.id):this.list()
     }
   },
-  onUnload(){clearTimeout(this.sheetTimer);feedback.dispose(this);clearTimeout(this.queryTimer);this.finishListFade();this.seq++;this.gone=true;this.session=null},
+  onUnload(){releasePreview(this);evidence.flush(this);clearTimeout(this.sheetTimer);feedback.dispose(this);clearTimeout(this.queryTimer);this.finishListFade();this.seq++;this.gone=true;this.session=null},
   async start(){
+    evidence.flush(this)
     const seq=++this.seq
     this.setData({loading:true,error:''})
     try{
@@ -6128,12 +6496,15 @@ module.exports=()=>({
     if(this.gone)return
     const clear=err.statusCode===401||err.statusCode===403
     if(clear){
+      releasePreview(this)
+      evidence.flush(this)
+      this.formKey=null
       this.forceLogin=true
       this.mapResult=null
       this.setData({orderMap:null,mapPoint:null})
       this.session=null
       this.pending=null
-      this.setData({detail:null,targets:[],retiring:'',photos:[],editing:false,conflictReason:'',rows:[],total:0,operation:'',people:[],notice:'',reason:''})
+      this.setData({detail:null,targets:[],retiring:'',photos:[],editing:false,conflictReason:'',rows:[],page:0,total:0,operation:'',people:[],notice:'',reason:''})
     }
     this.setData({fading:false,opening:false,loading:false,writing:false,selecting:false,error:err.message})
   },
@@ -6144,30 +6515,23 @@ module.exports=()=>({
     return this.list()
   },
   async list(append=false,selection){
-    const seq=++this.seq
+    releasePreview(this)
+    evidence.flush(this)
     const {filter}=selection||this.data
     const page=append?this.data.page+1:1
-    const fade=selection&&fadeOut(this)
-    if(selection)this.setData({...selection,notice:'',fading:true,loading:true})
-    else this.setData({fading:false,filtered:false,opening:false,detail:null,targets:[],retiring:'',photos:[],reason:'',editing:false,conflictReason:'',loading:true,error:'',operation:'',people:[],selecting:false,
-      ...(!append?{rows:[],page:0,total:0}:{})})
-    try{
-      const criterion=this.data.mapPoint?'&openOnly=true&pointId='+this.data.mapPoint.pointId:(filter?'&status='+filter:'')+queryString(this.data.criteria)
-      const result=await request('/orders?scope='+this.scope+'&page='+page+'&size=20'+criterion,this.session)
-      if(fade)await fade
-      if(seq!==this.seq)return
-      const rows=result.items.map(decorate)
-      this.setData({loading:false,fading:false,filtered:!!selection,error:'',page,total:result.total,rows:append?this.data.rows.concat(rows):rows})
-    }catch(err){
-      if(seq!==this.seq)return
-      if(selection)this.setData({rows:[],page:0,total:0})
-      this.fail(err)
-    }
+    const criterion=this.data.mapPoint?'&openOnly=true&pointId='+this.data.mapPoint.pointId:(filter?'&status='+filter:'')+queryString(this.data.criteria)
+    return loadPage(this,'/orders?scope='+this.scope+'&page='+page+'&size=20'+criterion,{
+      page,selection,reset:{targets:[],retiring:'',photos:[],reason:'',editing:false,conflictReason:'',operation:'',people:[],selecting:false},
+      decorate:row=>{
+        const {id,code,status,overdue,location,type,label,due,urgent,assigneeName}=decorate(row)
+        return {id,code,status,overdue,location,type,label,due,urgent,assigneeName:assigneeName||''}
+      }})
   },
   more(){if(!this.data.loading)return this.list(true)},
   back(){
     if(this.data.writing||this.data.uploading)return
     if(this.data.mapPoint&&!this.data.opening&&!this.data.detail)return this.showOrderMap()
+    evidence.flush(this)
     this.pending=null
     this.setData({notice:''})
     if(!this.session)return this.start()
@@ -6253,6 +6617,8 @@ module.exports=()=>({
     return this.read(e.currentTarget.dataset.id)
   },
   async read(id){
+    releasePreview(this)
+    evidence.flush(this)
     const {detail,photos,reason,operation:previous}=this.data
     const seq=++this.seq
     this.setData({loading:true,opening:true,detail:null,targets:[],retiring:'',error:'',operation:'',people:[],editing:false,selecting:false,rows:[],
@@ -6341,16 +6707,15 @@ module.exports=()=>({
       this.setData({date:due.slice(0,10),clock:due.slice(11,16),error:''})
     }else this.setData({[field]:id,error:''})
   },
+  flushInput:evidence.flushInput,
   input(e){
-    if(this.data.writing)return
-    this.setData({[e.currentTarget.dataset.field]:e.detail.value,error:''})
-    if(this.data.operation==='submit')evidence.save(this)
+    evidence.input(this,e.currentTarget.dataset.field,e.detail.value)
   },
   async preview(e){
     if(this.data.previewing||!e.currentTarget.dataset.id||this.data.writing)return
     const id=e.currentTarget.dataset.id,seq=this.seq
     this.setData({previewing:id})
-    try{await previewPhoto(id,this.session,()=>seq===this.seq&&!this.hidden)}
+    try{await previewPhoto(id,this.session,()=>seq===this.seq&&!this.hidden&&!this.gone,this)}
     catch(err){if(seq===this.seq)this.fail(err)}
     finally{if(!this.gone)this.setData({previewing:''})}
   },
@@ -6361,7 +6726,7 @@ module.exports=()=>({
     const {operation,detail,reason,photos,writing,uploading}=this.data
     if(!detail||writing||uploading||!this.session)return
     const data={version:detail.version}
-    const invalid=error=>this.setData({error})
+    const invalid=error=>{evidence.flush(this);this.setData({error})}
     if(operation==='submit'){
       if(!reason.trim())return invalid('请填写整改说明')
       if(!photos.length||photos.some(p=>!p.fileId||Date.parse(p.expiresAt)<=Date.now()))return invalid('请上传至少一张照片，移除过期照片或重试失败项')
@@ -6441,7 +6806,10 @@ const wx={
   setStorageSync:(key,v)=>localStorage.setItem(key,JSON.stringify(v)),
   removeStorageSync:key=>localStorage.removeItem(key),
   setClipboardData:({data,fail})=>navigator.clipboard?.writeText(data).then(()=>toast('已复制')).catch(fail),
-  showModal:({title,content,success})=>success({confirm:confirm(title+'\n'+content)}),
+  showModal:({title,content,success})=>{
+    const accepted=confirm(title+'\n'+content)
+    success?.({confirm:accepted})
+  },
   showToast:({title})=>toast(title),
   pageScrollTo:({scrollTop,duration,selector})=>selector?root.querySelector(selector)?.scrollIntoView({block:"center"}):root.scrollTo({top:scrollTop,behavior:duration?'smooth':'instant'}),
   navigateTo:({url})=>{stack.push(current);show(url)},
@@ -6474,6 +6842,14 @@ const wx={
   }
 }
 window.getCurrentPages=()=>stack.concat(current).map(entry=>entry.p)
+function applyPatch(data,patch){
+  for(const [key,value] of Object.entries(patch)){
+    const path=key.replace(/\[(\d+)\]/g,'.$1').split('.')
+    const field=path.pop()
+    const target=path.reduce((node,k)=>node[k],data)
+    target[field]=value
+  }
+}
 function bindPanel(el,parent,name){
   let panel,paint
   return ()=>{
@@ -6491,7 +6867,7 @@ function bindPanel(el,parent,name){
       data:{...definition.data,entry:el.getAttribute('entry'),target:el.getAttribute('target')},
       triggerEvent(type,detail){parent[el.getAttribute('bind'+type)]({detail})},
       setData(patch,done){
-        Object.assign(instance.data,patch)
+        applyPatch(instance.data,patch)
         if(panel!==instance||current.p!==parent)return
         if('detail' in patch||'compose' in patch||'opening' in patch||'mapPoint' in patch)
           definition.observers['detail,compose,opening,mapPoint'].call(instance,instance.data.detail,instance.data.compose,instance.data.opening,instance.data.mapPoint)
@@ -6558,7 +6934,7 @@ function bind(el,p){
   }
   if(el.tagName==='TEXTAREA'){
     el.onfocus=()=>p.focusNote?.()
-    el.onblur=()=>p.blurNote?.()
+    el.onblur=()=>p[el.getAttribute('bindblur')||'blurNote']?.()
     el.oninput=()=>p[el.getAttribute('bindinput')||'input']({currentTarget:el,detail:{value:el.value}})
   }
   const children=Array.from(el.childNodes).map(child=>bind(child,p))
@@ -6598,12 +6974,7 @@ function show(url,resume){
   let ready=false
   p.data=p.data||{}
   p.setData=(patch,done)=>{
-    for(const [key,value] of Object.entries(patch)){
-      const path=key.replace(/\[(\d+)\]/g,'.$1').split('.')
-      const field=path.pop()
-      const target=path.reduce((node,k)=>node[k],p.data)
-      target[field]=value
-    }
+    applyPatch(p.data,patch)
     if(ready&&current.p===p)render(p.data)
     done?.()
   }

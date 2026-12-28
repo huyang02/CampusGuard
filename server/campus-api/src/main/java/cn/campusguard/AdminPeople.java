@@ -2,6 +2,7 @@ package cn.campusguard;
 
 import cn.campusguard.AdminAccounts.Identity;
 import cn.campusguard.MobileApi.Problem;
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -54,9 +55,34 @@ class AdminPeople {
         return people.create(actor(who,session,"people:create",true),input);
     }
 
+    record AreaLabel(String type,String label) {}
+    record Profile(@JsonUnwrapped People.Person person,Map<String,AreaLabel> areaLabels) {}
+
+    // Only use IDs from the authorized result. The parent may be outside the current scope.
+    private Map<String,AreaLabel> labels(long user,List<String> ids) {
+        if(ids.isEmpty())return Map.of();
+        var args=new ArrayList<Object>();
+        args.add(user);
+        args.addAll(ids);
+        var result=new LinkedHashMap<String,AreaLabel>();
+        sql.query(PointCatalog.SCOPE+"""
+            SELECT a.id,a.kind,CONCAT_WS(' / ',parent.name,a.name)
+            FROM ci_area a JOIN managed own ON own.id=a.id
+            LEFT JOIN managed allowed_parent ON allowed_parent.id=a.parent_id
+            LEFT JOIN ci_area parent ON parent.id=allowed_parent.id
+            WHERE a.id IN (
+            """+String.join(",",Collections.nCopies(ids.size(),"?"))+")",
+            rs->{result.put(rs.getString(1),new AreaLabel(rs.getString(2),rs.getString(3)));},args.toArray());
+        return result;
+    }
+
     @GetMapping("/people/{id}")
-    public Object detail(@AuthenticationPrincipal Identity who,HttpSession session,@PathVariable long id) {
-        return people.detail(actor(who,session,"people:read",false),id);
+    public Object detail(@AuthenticationPrincipal Identity who,HttpSession session,@PathVariable long id,
+            @RequestParam(defaultValue="false") boolean withAreas) {
+        long user=actor(who,session,"people:read",false);
+        var person=people.detail(user,id);
+        if(!withAreas)return person;
+        return new Profile(person,labels(user,person.grants().stream().map(People.Grant::areaId).distinct().toList()));
     }
 
     @PostMapping("/people/{id}/preview")
@@ -113,7 +139,8 @@ class AdminPeople {
 
     @GetMapping("/bindings")
     public Object queue(@AuthenticationPrincipal Identity who,HttpSession session,
-            @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="20") int size) {
+            @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="20") int size,
+            @RequestParam(defaultValue="false") boolean withAreas) {
         long user=actor(who,session,"binding:review",false);
         if(page<1||size<1||size>100)throw new Problem(422,"INVALID_INPUT","请检查分页参数");
         String from=" FROM ci_binding b JOIN managed m ON m.id=b.organization_id ";
@@ -132,7 +159,12 @@ class AdminPeople {
                 row.put("candidate",new Bindings.Candidate(rs.getString(6),rs.getInt(7),rs.getString(8)));
             return row;
         },user,user,size,(page-1L)*size);
-        return Map.of("items",items,"total",sql.queryForObject(PointCatalog.SCOPE+"SELECT COUNT(*)"+from+pending,Long.class,user),"page",page);
+        var result=new LinkedHashMap<String,Object>();
+        result.put("items",items);
+        result.put("total",sql.queryForObject(PointCatalog.SCOPE+"SELECT COUNT(*)"+from+pending,Long.class,user));
+        result.put("page",page);
+        if(withAreas)result.put("areaLabels",labels(user,items.stream().map(row->(String)row.get("areaId")).distinct().toList()));
+        return result;
     }
 
     record Decision(@NotBlank @Size(max=80) String requestId,@NotNull @PositiveOrZero Integer version,

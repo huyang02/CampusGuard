@@ -1,6 +1,7 @@
 package cn.campusguard;
 
 import cn.campusguard.MobileApi.Problem;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -13,10 +14,12 @@ public class PlanQueries {
     private final JdbcTemplate sql;
     private final ObjectMapper json;
     private final PointCatalog areas;
-    public PlanQueries(JdbcTemplate sql,ObjectMapper json,PointCatalog areas) {
+    private final Dispatch dispatch;
+    public PlanQueries(JdbcTemplate sql,ObjectMapper json,PointCatalog areas,Dispatch dispatch) {
         this.sql=sql;
         this.json=json;
         this.areas=areas;
+        this.dispatch=dispatch;
     }
 
     private static final String PLANS="""
@@ -85,11 +88,46 @@ public class PlanQueries {
             new Object[]{admin},page,size);
     }
 
-    public Object routeVersions(long admin,long id,int page,int size) {
-        return page("""
+    record PointLabel(String areaId,String name,String code,boolean enabled) {}
+    record StandardLabel(String name,int revision) {}
+
+    private <T> Map<String,T> labels(long admin,Set<Long> ids,String select,org.springframework.jdbc.core.RowMapper<T> mapper) {
+        var result=new LinkedHashMap<String,T>();
+        if(ids.isEmpty())return result;
+        var args=new ArrayList<Long>();
+        args.add(admin);
+        args.addAll(ids);
+        String slots=String.join(",",Collections.nCopies(ids.size(),"?"));
+        sql.query(PointCatalog.SCOPE+select+" ("+slots+")",
+            rs->{result.put(rs.getString(1),mapper.mapRow(rs,result.size()));},args.toArray());
+        return result;
+    }
+
+    public Object routeVersions(long admin,long id,int page,int size,boolean withLabels) {
+        var history=page("""
             SELECT CAST(t.revision AS CHAR) AS id,t.revision,t.name,t.points_json AS points
             """," FROM ci_route_revision t JOIN ci_route r ON r.id=t.route_id JOIN managed m ON m.id=r.area_id WHERE r.id=?",
             new Object[]{admin,id},page,size,"t.revision");
+        if(!withLabels)return history;
+        var points=new LinkedHashSet<Long>();
+        var versions=new LinkedHashSet<Long>();
+        for(Object item:(List<?>)history.get("items")){
+            for(JsonNode stop:(JsonNode)((Map<?,?>)item).get("points")){
+                points.add(stop.get("pointId").asLong());
+                versions.add(stop.get("templateVersionId").asLong());
+            }
+        }
+        // Scope both references independently, even for a visible historical route.
+        var result=new LinkedHashMap<>(history);
+        result.put("pointLabels",labels(admin,points,"""
+            SELECT p.id,p.area_id,p.label,p.code,p.enabled
+            FROM ci_point p JOIN managed m ON m.id=p.area_id WHERE p.id IN
+            """,(rs,n)->new PointLabel(rs.getString(2),rs.getString(3),rs.getString(4),rs.getBoolean(5))));
+        result.put("standardLabels",labels(admin,versions,"""
+            SELECT v.id,t.name,v.revision FROM ci_template_version v JOIN ci_template t ON t.id=v.template_id
+            JOIN managed m ON m.id=t.area_id WHERE v.id IN
+            """,(rs,n)->new StandardLabel(rs.getString(2),rs.getInt(3))));
+        return result;
     }
 
     // Return only tasks with an assigned stop in the administrator's scope.
@@ -110,7 +148,31 @@ public class PlanQueries {
             """,admin,id,from,to);
     }
 
-    public Object detail(long admin,long id) {
+    public Map<String,Object> labeledDetail(long admin,long id) {
+        var plan=detail(admin,id);
+        var result=new LinkedHashMap<String,Object>();
+        result.put("plan",plan);
+        long area=Long.parseLong(plan.get("areaId").toString());
+        var name=dispatch.inspectorName(Long.parseLong(plan.get("ownerId").toString()),area);
+        if(name!=null)result.put("ownerName",name);
+        if(plan.containsKey("routeId")){
+            var routes=sql.queryForList(PointCatalog.SCOPE+"""
+                SELECT v.name FROM ci_route r JOIN managed m ON m.id=r.area_id
+                JOIN ci_route_revision v ON v.route_id=r.id
+                WHERE r.id=? AND v.revision=?
+                """,String.class,admin,plan.get("routeId"),plan.get("routeVersion"));
+            if(!routes.isEmpty())result.put("routeName",routes.get(0));
+        }
+        var names=new LinkedHashMap<String,String>();
+        sql.query(PointCatalog.SCOPE+"""
+            SELECT q.id,q.label FROM ci_plan_point p JOIN ci_point q ON q.id=p.point_id
+            JOIN managed m ON m.id=q.area_id WHERE p.plan_id=?
+            """,rs->{names.put(rs.getString(1),rs.getString(2));},admin,id);
+        result.put("pointNames",names);
+        return result;
+    }
+
+    public Map<String,Object> detail(long admin,long id) {
         var rows=sql.queryForList(PointCatalog.SCOPE+PLANS+" FROM ci_plan t JOIN managed m ON m.id=t.area_id WHERE t.id=?",admin,id);
         if(rows.isEmpty()) throw new Problem(404,"RESOURCE_MISSING","没有可查看的计划");
         var row=rows.get(0);

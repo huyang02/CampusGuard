@@ -21,7 +21,6 @@ class AdminAudit {
     private final AdminApi admin;
     private final JdbcTemplate sql;
     private static final ZoneId LOCAL=ZoneId.of("Asia/Shanghai");
-    private static final Set<String> TYPES=Set.of("order","report","task","binding","person","plan","point","area","route","template");
 
     AdminAudit(AdminApi admin,JdbcTemplate sql) {
         this.admin=admin;
@@ -30,16 +29,25 @@ class AdminAudit {
 
     // Project a fixed set of fields. No free text, request bodies, QR data or response JSON leaves SQL.
     // Native events take precedence over request receipts to avoid counting the same action twice.
-    private static final String HISTORY=PointCatalog.SCOPE+"""
+    private static final String PREFIX=PointCatalog.SCOPE+"""
         , history(kind,object_id,code,origin,seq,happened,actor,action,old_state,new_state,stop_id) AS (
+        """;
+    // Only fixed projections enter the CTE. Typed searches skip unrelated tables and JSON grants.
+    private static final Map<String,String> HISTORY;
+    private static final String ALL;
+    static {
+        var sources=new LinkedHashMap<String,String>();
+        sources.put("order","""
           SELECT 'order',o.id,o.code,'order',e.id,e.created_at,e.actor_id,e.action,e.from_state,e.to_state,NULL
           FROM ci_order_event e JOIN ci_work_order o ON o.id=e.order_id
           JOIN ci_point p ON p.id=o.point_id JOIN managed m ON m.id=p.area_id
-          UNION ALL
+        """);
+        sources.put("report","""
           SELECT 'report',r.id,NULL,'report',e.id,e.created_at,e.actor_id,e.action,e.from_state,e.to_state,NULL
           FROM ci_report_event e JOIN ci_report r ON r.id=e.report_id
           JOIN ci_point p ON p.id=r.point_id JOIN managed m ON m.id=p.area_id
-          UNION ALL
+        """);
+        sources.put("task","""
           SELECT 'task',t.id,NULL,'task',e.id,e.created_at,e.actor_id,e.action,NULL,NULL,e.task_point_id
           FROM ci_task_event e JOIN ci_task t ON t.id=e.task_id
           LEFT JOIN ci_task_point s ON s.id=e.task_point_id LEFT JOIN ci_point p ON p.id=s.point_id
@@ -53,11 +61,13 @@ class AdminAudit {
           FROM ci_request_log l JOIN ci_task_point s ON s.id=l.result_id
           JOIN ci_task t ON t.id=s.task_id JOIN ci_point p ON p.id=s.point_id JOIN managed m ON m.id=p.area_id
           WHERE l.operation=CONCAT('verifyPoint/',s.id)
-          UNION ALL
+        """);
+        sources.put("binding","""
           SELECT 'binding',b.id,NULL,'binding',b.id,b.reviewed_at,b.reviewer_id,'reviewBinding','pending',b.status,NULL
           FROM ci_binding b JOIN managed m ON m.id=b.organization_id
           WHERE b.status IN ('approved','rejected') AND b.reviewed_at IS NOT NULL
-          UNION ALL
+        """);
+        sources.put("person","""
           SELECT 'person',l.result_id,NULL,'receipt',l.id,l.created_at,l.user_id,SUBSTRING_INDEX(l.operation,'/',1),
             JSON_LENGTH(l.response_snapshot,'$.before'),JSON_LENGTH(l.response_snapshot,'$.after'),NULL
           FROM ci_request_log l
@@ -72,25 +82,30 @@ class AdminAudit {
                 OR l.operation=CONCAT('disablePerson/',l.result_id) AND JSON_LENGTH(l.response_snapshot,'$.after')=0)))
           GROUP BY l.id
           HAVING COUNT(*)=MAX(JSON_LENGTH(l.response_snapshot,'$.before')+JSON_LENGTH(l.response_snapshot,'$.after'))
-          UNION ALL
+        """);
+        sources.put("area","""
           SELECT 'area',m.id,NULL,'receipt',l.id,l.created_at,l.user_id,SUBSTRING_INDEX(l.operation,'/',1),NULL,NULL,NULL
           FROM ci_request_log l JOIN managed m ON m.id=l.result_id
           WHERE l.operation IN ('createArea',CONCAT('renameArea/',m.id))
-          UNION ALL
+        """);
+        sources.put("point","""
           SELECT 'point',p.id,NULL,'receipt',l.id,l.created_at,l.user_id,SUBSTRING_INDEX(l.operation,'/',1),NULL,NULL,NULL
           FROM ci_request_log l JOIN ci_point p ON p.id=l.result_id JOIN managed m ON m.id=p.area_id
           WHERE l.operation IN ('createPoint',CONCAT('renamePoint/',p.id),CONCAT('locatePoint/',p.id),
             CONCAT('enablePoint/',p.id),CONCAT('disablePoint/',p.id),CONCAT('reissuePoint/',p.id))
-          UNION ALL
+        """);
+        sources.put("plan","""
           SELECT 'plan',p.id,NULL,'receipt',l.id,l.created_at,l.user_id,SUBSTRING_INDEX(l.operation,'/',1),NULL,NULL,NULL
           FROM ci_request_log l JOIN ci_plan p ON p.id=l.result_id JOIN managed m ON m.id=p.area_id
           WHERE l.operation IN ('createPlan',CONCAT('editPlan/',p.id),CONCAT('publishPlan/',p.id),
             CONCAT('pausePlan/',p.id),CONCAT('resumePlan/',p.id))
-          UNION ALL
+        """);
+        sources.put("route","""
           SELECT 'route',r.id,NULL,'receipt',l.id,l.created_at,l.user_id,SUBSTRING_INDEX(l.operation,'/',1),NULL,NULL,NULL
           FROM ci_request_log l JOIN ci_route r ON r.id=l.result_id JOIN managed m ON m.id=r.area_id
           WHERE l.operation IN ('createRoute',CONCAT('reviseRoute/',r.id),CONCAT('retireRoute/',r.id))
-          UNION ALL
+        """);
+        sources.put("template","""
           SELECT 'template',t.id,NULL,'receipt',l.id,l.created_at,l.user_id,'createTemplate',NULL,NULL,NULL
           FROM ci_request_log l JOIN ci_template t ON t.id=l.result_id JOIN managed m ON m.id=t.area_id
           WHERE l.operation='createTemplate'
@@ -99,8 +114,11 @@ class AdminAudit {
           FROM ci_request_log l JOIN ci_template_version v ON v.id=l.result_id
           JOIN ci_template t ON t.id=v.template_id JOIN managed m ON m.id=t.area_id
           WHERE l.operation=CONCAT('publishTemplate/',t.id)
-        )
-        """;
+        """);
+        ALL=PREFIX+String.join(" UNION ALL ",sources.values())+") ";
+        sources.replaceAll((kind,source)->PREFIX+source+") ");
+        HISTORY=Map.copyOf(sources);
+    }
 
     private static Map<String,Object> row(ResultSet rs) throws SQLException {
         Map<String,Object> item=new LinkedHashMap<>();
@@ -127,7 +145,7 @@ class AdminAudit {
         admin.require(who,session,"audit:read");
         Instant now=Instant.now();
         if(number!=null)number=number.strip();
-        if(kind!=null&&!TYPES.contains(kind)||number!=null&&(number.isEmpty()||number.length()>64)
+        if(kind!=null&&!HISTORY.containsKey(kind)||number!=null&&(number.isEmpty()||number.length()>64)
                 ||from!=null&&(from.getYear()<1000||from.getYear()>9999)
                 ||to!=null&&(to.getYear()<1000||to.getYear()>9999)
                 ||from!=null&&to!=null&&from.isAfter(to)||asOf!=null&&(asOf.isAfter(now)||asOf.isBefore(Instant.EPOCH))
@@ -136,7 +154,7 @@ class AdminAudit {
         Instant cut=(asOf==null?now:asOf).truncatedTo(ChronoUnit.MILLIS);
         String where=" FROM history WHERE happened<=?";
         List<Object> args=new ArrayList<>(List.of(who.account(),LocalDateTime.ofInstant(cut,ZoneOffset.UTC)));
-        if(kind!=null){where+=" AND kind=?";args.add(kind);}
+        String history=kind==null?ALL:HISTORY.get(kind);
         if(number!=null){
             where+=" AND (CAST(object_id AS CHAR)=? OR code=?)";
             args.add(number);
@@ -145,7 +163,7 @@ class AdminAudit {
         if(from!=null){where+=" AND happened>=?";args.add(utc(from));}
         if(to!=null){where+=" AND happened<?";args.add(utc(to.plusDays(1)));}
         String selection=where;
-        String query=HISTORY+"SELECT *,COUNT(*) OVER() AS matched"+selection+
+        String query=history+"SELECT *,COUNT(*) OVER() AS matched"+selection+
             " ORDER BY happened DESC,origin,seq DESC LIMIT ? OFFSET ?";
         var params=new ArrayList<>(args);
         params.add(size);
@@ -157,7 +175,7 @@ class AdminAudit {
                 if(items.isEmpty())total=rs.getLong("matched");
                 items.add(row(rs));
             }
-            if(page>1&&items.isEmpty())total=sql.queryForObject(HISTORY+"SELECT COUNT(*)"+selection,Long.class,args.toArray());
+            if(page>1&&items.isEmpty())total=sql.queryForObject(history+"SELECT COUNT(*)"+selection,Long.class,args.toArray());
             return Map.of("items",items,"total",total,"page",page,"asOf",cut);
         },params.toArray());
     }

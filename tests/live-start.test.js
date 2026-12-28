@@ -145,7 +145,11 @@ test('取消退出保持原会话，确认后只撤销当前会话，重开和�
     assert.ok(o.url.endsWith('/sessions/logout'))
     finish=()=>o.success({statusCode:200,data:{signedOut:true}})
   }
+  home.reminderId='81'
+  home.reminderAttempt={}
   const exiting=home.logout()
+  assert.equal(home.reminderId,null)
+  assert.equal(home.reminderAttempt,null)
   assert.equal(home.session,null)
   assert.equal(home.data.liveName,'')
   assert.deepEqual(home.data.roleOptions,[])
@@ -368,7 +372,7 @@ test('前台待确认提示只弹一次，拒绝请求保留当前会话，网�
   wx.showToast=()=>{}
   wx.showModal=o=>{warnings++;o.success({confirm:false})}
   wx.request=({url,success})=>{
-    if(url.endsWith('revoke-others'))reject++
+    if(url.endsWith('revoke-others')){reject++;return success({statusCode:200,data:{revoked:true}})}
     success({statusCode:200,data:{pending:true}})
   }
   await home.checkSession()
@@ -681,4 +685,73 @@ test('切回前台共用未结束的状态检查，状态不变不刷新安全�
   }
   assert.equal(responses.length,5)
   assert.deepEqual(updates,[{'security.pending':true},{'security.pending':false}])
+})
+
+test('异地登录提醒弹窗失败可重试，旧提醒不处理后来的登录请求',async t=>{
+  const {home}=runtime(t)
+  await home.startLive()
+  const prompts=[]
+  let pending=true,revokes=0
+  wx.showModal=o=>prompts.push(o)
+  wx.showToast=()=>{}
+  wx.request=({url,success})=>{
+    if(url.endsWith('revoke-others')){revokes++;return success({statusCode:200,data:{revoked:true}})}
+    success({statusCode:200,data:{pending}})
+  }
+  await home.checkSession()
+  assert.equal(prompts.length,1)
+  prompts[0].fail?.({errMsg:'fail'})
+  await home.checkSession()
+  assert.equal(prompts.length,2)
+  pending=false
+  await home.checkSession()
+  pending=true
+  await home.checkSession()
+  assert.equal(prompts.length,3)
+  prompts[1].success({confirm:true})
+  assert.equal(revokes,0)
+  prompts[2].success({confirm:true})
+  assert.equal(revokes,1)
+})
+
+test('发码取消与弹窗故障分开反馈，发码结果无法展示时不回显重置码',async t=>{
+  const {home}=runtime(t)
+  home.session='fixture'
+  home.data={campusAdmin:true,security:{current:{}}}
+  home.securityRequest={}
+  home.setData=patch=>{for(const [key,value] of Object.entries(patch))home.data.security[key.split('.')[1]]=value}
+  const prompts=[]
+  wx.showModal=o=>prompts.push(o)
+  wx.request=({success})=>success({statusCode:200,data:{code:'0000000000'}})
+  const issue=()=>home.issueResetCode({detail:{value:{personNo:'10001'}}})
+  issue()
+  await prompts.shift().success({confirm:false})
+  assert.equal(home.data.security.issueError,'')
+  issue()
+  prompts.shift().fail({errMsg:'fail'})
+  assert.match(home.data.security.issueError,/确认/)
+  issue()
+  await prompts.shift().success({confirm:true})
+  prompts.shift().fail({errMsg:'fail'})
+  assert.equal(home.data.security.issuing,false)
+  assert.match(home.data.security.issueError,/已生成/)
+  assert.doesNotMatch(home.data.security.issueError,/0000000000/)
+})
+
+test('阻止登录成功后，先前发出的状态查询不能再弹出旧请求',async t=>{
+  const {home}=runtime(t)
+  home.session='fixture'
+  home.data.signedOut=false
+  let response,prompts=0
+  wx.showToast=()=>{}
+  wx.showModal=()=>prompts++
+  wx.request=o=>{
+    if(o.url.endsWith('/status'))response=o
+    else o.success({statusCode:200,data:{revoked:true}})
+  }
+  const checking=home.checkSession()
+  await home.revokeOthers()
+  response.success({statusCode:200,data:{pending:true}})
+  await checking
+  assert.equal(prompts,0)
 })

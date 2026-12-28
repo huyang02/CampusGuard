@@ -384,6 +384,7 @@ CREATE TABLE ci_notice (
   read_at DATETIME(3) COMMENT '已读时间',
   UNIQUE(recipient_id,event_key),
   KEY ix_inbox(recipient_id,read_at,created_at),
+  KEY ix_notice_timeline(recipient_id,created_at,id),
   FOREIGN KEY(recipient_id) REFERENCES ci_account(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_cs COMMENT='个人站内通知';
 

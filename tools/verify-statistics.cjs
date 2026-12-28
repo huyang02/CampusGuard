@@ -49,6 +49,8 @@ module.exports=async function({call,run,request,m}){
     const data=await call(path)
     assert.equal(data.total,snapshot[metric])
     assert.deepEqual(data,await request(path,m))
+    const beyond=path+'&page=1000&size=100'
+    assert.deepEqual(await call(beyond),{page:1000,total:snapshot[metric],items:[]})
   }
   assert.equal((await call(tasks+'&page=2&size=1')).items[0].id,'300')
   const empty=await call(overview.replaceAll('2026-12-21','2020-01-01'))

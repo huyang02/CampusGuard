@@ -31,7 +31,7 @@ function traceId(res:Response){
 
 export async function trackedFetch(url:string,options:RequestInit){
   const res=await fetch(url,options)
-  if(!res.ok){
+  if(!res.ok&&res.status!==304){
     const id=traceId(res)
     if(id)console.info('[CampusGuard] HTTP',res.status,'traceId='+id)
   }
@@ -46,8 +46,16 @@ export async function response(route:string, options:RequestInit={}):Promise<Res
       res.status===403?'权限已变化或页面已过期，请重新加载':
       res.status===401?'登录已失效，请重新登录':
       res.status===422?'查询条件无效，请核对日期和范围':'服务暂时不可用，请稍后重试'
-    const detail=[403,404,409,422].includes(res.status)?await res.json().catch(()=>null):null
-    throw new HttpError(res.status,detail?.message||msg,traceId(res))
+    let message=msg
+    if([403,404,409,422].includes(res.status)){
+      try{
+        const detail=await res.json()
+        if(typeof detail?.message==='string'&&detail.message)message=detail.message
+      }catch{
+        if(!options.signal?.aborted)console.warn('[CampusGuard] response.invalid',res.status,traceId(res)||'-')
+      }
+    }
+    throw new HttpError(res.status,message,traceId(res))
   }
   return res
 }
@@ -65,23 +73,33 @@ export async function request<T>(route:string, options:RequestInit={}):Promise<T
   }
 }
 
-async function session(route:string, params:Record<string,string>){
-  const {token} = await request<{token:string}>('/csrf')
-  return request<void>(route,{method:'POST',headers:{'X-CSRF-TOKEN':token},body:new URLSearchParams(params)})
+async function session(route:string, params:Record<string,string>,signal:AbortSignal){
+  const {token} = await request<{token:string}>('/csrf',{signal})
+  signal.throwIfAborted()
+  return request<void>(route,{method:'POST',headers:{'X-CSRF-TOKEN':token},body:new URLSearchParams(params),signal})
+}
+
+export async function all<T extends {id:string},P extends Page<T>=Page<T>>(path:string,signal:AbortSignal,onPage?:(page:P)=>void):Promise<T[]>{
+  const rows=new Map<string,T>()
+  let total:number|undefined
+  const base=path+(path.includes('?')?'&':'?')+'size=100&page='
+  for(let page=1;;page++){
+    const data=await request<P>(base+page,{signal})
+    total??=data.total
+    if(data.page!==page||total!==data.total||!Number.isSafeInteger(total)||total<0||
+        data.items.length!==Math.min(100,total-rows.size))throw new Error('列表已变化，请刷新后重试')
+    for(const item of data.items)rows.set(item.id,item)
+    if(rows.size!==Math.min(page*100,total))throw new Error('列表已变化，请刷新后重试')
+    onPage?.(data)
+    if(total===rows.size)return [...rows.values()]
+  }
 }
 
 export const api = {
-  login:(username:string,password:string)=>session('/sessions',{username,password}),
-  logout:()=>session('/sessions/logout',{}),
-  me:()=>request<User>('/me'),
-  async areas(signal:AbortSignal){
-    const areas:Area[]=[]
-    for(let page=1;;page++){
-      const result=await request<Page<Area>>('/areas?size=100&page='+page,{signal})
-      areas.push(...result.items)
-      if(areas.length>=result.total || !result.items.length) return areas
-    }
-  },
+  login:(username:string,password:string,signal:AbortSignal)=>session('/sessions',{username,password},signal),
+  logout:(signal:AbortSignal)=>session('/sessions/logout',{},signal),
+  me:(signal:AbortSignal)=>request<User>('/me',{signal}),
+  areas:(signal:AbortSignal)=>all<Area>('/areas',signal),
   tasks:(params:URLSearchParams,signal:AbortSignal)=>request<Page<Task>>('/tasks?'+params,{signal}),
   detail:(id:string,signal:AbortSignal)=>request<Detail>('/tasks/'+encodeURIComponent(id),{signal})
 }

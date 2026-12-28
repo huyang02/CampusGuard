@@ -128,8 +128,10 @@ public class Statistics {
         try{metric=Metric.valueOf(name);}catch(IllegalArgumentException e){throw invalid();}
         var args=params(actor,area,from,to,asOf.truncatedTo(ChronoUnit.MILLIS));
         long total=sql.queryForObject(BASE+metric.count(),args,Long.class);
+        long skip=(page-1L)*size;
+        if(skip>=total)return Map.of("items",List.of(),"page",page,"total",total);
         args.put("size",size);
-        args.put("skip",(page-1L)*size);
+        args.put("skip",skip);
         args.put("entity",metric.entity);
         String parent="taskPoint".equals(metric.entity)?",CAST(parent AS CHAR) AS taskId":"";
         var rows=sql.queryForList(BASE+"SELECT :entity AS entity,CAST(id AS CHAR) AS id,LEFT(label,128) AS label"

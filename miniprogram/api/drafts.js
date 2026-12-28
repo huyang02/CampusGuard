@@ -48,6 +48,13 @@ function restoreFile(p,idx){
   try{wx.getFileSystemManager().accessSync(path)}catch(e){warn('photo.pending.read',e);return null}
   return {path,idx,localId:p.localId,requestId:p.localId,retryOnConnect:true,error:'待上传'}
 }
+// A restored thumbnail points at the private copy released after the next successful save.
+// A fresh camera thumbnail is independent and can still be opened without a download.
+function uploaded(photo,{fileId,expiresAt}){
+  if(photo.localId&&photo.path===localPath(photo.localId))delete photo.path
+  delete photo.localId
+  Object.assign(photo,{fileId,expiresAt,retryOnConnect:false,failed:false,error:''})
+}
 function storageKey(page,point){
   return page.draftOwner && page.draftOwner+':'+point.id
 }
@@ -71,7 +78,93 @@ function submissionItems(items){
   return items.map(i=>i.verdict==='normal'?{key:i.key,verdict:'normal'}:
     {key:i.key,verdict:'abnormal',note:i.note.trim(),fileIds:i.photos.map(p=>p.fileId)})
 }
-function save(page,point){
+// All keystrokes in a burst share one timer and the live point. Never copy text into a queue.
+const idleMs=300,maxWaitMs=1500
+function takeInput(page,target){
+  const pending=page.pendingNote
+  if(!pending||pending.target!==target)return
+  clearTimeout(pending.timer)
+  page.pendingNote=null
+  return pending
+}
+function flush(page){
+  const pending=takeInput(page,page.pendingNote?.target)
+  if(!pending||page.unloaded||page.gone||page.session!==pending.session||page.draftOwner!==pending.owner)return
+  return pending.commit(page,pending)
+}
+// One timer per page or work panel. The controller validates the destination again on flush.
+function queueInput(page,target,field,version,commit){
+  const old=page.pendingNote
+  const now=Date.now()
+  if(old&&old.target===target&&old.field===field&&old.version===version&&
+     old.owner===page.draftOwner&&old.session===page.session){
+    old.due=Math.min(now+idleMs,old.deadline)
+    return
+  }
+  flush(page)
+  const pending={owner:page.draftOwner,session:page.session,target,field,version,commit,
+    due:now+idleMs,deadline:now+maxWaitMs}
+  page.pendingNote=pending
+  function check(){
+    if(page.pendingNote!==pending)return
+    const wait=pending.due-Date.now()
+    if(wait>0&&wait<=maxWaitMs)pending.timer=setTimeout(check,wait)
+    else flush(page)
+  }
+  pending.timer=setTimeout(check,idleMs)
+}
+function commitNote(page,pending){
+  const point=pending.target
+  if(point.version===pending.version&&point.editable&&page.data.detail?.points.includes(point))
+    return save(page,point,pending)
+}
+function queueNote(page,point,index){
+  if(!page.draftOwner||!point.editable)return false
+  queueInput(page,point,index,point.version,commitNote)
+  if(!page.unsavedChecks?.has(point.id+':'+point.version))point.draftHint='正在保存本机草稿…'
+  return true
+}
+
+// Returning to a shift restores durable drafts from storage. Keep any work that only exists here.
+function leaveTask(page){
+  flush(page)
+  for(const point of page.data.detail?.points||[]){
+    const key=point.id+':'+point.version
+    const items=page.checks?.[key]
+    if(!items||page.unsavedChecks?.has(key)||items.some(i=>i.uploading||
+        i.photos.some(photo=>!photo.localId&&!photo.fileId)))continue
+    delete page.checks[key]
+    delete page.attempts?.[key]
+  }
+}
+
+// Compare the exact submitted fields, ignoring display state and notes on normal items.
+function matches(attempt,items){
+  const answers=attempt?.answers
+  return answers?.length===items.length&&items.every((item,index)=>{
+    const answer=answers[index]
+    if(item.key!==answer.key||item.verdict!==answer.verdict)return false
+    if(item.verdict==='normal')return true
+    return item.note.trim()===answer.note&&item.photos.length===answer.fileIds.length&&
+      item.photos.every((photo,i)=>photo.fileId===answer.fileIds[i])
+  })
+}
+function save(page,point,pending=takeInput(page,point)){
+  const result=write(page,point)
+  if(!result&&point.editable){
+    if(!page.unsavedChecks)page.unsavedChecks=new Set()
+    page.unsavedChecks.add(point.id+':'+point.version)
+  }
+  if(!pending)return result
+  const i=page.data.detail?.points.indexOf(point)
+  if(!page.unloaded&&i>=0){
+    const path='detail.points['+i+']'
+    page.setData({[path+'.items['+pending.field+'].note']:point.items[pending.field].note,
+      [path+'.draftHint']:point.draftHint})
+  }
+  return result
+}
+function write(page,point){
   const key=storageKey(page,point)
   if(!key||!point.editable||point.draftReadFailed)return
   const cacheKey=point.id+':'+point.version
@@ -82,8 +175,9 @@ function save(page,point){
         {fileId:p.fileId,expiresAt:p.expiresAt}:{localId:p.localId}),
       interrupted:i.photos.some(p=>!p.fileId&&!p.localId)
     }))
-    const attempt=page.attempts?.[point.id+':'+point.version]
-    const unchanged=attempt&&point.items.every(i=>i.verdict)&&attempt.payload===JSON.stringify(submissionItems(point.items))
+    const prior=page.attempts?.[cacheKey]
+    // The stored items already contain the complete answer set.
+    const attempt=matches(prior,point.items)?{requestId:prior.requestId,location:prior.location}:null
     const previous=wx.getStorageSync(key)
     const changed=previous&&!sameVersion(previous,point)
     if(changed){
@@ -95,7 +189,7 @@ function save(page,point){
     }
     const before=changed?[]:pendingFiles(previous)
     const after=pendingFiles({items})
-    wx.setStorageSync(key,{summary:summary(page,point),version:point.version,provisional:!!point.provisional,items,attempt:unchanged?attempt:null})
+    wx.setStorageSync(key,{summary:summary(page,point),version:point.version,provisional:!!point.provisional,items,attempt})
     page.unsavedChecks?.delete(cacheKey)
     // Commit metadata first, so a storage error never invalidates the previous draft.
     for(const id of before)if(!after.has(id))release(id)
@@ -103,13 +197,12 @@ function save(page,point){
       after.size?'草稿已存到本机 · '+after.size+' 张照片待上传':'草稿已存到本机 · 照片暂存 24 小时'
     return true
   }catch(e){
-    if(!page.unsavedChecks)page.unsavedChecks=new Set()
-    page.unsavedChecks.add(cacheKey)
     warn('draft.save',e)
     point.draftHint=unavailable
   }
 }
 function clear(page,point){
+  if(page.pendingNote?.target.id===point.id)takeInput(page,page.pendingNote.target)
   const key=storageKey(page,point)
   if(!key)return
   try{
@@ -240,8 +333,13 @@ function restore(page,point){
     })
     page.checks[cacheKey]=restored
     if(data.attempt&&!missing&&!pending){
-      page.attempts=page.attempts||{}
-      page.attempts[cacheKey]=data.attempt
+      const {requestId,location,payload}=data.attempt
+      const answers=submissionItems(restored)
+      // Older clients stored the serialized answers alongside the draft.
+      if(requestId&&(!payload||payload===JSON.stringify(answers))){
+        page.attempts=page.attempts||{}
+        page.attempts[cacheKey]={requestId,location,answers}
+      }
     }
     point.draftHint=missing?'已恢复本机草稿，请检查照片':pending?'已恢复本机草稿 · '+pending+' 张照片待上传':'已恢复本机草稿'
   }catch(e){
@@ -352,4 +450,4 @@ function readForm(id,version){
 function blockKey(page,id){
   return page.draftOwner&&page.draftOwner+':block:'+id
 }
-module.exports={archive,retryArchives,summary,submissionItems,save,clear,restore,list,keep,copy,release,restoreFile,blockKey,clearForm,readForm,saveForm,formTips}
+module.exports={queueInput,takeInput,queueNote,flush,leaveTask,matches,archive,retryArchives,summary,submissionItems,save,clear,restore,list,keep,copy,release,restoreFile,uploaded,blockKey,clearForm,readForm,saveForm,formTips}

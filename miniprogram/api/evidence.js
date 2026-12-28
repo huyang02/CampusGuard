@@ -4,16 +4,40 @@ const key=()=>Date.now()+'-'+Math.random()
 
 const files=require('./drafts')
 const {clearForm:clear}=files
-function save(page){
+function flushInput(){files.flush(this)}
+function commitText(page,pending){
+  if(page.formKey!==pending.target)return
+  if(pending.field==='note'){
+    if(!page.data.compose)return
+  }else if(page.data.operation!=='submit'||page.data.detail?.version!==pending.version)return
+  save(page,pending)
+}
+function input(page,field,value){
+  if(page.gone||page.data.writing||page.data[field]===value)return
+  if(!page.session||!page.formKey||!(page.data.compose||page.data.operation==='submit')){
+    page.setData({[field]:value,error:''})
+    return
+  }
+  page.data[field]=value
+  files.queueInput(page,page.formKey,field,page.data.detail?.version,commitText)
+  const patch={}
+  if(page.data.error)patch.error=''
+  if(page.data.formState!=='failed'&&page.data.formState!=='saving')
+    patch.formState='saving'
+  if(Object.keys(patch).length)page.setData(patch)
+}
+function save(page,editing=files.takeInput(page,page.formKey)){
   const id=page.formKey
   if(!id||page.gone||!page.session)return
   const {photos,compose,note,category,pointId,reason,detail}=page.data
   const fields=compose?{note,category,pointId}:{reason,version:detail.version}
   const formState=files.saveForm(id,fields,photos,page.pending)
-  page.setData({formState})
+  if(editing)page.setData({formState,[editing.field]:page.data[editing.field]})
+  else if(page.data.formState!==formState)page.setData({formState})
   return formState!=='failed'
 }
 function restore(page,id,locations){
+  files.flush(page)
   page.formKey=id
   page.pending=null
   const old=id&&files.readForm(id,locations?undefined:page.data.detail.version)
@@ -36,13 +60,14 @@ function discardForm(){
   wx.showModal({title:'放弃草稿？',content:'将清空本次填写的内容和照片。',confirmText:'放弃',success:r=>{
     if(!r.confirm||this.gone||this.formKey!==id||this.data.writing||this.data.uploading)return
     if(!clear(id))return this.setData({formState:'clearFailed'})
+    files.takeInput(this,id)
     this.pending=null
     this.setData({photos:[],formState:'',error:'',...(this.data.compose?{note:'',category:'',pointId:''}:{reason:''})})
   }})
 }
 module.exports={
   formTips:files.formTips,
-  save,restore,clear,discardForm,previewLocal,
+  input,flushInput,flush:files.flush,save,restore,clear,discardForm,previewLocal,
   async photo(e){
     if(!this.session||this.data.uploading||this.data.writing)return
     const {id,remove}=e.currentTarget.dataset
@@ -50,7 +75,17 @@ module.exports={
     const current=()=>!this.gone&&this.session===token&&this.formKey===form
     const photos=this.data.photos
     let photo=photos.find(p=>p.requestId===id)
-    if(remove){this.setData({photos:photos.filter(p=>p!==photo),error:''});save(this);return}
+    if((id||remove)&&!photo)return
+    if(remove){
+      this.data.photos=photos.filter(p=>p!==photo)
+      const saved=save(this)
+      if(saved===false&&(photo.localId||photo.fileId))
+        return this.setData({photos,error:'移除失败，请检查本机存储后重试'})
+      this.setData({photos:this.data.photos,error:''})
+      return
+    }
+    if(photo?.fileId)return
+    files.flush(this)
     this.setData({uploading:true,error:''})
     try{
       if(!photo){
@@ -71,8 +106,9 @@ module.exports={
         files.release(photo.localId)
         delete photo.localId
       }
-      Object.assign(photo,await upload(token,photo))
+      const result=await upload(token,photo)
       if(current()){
+        files.uploaded(photo,result)
         this.setData({photos})
         save(this)
       }

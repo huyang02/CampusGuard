@@ -1,45 +1,24 @@
 <script setup lang="ts">
-import {onUnmounted,ref,watch} from 'vue'
+import {ref,watch} from 'vue'
 import {ElButton,ElIcon} from 'element-plus'
 import {ArrowLeft,ArrowRight,FullScreen,Picture} from '@element-plus/icons-vue'
-import {trackedFetch} from './api'
+import {useOrderPhoto,type OrderPhoto} from './orderPhoto'
 
 const props=defineProps<{order:string;files:string[];title:string}>()
-const emit=defineEmits<{expired:[message:string];view:[id:string]}>()
-const index=ref(0),url=ref(''),failed=ref(false)
-let ctrl=new AbortController()
-function clear(){
-  ctrl.abort()
-  if(url.value)URL.revokeObjectURL(url.value)
-  url.value=''
-  failed.value=false
-}
-async function show(n:number){
-  clear()
+const emit=defineEmits<{expired:[message:string];view:[photo:OrderPhoto]}>()
+const index=ref(0)
+const {photo,failed,broken,show:read}=useOrderPhoto(m=>emit('expired',m))
+function show(n:number){
   index.value=n
-  const id=props.files[n]
-  if(!id)return
-  ctrl=new AbortController()
-  const signal=ctrl.signal
-  try{
-    const result=await trackedFetch('/api/admin/v1/orders/'+props.order+'/files/'+id,
-      {cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(15000)])})
-    if(signal.aborted)return
-    if([401,403].includes(result.status)){emit('expired','材料权限已变化，请重新登录');return}
-    if(!result.ok)throw Error()
-    const blob=await result.blob()
-    if(!['image/jpeg','image/png'].includes(blob.type))throw Error()
-    if(!signal.aborted)url.value=URL.createObjectURL(blob)
-  }catch{if(!signal.aborted)failed.value=true}
+  void read(props.order,props.files[n])
 }
-watch(()=>props.files,()=>show(0),{immediate:true})
-onUnmounted(clear)
+watch([()=>props.order,()=>props.files],()=>show(0),{immediate:true})
 </script>
 
 <template>
 <div class="review-photo">
-  <button v-if="url&&!failed" class="enlarge" :aria-label="'放大'+title" @click="emit('view',files[index])">
-    <img :src="url" :alt="title+' · 照片 '+(index+1)" @error="failed=true"/>
+  <button v-if="photo" class="enlarge" :aria-label="'放大'+title" @click="emit('view',photo)">
+    <img :src="photo.url" :alt="title+' · 照片 '+(index+1)" @error="broken"/>
     <ElIcon><FullScreen/></ElIcon>
   </button>
   <div v-else class="empty-photo">

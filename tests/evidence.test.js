@@ -80,6 +80,9 @@ test('上报断网照片仅同账号恢复，复用上传编号并清理副本',
   }
   await evidence.photo.call(resumed,tap({id}))
   assert.equal(files.size,0)
+  assert.equal(resumed.data.photos[0].path,undefined)
+  assert.equal(resumed.data.photos[0].localId,undefined)
+  assert.equal(resumed.data.photos[0].retryOnConnect,false)
   assert.equal(open(3).data.photos[0].fileId,'11')
   resumed.pending={requestId:'second'}
   evidence.save(resumed)
@@ -88,6 +91,43 @@ test('上报断网照片仅同账号恢复，复用上传编号并清理副本',
   evidence.clear(resumed.formKey,'second')
   assert.equal(storage.size,0)
 })
+test('整改续传遇到回执损坏和本机写入失败，重开后沿用原文件和请求号',async()=>{
+  const {files,storage}=setup()
+  const initial=open(3,1)
+  await evidence.photo.call(initial,tap({}))
+  const page=open(3,1)
+  const {requestId:id,path}=page.data.photos[0]
+  const uploads=[]
+  const receipt={status:'ready',fileId:'18',expiresAt:'2099-01-01T00:00:00Z'}
+  wx.uploadFile=o=>{
+    uploads.push([o.formData.requestId,o.filePath])
+    o.success({statusCode:200,data:JSON.stringify(uploads.length===1?{}:receipt)})
+  }
+  await evidence.photo.call(page,tap({id}))
+  assert.match(page.error,/回执/)
+  assert.equal(page.data.photos[0].path,path)
+  assert.ok(files.has(path))
+  const write=wx.setStorageSync
+  wx.setStorageSync=(key,draft)=>{
+    if(draft.photos[0].fileId)throw Error('quota')
+    write(key,draft)
+  }
+  await evidence.photo.call(page,tap({id}))
+  assert.equal(page.data.formState,'failed')
+  assert.equal(page.data.photos[0].path,undefined)
+  assert.equal(page.data.photos[0].fileId,'18')
+  assert.ok(files.has(path))
+  assert.deepEqual(storage.get(page.formKey).photos,[{localId:id}])
+  wx.setStorageSync=write
+  const resumed=open(3,1)
+  await evidence.photo.call(resumed,tap({id}))
+  await evidence.photo.call(resumed,tap({id}))
+  assert.deepEqual(uploads,Array(3).fill([id,path]))
+  assert.equal(files.size,0)
+  assert.equal(resumed.data.photos[0].path,undefined)
+  assert.equal(resumed.data.photos[0].fileId,'18')
+})
+
 test('整改换版本不复用照片，取消放弃仍保留，确认后释放文件',async()=>{
   const {files,storage}=setup()
   const page=open(3,1)
@@ -204,12 +244,60 @@ test('无法进入草稿恢复离线照片，账号隔离，原编号重传，�
   assert.equal(next.data.changeForm.photos[0].error,'待上传')
   await next.changePhoto(tap({photoid}))
   assert.equal(next.data.changeForm.photos[0].fileId,'33')
+  assert.equal(next.data.changeForm.photos[0].path,undefined)
+  assert.equal(next.data.changeForm.photos[0].localId,undefined)
+  assert.equal(next.data.changeForm.photos[0].failed,false)
   assert.equal(files.size,0)
   wx.showModal=o=>o.success({confirm:true})
   next.discardBlock()
   assert.equal(next.data.changeForm,null)
   assert.deepEqual([...storage.keys()],[check])
 })
+test('移除照片写入失败时保留原稿和页面，成功后旧重试事件不能再选图',async()=>{
+  for(const kind of ['上报','整改','无法进入']){
+    const {storage,files}=setup()
+    const block=kind==='无法进入'
+    const page=block?blockPage(7):open(7,kind==='整改'?1:undefined)
+    if(block)await page.beginChange()
+    const form=()=>block?page.data.changeForm:page.data
+    const click=(id,remove)=>block?page.changePhoto(tap({photoid:id,remove})):evidence.photo.call(page,tap({id,remove}))
+    await click()
+    const id=form().photos[0].requestId
+    const before=structuredClone(storage)
+    const write=wx.setStorageSync
+    wx.setStorageSync=()=>{throw Error('quota')}
+    await click(id,true)
+    assert.match(form().error,/移除失败/,kind)
+    assert.equal(form().photos[0].requestId,id)
+    assert.deepEqual(storage,before)
+    assert.equal(files.size,1)
+    wx.setStorageSync=write
+    await click(id,true)
+    assert.deepEqual(form().photos,[])
+    assert.equal(files.size,0)
+    await click(id)
+    assert.deepEqual(form().photos,[])
+    assert.equal(files.size,0)
+  }
+})
+
+test('拍照后直接上传保留相机缩略图，重复重试不再上传',async()=>{
+  const {files}=setup()
+  const page=open(3)
+  let count=0
+  wx.uploadFile=o=>{
+    count++
+    o.success({statusCode:200,data:JSON.stringify({status:'ready',fileId:'11',expiresAt:'2099-01-01T00:00:00Z'})})
+  }
+  await evidence.photo.call(page,tap({}))
+  const photo=page.data.photos[0]
+  assert.equal(photo.path,'/camera/path')
+  assert.equal(photo.localId,undefined)
+  assert.equal(files.size,0)
+  await evidence.photo.call(page,tap({id:photo.requestId}))
+  assert.equal(count,1)
+})
+
 test('无法进入点位版本已变化，清除旧说明及本地照片',async()=>{
   const {files,storage}=setup()
   const first=blockPage(7)
@@ -315,4 +403,137 @@ test('上报请求号无法保存时保留旧稿且不发送，恢复写入后�
   await intake.submit.call(page)
   assert.equal(sent,1)
   assert.equal(storage.get(page.formKey).pending.requestId,key)
+})
+
+function formEditor(kind){
+  if(kind==='block')return blockPage(7)
+  const original=open(7,kind==='dispatch'?3:undefined)
+  const controller=require('../miniprogram/pages/'+kind+'/controller')()
+  return {...original,...controller,data:{...original.data,operation:kind==='dispatch'?'submit':'',
+    detail:kind==='dispatch'?{id:'42',version:3}:null,pointId:'7',category:'light'}}
+}
+const enterText=(page,value)=>{
+  const event={currentTarget:{dataset:{field:'reason'}},detail:{value}}
+  if(page.editReason)page.editReason(event)
+  else page.input(event)
+}
+const mockClock=t=>t.mock.timers.enable({apis:['Date','setTimeout'],now:Date.parse('2026-12-28T00:00:00Z')})
+
+test('上报、整改、无法进入连续输入 100 字各保存一次，页面更新不携带照片或整张表单',async t=>{
+  mockClock(t)
+  for(const kind of ['intake','dispatch','block']){
+    const {storage}=setup()
+    const page=formEditor(kind)
+    if(kind==='block')await page.beginChange()
+    const form=page.data.changeForm||page.data
+    form.photos=[{requestId:'retry-1',fileId:'8',expiresAt:'2099-01-01T00:00:00Z'}]
+    if(kind==='block')Object.assign(form,{requestId:'old',payload:'old'})
+    const read=t.mock.method(wx,'getStorageSync'),write=t.mock.method(wx,'setStorageSync')
+    const paint=t.mock.method(page,'setData')
+    for(let n=1;n<=100;n++)enterText(page,'测'.repeat(n))
+    t.mock.timers.tick(299)
+    assert.equal(read.mock.callCount(),0)
+    assert.equal(write.mock.callCount(),0)
+    t.mock.timers.tick(1)
+    assert.equal(read.mock.callCount(),1)
+    assert.equal(write.mock.callCount(),1)
+    const patches=paint.mock.calls.map(call=>call.arguments[0])
+    assert.equal(patches.length,2)
+    assert.doesNotMatch(JSON.stringify(patches),/"photos"|"changeForm"|retry-1/)
+    const saved=[...storage.values()][0]
+    assert.equal(saved.note||saved.reason,'测'.repeat(100))
+    assert.equal(saved.photos[0].fileId,'8')
+    assert.equal(saved.pending,null)
+    assert.equal(page.pendingNote,null)
+    t.diagnostic(JSON.stringify({kind,bytes:patches.reduce((sum,patch)=>sum+Buffer.byteLength(JSON.stringify(patch)),0)}))
+  }
+})
+
+test('上报与整改失焦、切后台、卸载都能保存，提交重试按最新内容判断',async t=>{
+  mockClock(t)
+  for(const kind of ['intake','dispatch']){
+    const {storage}=setup()
+    const page=formEditor(kind)
+    const saved=()=>storage.get(page.formKey)
+    const field=kind==='intake'?'note':'reason'
+    for(const method of ['flushInput','onHide']){
+      enterText(page,method)
+      page[method]()
+      assert.equal(saved()[field],method)
+    }
+    const sent=[]
+    wx.request=o=>{sent.push(o.data);o.fail()}
+    page.data.photos=[{fileId:'9',expiresAt:'2099-01-01T00:00:00Z'}]
+    const submit=()=>kind==='intake'?page.submit():page.finishRound()
+    enterText(page,'提交前的修改')
+    await submit()
+    assert.equal(saved().pending.requestId,sent[0].requestId)
+    assert.equal(sent[0].note,'提交前的修改')
+    await submit()
+    assert.deepEqual(sent[1],sent[0])
+    enterText(page,'再次修改')
+    await submit()
+    assert.notEqual(sent[2].requestId,sent[0].requestId)
+    enterText(page,'卸载时仍在输入')
+    page.onUnload()
+    assert.equal(saved()[field],'卸载时仍在输入')
+    assert.equal(page.pendingNote,null)
+  }
+})
+
+test('取消登记保留草稿，主动放弃不复活，其他账号或版本不接收旧输入',async t=>{
+  mockClock(t)
+  for(const kind of ['intake','dispatch','block']){
+    const {storage}=setup()
+    wx.showModal=o=>o.success({confirm:true})
+    const page=formEditor(kind)
+    if(kind==='block'){
+      await page.beginChange()
+      enterText(page,'暂时收起')
+      page.cancelChange()
+      await page.beginChange()
+      assert.equal(page.data.changeForm.reason,'暂时收起')
+    }
+    enterText(page,'准备放弃')
+    if(kind==='block')page.discardBlock()
+    else page.discardForm()
+    t.mock.timers.tick(2000)
+    assert.equal(storage.size,0)
+    if(kind==='block')await page.beginChange()
+    enterText(page,'旧内容')
+    if(kind==='intake')page.formKey='other:report'
+    else if(kind==='dispatch')page.data.detail.version++
+    else page.data.detail.points[0].version++
+    t.mock.timers.tick(2000)
+    assert.equal(storage.size,0)
+    enterText(page,'上一会话')
+    page.session='other'
+    t.mock.timers.tick(2000)
+    assert.equal(storage.size,0)
+  }
+})
+
+test('合并写入失败保留说明、原稿及提示，恢复存储后再保存',async t=>{
+  mockClock(t)
+  for(const kind of ['intake','dispatch','block']){
+    const {storage}=setup()
+    const page=formEditor(kind)
+    if(kind==='block')await page.beginChange()
+    const text=()=>[...storage.values()].map(v=>v.note||v.reason)[0]
+    const state=()=>page.data.changeForm?.formState||page.data.formState
+    enterText(page,'可恢复的草稿')
+    t.mock.timers.tick(300)
+    const write=wx.setStorageSync
+    wx.setStorageSync=()=>{throw Error('quota')}
+    enterText(page,'未写入')
+    t.mock.timers.tick(300)
+    assert.equal(text(),'可恢复的草稿')
+    assert.equal(state(),'failed')
+    assert.equal(page.data.changeForm?.reason||page.data.note||page.data.reason,'未写入')
+    wx.setStorageSync=write
+    enterText(page,'再编辑一次')
+    t.mock.timers.tick(300)
+    assert.equal(text(),'再编辑一次')
+    assert.equal(state(),'saved')
+  }
 })

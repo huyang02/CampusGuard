@@ -110,6 +110,7 @@ test('本机写满后同版刷新保留修改和警告，再次保存成功方�
   const write=wx.setStorageSync
   wx.setStorageSync=()=>{throw Error('quota')}
   page.editCheck({currentTarget:{dataset:{idx:0}},detail:{value:'补充说明'}})
+  page.flushNote()
   const point=reopen(page)
   assert.match(point.draftHint,/仅在当前页面/)
   assert.equal(point.items[0].note,'补充说明')
@@ -218,6 +219,8 @@ test('未传照片跨重启恢复，切换账号不可见，续传保持请求�
   await page.resumeConnection()
   assert.deepEqual(sent,[[requestId,true]])
   assert.equal(files.size,0)
+  assert.equal(p.items[0].photos[0].path,undefined)
+  assert.equal(p.items[0].photos[0].localId,undefined)
   assert.equal(storage.get('mock:1:201').items[0].photos[0].fileId,'77')
 })
 test('移除照片仅清理对应文件，换版后的旧稿保留其余照片直到手动删除',async t=>{

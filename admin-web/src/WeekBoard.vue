@@ -1,30 +1,33 @@
 <script setup lang="ts">
 import {computed,ref,watch} from 'vue'
-import type {Task} from './api'
 import {DAY,iso,today,weekDays} from './planning'
-import {labels,period,place,time,tone} from './week'
+import {labels,place,tone,type WeekTask} from './week'
 
-const props=defineProps<{monday:number;tasks:Task[];selected:string}>()
+const props=defineProps<{monday:number;tasks:WeekTask[];selected:string}>()
 defineEmits<{choose:[id:string]}>()
 const expanded=ref<string[]>([])
-const days=computed(()=>{
-  const result=Array.from(weekDays,(name,i)=>({
-    name:'周'+name,date:iso(props.monday+i*DAY),slots:[[],[],[],[]] as Task[][],count:0
+const board=computed(()=>{
+  const days=Array.from(weekDays,(name,i)=>({
+    name:'周'+name,date:iso(props.monday+i*DAY),slots:[[],[],[],[]] as WeekTask[][],count:0
   }))
+  const dates=new Map(days.map(d=>[d.date,d]))
+  const positions=new Map<string,{task:WeekTask;slot:WeekTask[];hidden:boolean}>()
   for(const t of props.tasks){
-    const day=result[(Date.parse(t.serviceDate)-props.monday)/DAY]
-    const start=time(t.startAt)
-    const index=start<'12:00'?0:start<'17:00'?1:start<'21:00'?2:3
-    day.slots[index].push(t)
+    const day=dates.get(t.serviceDate)!
+    const hour=t.startHour
+    const slot=day.slots[hour<12?0:hour<17?1:hour<21?2:3]
+    positions.set(t.id,{task:t,slot,hidden:slot.length>=2})
+    slot.push(t)
     day.count++
   }
-  return result
+  return {days,positions}
 })
-const slots=computed(()=>[0,1,2,3].filter(i=>days.value.some(d=>d.slots[i].length)))
-function entries(date:string,slot:Task[]){
+const slots=computed(()=>[0,1,2,3].filter(i=>board.value.days.some(d=>d.slots[i].length)))
+const selection=computed(()=>board.value.positions.get(props.selected))
+function entries(date:string,slot:WeekTask[]){
   if(expanded.value.includes(date)||slot.length<=2)return slot
-  const selected=slot.slice(2).find(t=>t.id===props.selected)
-  return selected?[slot[0],selected]:slot.slice(0,2)
+  const current=selection.value
+  return current?.hidden&&current.slot===slot?[slot[0],current.task]:slot.slice(0,2)
 }
 function showDay(date:string){
   if(!expanded.value.includes(date))expanded.value.push(date)
@@ -32,17 +35,16 @@ function showDay(date:string){
 function collapse(date:string){
   expanded.value=expanded.value.filter(d=>d!==date)
 }
-function hiddenSelection(day:{slots:Task[][]}){
-  return day.slots.some(slot=>slot.slice(2).some(t=>t.id===props.selected))
-}
-watch(()=>props.selected,()=>{
-  for(const day of days.value)if(hiddenSelection(day))showDay(day.date)
+watch(selection,current=>{
+  if(current?.hidden)showDay(current.task.serviceDate)
 },{immediate:true})
 </script>
 
 <template>
 <div class="week-board" :style="{'--tracks':slots.length+1}">
-  <section class="day" v-for="day in days" :key="day.date" :class="{today:day.date===today()}" :aria-label="day.date">
+  <section class="day" v-for="day in board.days" :key="day.date"
+    v-memo="[day,expanded.includes(day.date),selection?.task.serviceDate===day.date?selected:'',day.date===today()]"
+    :class="{today:day.date===today()}" :aria-label="day.date">
     <div class="date">
       <span>{{day.name}}{{day.date===today()?' · 今天':''}}</span>
       <b :aria-current="day.date===today()?'date':undefined">{{day.date.slice(-2)}}</b>
@@ -53,7 +55,7 @@ watch(()=>props.selected,()=>{
         :class="[tone(t),{selected:t.id===selected}]" :aria-pressed="t.id===selected"
         :title="[place(t),t.routeName||t.shiftKey,t.assigneeNames?.join('、'),'#'+t.id].filter(Boolean).join(' · ')"
         @click="$emit('choose',t.id)">
-        <span class="hours">{{period(t)}}</span>
+        <span class="hours">{{t.hours}}</span>
         <b>{{place(t)}}</b>
         <span class="team">{{t.assigneeNames?.join('、')||'查看详情'}}</span>
         <span class="shift-state"><i/>{{labels[tone(t)]}}<strong v-if="t.status!=='cancelled'">{{t.checked}}/{{t.total}}</strong></span>

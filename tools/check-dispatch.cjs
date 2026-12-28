@@ -1,5 +1,6 @@
 const {chromium}=require('../.vendor/browser/node_modules/playwright-core')
 const assert=require('node:assert/strict')
+const checkDraftInput=require('./check-draft-input.cjs')
 const path=require('node:path')
 const {pathToFileURL}=require('node:url')
 
@@ -236,7 +237,7 @@ async function run(){
       for(const decision of ['return','approve']){
         await tap('finishRound')
         await wait('请填写整改说明')
-        await p.locator('textarea:visible').fill('已清理楼道')
+        await checkDraftInput(p,'已清理楼道',':repair:42','reason')
         await wait('继续填写时，在本机打开「我的 → 我的工单 → 待整改」，选择这张工单。')
         await tap('photo')
         await wait('已上传')

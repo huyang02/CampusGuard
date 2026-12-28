@@ -154,11 +154,12 @@ async function authenticate(route,input,active=()=>true){
       title:'账号已有登录',
       content:'可能是其他设备或本机上次登录。继续将退出原会话，未提交的草稿不会同步到本机。请确认是本人操作。',
       confirmText:'继续登录',cancelText:'取消',
-      success:r=>resolve(r.confirm),fail:()=>resolve(false)
-    }))
+      success:r=>resolve(!!r.confirm),fail:failure=>{warn('session.confirm',failure);resolve(null)}
+    })).catch(failure=>{warn('session.confirm',failure);return null})
     if(!confirm||!active()){
       // The challenge also expires server-side when the network is unavailable.
       request('/sessions/cancel',null,{challenge:err.challenge}).catch(e=>warn('session.cancel',e))
+      if(confirm===null)throw new Error('未能打开登录确认窗口，本次未接管，请重试')
       throw Object.assign(new Error('已取消登录，原会话仍然有效'),{code:'LOGIN_CANCELLED'})
     }
     return request('/sessions/confirm',null,{challenge:err.challenge})
@@ -197,23 +198,81 @@ async function childSession(forceLogin=false,embedded=false) {
   }
   return auth
 }
-async function previewPhoto(id,token,visible){
-  const {url}=await request('/attachments/'+id,token)
-  if(!visible())return
-  // Never forward a session to a different host supplied by a response.
-  const prefix=base()+'/attachments/'+id+'/image/'
-  if(!url.startsWith(prefix)||!/^[-a-f0-9]{36}$/.test(url.slice(prefix.length)))
-    throw new Error('照片服务地址与接口不一致')
-  const path=await new Promise((resolve,reject)=>wx.downloadFile({
-    url,header:headers(token),timeout:preview?30000:15000,
-    success:r=>r.statusCode===200?resolve(r.tempFilePath):
-      reject(Object.assign(new Error('预览已失效，请重试'),{statusCode:r.statusCode,download:true,traceId:failureTrace(r.header,r.statusCode)})),
-    fail:()=>reject(new Error('下载失败，请重试'))
-  }))
-  if(visible())wx.previewImage({current:path,urls:[path],fail:()=>wx.showToast({title:'无法打开照片',icon:'none'})})
+// Preview URLs and bytes are private. Authorize every open and hold at most one temporary file per view.
+const previews=new WeakMap()
+function removePreview(path){
+  if(!path||!wx.getFileSystemManager)return
+  const fail=e=>warn('photo.preview.remove',e)
+  try{wx.getFileSystemManager().unlink({filePath:path,fail})}catch(e){fail(e)}
+}
+function releasePreview(owner,hide=false){
+  const state=previews.get(owner)
+  // Opening the native viewer can itself hide the page.
+  if(!state||(hide&&state.open))return
+  previews.delete(owner)
+  state.cancel?.()
+  removePreview(state.path)
+}
+async function previewPhoto(id,token,visible,owner){
+  if(owner)releasePreview(owner)
+  const state={}
+  if(owner)previews.set(owner,state)
+  const active=()=>!owner||previews.get(owner)===state
+  try{
+    const {url}=await request('/attachments/'+id,token)
+    if(!active()||!visible())return
+    // Never forward a session to a different host supplied by a response.
+    const prefix=base()+'/attachments/'+id+'/image/'
+    if(typeof url!=='string'||!url.startsWith(prefix)||!/^[-a-f0-9]{36}$/.test(url.slice(prefix.length)))
+      throw new Error('照片服务地址与接口不一致')
+    await new Promise((resolve,reject)=>{
+      const fail=e=>{
+        if(active())warn('photo.preview.download',e)
+        reject(new Error('下载失败，请重试'))
+      }
+      const options={
+        url,header:headers(token),timeout:preview?30000:15000,
+        success:r=>{
+          if(!active()||r.statusCode!==200||!r.tempFilePath){
+            removePreview(r.tempFilePath)
+            if(!active())return resolve()
+            return reject(Object.assign(new Error('预览已失效，请重试'),{statusCode:r.statusCode,download:true,traceId:failureTrace(r.header,r.statusCode)}))
+          }
+          state.path=r.tempFilePath
+          resolve()
+        },
+        fail
+      }
+      let task
+      try{task=wx.downloadFile(options)}catch(e){return fail(e)}
+      state.cancel=()=>{
+        resolve()
+        try{task?.abort?.()}catch(e){warn('photo.preview.abort',e)}
+      }
+    })
+    state.cancel=null
+    if(!active()||!visible())return
+    state.open=true
+    const fail=e=>{
+      if(!active())return
+      warn('photo.preview.open',e)
+      if(owner)releasePreview(owner)
+      else removePreview(state.path)
+      if(visible())wx.showToast({title:'无法打开照片',icon:'none'})
+    }
+    try{wx.previewImage({current:state.path,urls:[state.path],fail})}catch(e){fail(e)}
+  }catch(err){
+    state.open=false
+    if(active())throw err
+  }finally{
+    if(active()&&!state.open){
+      if(owner)previews.delete(owner)
+      removePreview(state.path)
+    }
+  }
 }
 function storageOwner(id){
   const deployment=preview&&/^[a-f0-9]{32}$/.test(preview.deployment)?'preview-'+preview.deployment:base()
   return id?'campus:live:v1:'+deployment+':'+id:null
 }
-module.exports={loginState,resume,saveLogin:cache.save,authenticate,storageOwner,get base(){return base()},configurePreview,request,upload,login,childSession,previewPhoto,signedOut,markSignedOut}
+module.exports={loginState,resume,saveLogin:cache.save,authenticate,storageOwner,get base(){return base()},configurePreview,request,upload,login,childSession,previewPhoto,releasePreview,signedOut,markSignedOut}

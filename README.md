@@ -70,11 +70,13 @@
 
 ## 开发与测试
 
+[代码质量复查与回归](docs/33-代码质量复查与回归.md)记录登录提醒、跨标签页、分页和消息索引的复测方法。安装管理端开发依赖后，可在仓库根目录运行 `node tools/check-source-quality.cjs`。已有数据库可按[消息索引说明](server/README.md#个人消息中心)单独升级。
+
 使用 Node.js 22。修改页面后运行 `node tools/build-preview.cjs` 重新生成离线预览，仅用于当前页面使用的 WXML 子集。浏览器验收使用本机 Chrome 和 `npm install --prefix .vendor/browser playwright-core`，运行 `node tools/workflow.cjs`。
 
 运行 `node tools/check-route.cjs` 可在 Chrome 中复测联调入口的路线与检查表。脚本使用模拟班次和微信接口，检查 320、375、430 CSS 像素下的实际内容宽度、横向溢出和表单操作。微信真机上的相机、键盘及安全区需单独验收。
 
-在项目根目录运行 `node --test tests/inspection.test.js tests/live-checks.test.js tests/live-start.test.js tests/dashboard.test.js`。岗位表盘和未读提示可用 `node tools/check-account.cjs`、`node tools/check-inbox.cjs` 在重建预览后复测。组件库已预留，需恢复依赖时在 miniprogram 内运行 `npm ci`。
+在项目根目录运行 `node --test tests/inspection.test.js tests/live-checks.test.js tests/live-start.test.js tests/dashboard.test.js`。岗位表盘和未读提示可用 `node tools/check-account.cjs`、`node tools/check-inbox.cjs` 在重建预览后复测。小程序使用原生组件和仓库内的样式，当前无需安装 npm 组件库。TDesign Icons 的图标许可保留在 [styles](miniprogram/styles/TDESIGN-LICENSE.txt)。
 
 工程参考 [TDesign Starter](https://github.com/TDesignOteam/tdesign-miniprogram-starter/tree/80142f36468c0499a8d0f69b1e7f0c8c695b8662)，原样保留 utils/util.js 用于时间格式化，见 [MIT 许可](docs/TDesign-Starter-LICENSE)。业务页面与本地数据逻辑独立实现。原始模板和独立编译工具保存在本地 .vendor 目录，不参与小程序打包。
 

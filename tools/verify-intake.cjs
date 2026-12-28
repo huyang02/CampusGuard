@@ -18,6 +18,11 @@ module.exports=async function verifyIntake({url,run,request,call,student}){
   const a=await submit('入口处照明故障'),b=await submit('同一盏灯未亮'),c=await submit('需补充具体位置')
   const outside={id:run("INSERT INTO ci_report(reporter_id,source,point_id,category,note) VALUES(8,'student',201,'W4','outside'); SELECT LAST_INSERT_ID()"),version:0,fileIds:a.fileIds}
   const path=r=>'/reports/'+r.id
+  async function checkListDetail(r){
+    const list=await call('/reports?id='+r.id)
+    assert.equal(list.total,1)
+    assert.deepEqual(list.items,[await call(path(r))])
+  }
   const photo=r=>path(r)+'/files/'+r.fileIds[0]
   const post=(r,action,params={},status=200)=>call(path(r)+'/'+action,status,{requestId:randomUUID(),version:r.version,...params})
   await call('/reports',403)
@@ -38,6 +43,7 @@ module.exports=async function verifyIntake({url,run,request,call,student}){
   await post(outside,'accept',{},403)
   run("DELETE FROM ci_report WHERE point_id=201 AND id="+outside.id)
   await call('/reports?status=nope',422)
+  await checkListDetail(a)
   assert.equal((await call('/reports?status=pending&size=1')).items.length,1)
   await call(path(b)+'/files/'+a.fileIds[0],404)
   const file=await call(photo(a))
@@ -64,6 +70,7 @@ module.exports=async function verifyIntake({url,run,request,call,student}){
   await post(c,'reject',{reason:'请说明位置'})
   assert.equal((await request(path(c),student)).publicReply,'请说明位置')
   assert.equal((await call('/reports?status=invalid&id='+c.id)).total,1)
+  for(const item of [a,b,c])await checkListDetail(item)
   if(process.argv.includes('--web-browser')){
     for(const width of [390,1024,1440])await submit('现场照明异常 '+width)
   }

@@ -25,6 +25,26 @@ module.exports=async function({call,run}){
   assert.equal(missed.taskPointId,'3003')
   assert.equal(missed.actorId,undefined)
   assert.ok(task.items.some(x=>x.action==='inspect'))
+  // Every single-kind projection must agree with the combined history at one cutoff.
+  async function collect(kind){
+    const entries=[]
+    for(let page=1;;page++){
+      const data=await call('/audit?size=100&page='+page+at+(kind?'&kind='+kind:''))
+      assert.equal(data.asOf,history.asOf)
+      entries.push(...data.items)
+      if(entries.length===data.total)return entries
+      assert.ok(data.items.length&&entries.length<data.total)
+    }
+  }
+  const all=await collect()
+  const kinds=new Set(all.map(e=>e.kind))
+  assert.equal(kinds.size,10)
+  for(const kind of kinds){
+    const selected=await collect(kind)
+    const expected=all.filter(e=>e.kind===kind)
+    assert.equal(selected.length,expected.length,kind)
+    assert.ok(require('node:util').isDeepStrictEqual(selected,expected),'history differs for '+kind)
+  }
   for(const k of ['plan','area','point','route','template','report','binding','person']){
     const data=await call('/audit?kind='+k+'&size=100')
     assert.ok(data.total>0,k)

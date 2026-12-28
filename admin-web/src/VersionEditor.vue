@@ -1,19 +1,57 @@
 <script setup lang="ts">
-import {computed,onUnmounted,ref,watch} from 'vue'
-import {ElButton} from 'element-plus'
-import {mutation,problem,within,type Stop,type Route} from './planning'
-import {areaName,placeName,standardName,entries,changes,type Library,type Mode,type Line,type Revision,type Definition,type Check} from './standards'
+import {computed,onUnmounted,ref,watch,shallowRef} from 'vue'
+import {ElButton,ElSelectV2} from 'element-plus'
+import 'element-plus/es/components/select-v2/style/css'
+import {all,mutation,problem,within,type Place,type Stop,type Route} from './planning'
+import {areaName,placeName,standardName,entries,changes,type Library,type Labels,type Reference,type Mode,type Line,type Revision,type Definition,type Check} from './standards'
 
-const props=defineProps<{lib:Library;mode:Mode;base?:Route|Definition;source?:Line|Revision}>()
+const props=defineProps<{lib:Library;labels:Labels;mode:Mode;base?:Route|Definition;source?:Line|Revision}>()
 const emit=defineEmits<{saved:[id:string,message:string];close:[];expired:[message:string]}>()
 const areaId=ref(props.base?.areaId||props.lib.areas[0]?.id||'')
 const name=ref(props.base?.name||''),reason=ref('')
 const items=ref<Check[]>([]),points=ref<Stop[]>([])
 const saving=ref(false),preview=ref(false),error=ref('')
 const send=mutation(),life=new AbortController()
-const scope=computed(()=>within(props.lib.areas,areaId.value))
-const places=computed(()=>props.lib.places.filter(p=>p.enabled&&scope.value.has(p.areaId)))
-const versions=computed(()=>props.lib.versions.filter(v=>props.lib.templates.some(t=>t.id===v.templateId&&scope.value.has(t.areaId))))
+type Option={value:string;label:string}
+type Source={templates:Definition[];versions:Reference[]}
+let catalog:Source|undefined,loading:AbortController|undefined
+const reading=ref(false),readError=ref('')
+const places=shallowRef<Option[]>([]),versions=shallowRef<Option[]>([])
+const choices=computed<Labels>(()=>({
+  places:new Map(places.value.map(p=>[p.value,p.label])),
+  standards:new Map(versions.value.map(v=>[v.value,v.label]))
+}))
+async function candidates(){
+  loading?.abort()
+  const current=loading=new AbortController()
+  const {signal}=current
+  reading.value=true
+  readError.value=error.value=''
+  places.value=[]
+  versions.value=[]
+  try{
+    const [rows,templates,revisions]=await Promise.all([
+      all<Place>('/points?enabled=true&areaId='+areaId.value,signal),
+      catalog?.templates??all<Definition>('/templates',signal),
+      catalog?.versions??all<Reference>('/template-versions',signal)])
+    if(signal.aborted)return
+    catalog={templates,versions:revisions}
+    const scope=within(props.lib.areas,areaId.value)
+    const names=new Map(templates.filter(t=>scope.has(t.areaId)).map(t=>[t.id,t.name]))
+    places.value=rows.filter(p=>p.enabled&&scope.has(p.areaId)).map(p=>({value:p.id,label:placeName(props.lib,p)}))
+    versions.value=revisions.filter(v=>names.has(v.templateId)).map(v=>({
+      value:v.id,label:standardName(v.id,names.get(v.templateId)!,v.revision)
+    }))
+    for(const point of points.value){
+      if(!choices.value.places.has(point.pointId))point.pointId=''
+      if(!choices.value.standards.has(point.templateVersionId))point.templateVersionId=''
+    }
+  }catch(e){
+    if(signal.aborted)return
+    current.abort()
+    readError.value=problem(e,m=>emit('expired',m))
+  }finally{if(loading===current)reading.value=false}
+}
 const action={template:'创建模板',check:'发布标准',route:'发布路线',retire:'停用路线'}
 const rows=computed(()=>props.mode==='check'?items.value:points.value)
 function add(){
@@ -24,21 +62,16 @@ function add(){
 if(props.source&&'items' in props.source)items.value=props.source.items.map(c=>({...c}))
 if(props.source&&'points' in props.source)points.value=props.source.points.map(p=>({...p}))
 if((props.mode==='check'||props.mode==='route')&&!rows.value.length)add()
-watch(areaId,()=>{
-  for(const p of points.value){
-    if(!places.value.some(q=>q.id===p.pointId))p.pointId=''
-    if(!versions.value.some(v=>v.id===p.templateVersionId))p.templateVersionId=''
-  }
-})
+if(props.mode==='route')watch(areaId,candidates,{immediate:true})
 function move(i:number,step:number){
   function swap<T>(array:T[]){const [row]=array.splice(i,1);array.splice(i+step,0,row)}
   if(props.mode==='check')swap(items.value)
   else swap(points.value)
 }
-const next=computed(()=>entries(props.lib,props.mode==='check'?
+const next=computed(()=>entries(choices.value,props.mode==='check'?
   {id:'',revision:0,items:items.value}:{id:'',revision:0,name:name.value,points:points.value}))
 const diff=computed(()=>{
-  const list=changes(entries(props.lib,props.source),next.value)
+  const list=changes(entries(props.labels,props.source),next.value)
   if(props.mode==='route'&&props.base&&name.value!==props.base.name)
     list.unshift('路线名称 · '+props.base.name+' → '+name.value)
   return list
@@ -56,16 +89,17 @@ function verify(){
     if(items.value.some(c=>!c.key||!c.name||!c.category||!c.standard))return '请填写完整的检查项'
   }
   if(props.mode==='route'){
+    if(points.value.some(p=>!p.pointId||!p.templateVersionId))return '请为每一站选择启用点位和已发布的标准版本'
     const ids=new Set(points.value.map(p=>p.pointId))
     if(ids.size!==points.value.length)return '同一路线不能重复选择点位'
-    if(points.value.some(p=>!places.value.some(q=>q.id===p.pointId)||!versions.value.some(v=>v.id===p.templateVersionId)))
+    if(points.value.some(p=>!choices.value.places.has(p.pointId)||!choices.value.standards.has(p.templateVersionId)))
       return '请重新选择停用、缺失或超出区域的点位及标准'
   }
   if((props.mode==='check'||props.mode==='route')&&!diff.value.length)return '内容没有变化，无需发布'
   return ''
 }
 async function submit(){
-  if(saving.value)return
+  if(saving.value||reading.value||readError.value)return
   error.value=verify()
   if(error.value)return
   if(!preview.value){preview.value=true;return}
@@ -88,7 +122,7 @@ async function submit(){
   }catch(e){if(!life.signal.aborted)error.value=problem(e,m=>emit('expired',m))}
   finally{saving.value=false}
 }
-onUnmounted(()=>life.abort())
+onUnmounted(()=>{loading?.abort();life.abort()})
 </script>
 
 <template>
@@ -118,6 +152,9 @@ onUnmounted(()=>life.abort())
     <template v-if="mode==='route'||mode==='check'">
       <p v-if="mode==='route'">每站选择一个点位和固定的标准版本。改版时可保留原版本或手动更新。</p>
       <p v-else>同一检查项沿用原编号，方便核对改动。异常照片要求为 1 至 6 张。</p>
+      <p v-if="reading" role="status">正在读取可选点位和标准版本…</p>
+      <p v-if="readError" role="alert" class="error">{{readError}} <ElButton text @click="candidates">重试读取</ElButton></p>
+      <p v-else-if="mode==='route'&&!reading&&(!places.length||!versions.length)" class="error">当前区域缺少{{!places.length?'启用点位':'已发布的标准版本'}}，请切换区域或补齐后重试。</p>
       <section v-for="(_,i) in rows" :key="i" class="edit-row">
         <div class="actions">
           <b>第 {{i+1}} {{mode==='check'?'项':'站'}}</b>
@@ -132,15 +169,23 @@ onUnmounted(()=>life.abort())
           <label>最少异常照片<input type="number" min="1" max="6" required v-model.number="items[i].minAbnormalPhotos"/></label>
           <label class="wide">检查标准<textarea required maxlength="500" v-model.trim="items[i].standard"/></label>
         </div>
-        <div v-else class="fields">
-          <label>巡检点位<select v-model="points[i].pointId" required>
-            <option value="" disabled>请选择启用的点位</option>
-            <option v-for="p in places" :key="p.id" :value="p.id">{{placeName(lib,p.id)}}</option>
-          </select></label>
-          <label>标准版本<select v-model="points[i].templateVersionId" required>
-            <option value="" disabled>请选择已发布的版本</option>
-            <option v-for="v in versions" :key="v.id" :value="v.id">{{standardName(lib,v.id)}}</option>
-          </select></label>
+        <div v-else-if="!reading&&!readError" class="fields">
+          <label>巡检点位
+            <ElSelectV2 v-if="places.length>100" v-model="points[i].pointId" :options="places" filterable :persistent="false"
+              aria-label="巡检点位" placeholder="搜索位置、名称或编码" no-match-text="没有匹配的点位"/>
+            <select v-else v-model="points[i].pointId" required>
+              <option value="" disabled>请选择启用的点位</option>
+              <option v-for="p in places" :key="p.value" :value="p.value">{{p.label}}</option>
+            </select>
+          </label>
+          <label>标准版本
+            <ElSelectV2 v-if="versions.length>100" v-model="points[i].templateVersionId" :options="versions" filterable :persistent="false"
+              aria-label="标准版本" placeholder="搜索标准或版本" no-match-text="没有匹配的版本"/>
+            <select v-else v-model="points[i].templateVersionId" required>
+              <option value="" disabled>请选择已发布的版本</option>
+              <option v-for="v in versions" :key="v.value" :value="v.value">{{v.label}}</option>
+            </select>
+          </label>
         </div>
       </section>
       <ElButton :disabled="rows.length>=100" @click="add">{{mode==='check'?'添加检查项':'添加站点'}}</ElButton>
@@ -149,7 +194,7 @@ onUnmounted(()=>life.abort())
   <p v-if="error" class="error" role="alert">{{error}}</p>
   <div class="actions confirm">
     <ElButton v-if="preview" :disabled="saving" @click="preview=false;error=''">返回修改</ElButton>
-    <ElButton native-type="submit" type="primary" :loading="saving">{{preview?'确认'+action[mode]:'核对内容'}}</ElButton>
+    <ElButton native-type="submit" type="primary" :loading="saving" :disabled="reading||!!readError">{{preview?'确认'+action[mode]:'核对内容'}}</ElButton>
   </div>
 </form>
 </template>

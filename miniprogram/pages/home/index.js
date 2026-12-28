@@ -21,14 +21,14 @@ Page({
     }
     this.setData({tab:Number(q.tab)||0})
   },
-  onHide(){this.stopSessionWatch()},
   onShow(){
     if(!this.data.live)return this.refresh()
     this.watchSession()
     const entered=wx.getEnterOptionsSync?.().query?.reminder
-    if(entered&&entered!==this.lastReminder&&/^[1-9][0-9]{0,18}$/.test(entered)){
+    // A failed lookup keeps its ID. A completed or denied lookup must not reopen on show.
+    if(entered&&(entered!==this.lastReminder||entered===this.reminderId)&&/^[1-9][0-9]{0,18}$/.test(entered)){
       this.lastReminder=this.reminderId=entered
-      if(!this.data.detail&&!this.data.workNested&&!this.data.submitting&&!this.data.security)return this.followReminder()
+      return this.followReminder()
     }
     if(this.data.inboxOpen&&!this.data.workTarget)return this.refreshInbox()
   },

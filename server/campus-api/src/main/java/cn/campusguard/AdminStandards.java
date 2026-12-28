@@ -83,9 +83,10 @@ class AdminStandards {
 
     @GetMapping("/routes/{id}/versions")
     public Object routeVersions(@AuthenticationPrincipal Identity who,HttpSession session,@PathVariable long id,
+            @RequestParam(defaultValue="false") boolean withLabels,
             @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="100") int size){
         long user=require(who,session,null);
-        return queries.routeVersions(user,id,page,size);
+        return queries.routeVersions(user,id,page,size,withLabels);
     }
 
     @GetMapping("/template-versions")

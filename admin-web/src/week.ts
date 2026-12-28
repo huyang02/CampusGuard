@@ -3,10 +3,17 @@ import {DAY,iso} from './planning'
 
 export const states={pending:'待巡检',in_progress:'进行中',completed:'已完成',cancelled:'已取消'}
 export const labels={...states,late:'已逾期'}
-export const time=(stamp:string)=>new Date(Date.parse(stamp)+8*3600000).toISOString().slice(11,16)
-export function period(task:Task){
-  const next=iso(Date.parse(task.dueAt)+8*3600000)!==task.serviceDate
-  return time(task.startAt)+' – '+(next?'次日 ':'')+time(task.dueAt)
+const beijing=(ms:number)=>new Date(ms+8*3600000).toISOString()
+export function period(task:Task,start=beijing(Date.parse(task.startAt))){
+  const end=beijing(Date.parse(task.dueAt))
+  const next=end.slice(0,10)!==task.serviceDate
+  return start.slice(11,16)+' – '+(next?'次日 ':'')+end.slice(11,16)
+}
+export type WeekTask=Task & {startMs:number;startHour:number;hours:string}
+function weekTask(task:Task):WeekTask{
+  const startMs=Date.parse(task.startAt)
+  const start=beijing(startMs)
+  return {...task,startMs,startHour:Number(start.slice(11,13)),hours:period(task,start)}
 }
 export function tone(task:Task){
   if(task.status==='cancelled'||task.status==='completed')return task.status
@@ -54,8 +61,8 @@ export async function readWeek(filters:URLSearchParams,signal:AbortSignal){
       if(data.page!==page||data.total!==expected||data.items.length!==Math.min(limit,expected-(page-1)*limit))break
       for(const task of data.items)found.set(task.id,task)
       if(found.size!==Math.min(expected,page*limit))break
-      if(found.size===expected)return [...found.values()].sort((a,b)=>
-        Date.parse(a.startAt)-Date.parse(b.startAt)||a.id.length-b.id.length||a.id.localeCompare(b.id))
+      if(found.size===expected)return Array.from(found.values(),weekTask).sort((a,b)=>
+        a.startMs-b.startMs||a.id.length-b.id.length||a.id.localeCompare(b.id))
     }
   }
   throw new HttpError(409,'班次在读取期间发生变化，请重新读取')

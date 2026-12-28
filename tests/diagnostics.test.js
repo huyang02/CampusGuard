@@ -105,3 +105,27 @@ test('绑定组织接口保留数组契约，写入回执拒绝数组',async t=>
   assert.equal((await transport.request('/bindings/organizations','token'))[0].id,'2')
   await assert.rejects(transport.request('/reports','token',{}),{code:'RECEIPT_UNCONFIRMED'})
 })
+
+test('登录确认框故障不冒充用户取消，释放本次请求并隐藏微信原始错误',async t=>{
+  const logs=capture(t),calls=[]
+  wx.request=o=>{
+    const action=o.url.split('/').pop()
+    calls.push(action)
+    if(action==='cancel')return o.success({statusCode:200,data:{cancelled:true}})
+    o.success({statusCode:409,data:{code:'SESSION_ACTIVE',challenge:'private'}})
+  }
+  for(const sync of [true,false]){
+    wx.showModal=o=>{if(sync)throw new Error('private');o.fail({errMsg:'private'})}
+    await assert.rejects(transport.authenticate('/sessions/wechat',{}),/未能打开登录确认窗口/)
+  }
+  assert.deepEqual(calls,['wechat','cancel','wechat','cancel'])
+  assert.deepEqual(logs,[['[CampusGuard]','session.confirm','failed']])
+})
+
+test('重置码、阻止登录和安全状态的无效回执不能报成功',async t=>{
+  capture(t)
+  wx.request=o=>o.success({statusCode:200,data:{code:'invalid',revoked:false,pending:1}})
+  for(const route of ['/accounts/reset-code','/sessions/revoke-others','/sessions/status']){
+    await assert.rejects(transport.request(route,'fixture',route.endsWith('status')?null:{}),{code:'RECEIPT_UNCONFIRMED'})
+  }
+})

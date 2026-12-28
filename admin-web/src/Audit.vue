@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed,nextTick,onMounted,onUnmounted,ref} from 'vue'
+import {computed,nextTick,onMounted,onUnmounted,ref,shallowRef} from 'vue'
 import {ElButton,ElIcon} from 'element-plus'
 import {ArrowLeft,ArrowRight,Calendar,Document,Location,Search,User,Lock} from '@element-plus/icons-vue'
 import {HttpError,request,type Page} from './api'
@@ -44,11 +44,14 @@ const subject=(e:Entry)=>kinds[e.kind]+' '+(e.code||'#'+e.objectId)
 const actor=(e:Entry)=>e.actorId?'账号 #'+e.actorId:'系统自动'
 const defaults:Filters={kind:'',number:'',from:'',to:''}
 const form=ref({...defaults}),applied=ref({...defaults})
-const entries=ref<Entry[]>([]),chosen=ref<Entry>()
+type DisplayEntry=Entry & {stamp:string}
+const entries=shallowRef<DisplayEntry[]>([]),chosen=shallowRef<DisplayEntry>()
+const retry=shallowRef<()=>void>()
 const asOf=ref(''),page=ref(1),size=8,total=ref(0)
+const cutoffLabel=computed(()=>asOf.value?stamp(asOf.value):'')
 const pages=computed(()=>Math.ceil(total.value/size))
 const busy=ref(false),error=ref(''),details=ref<HTMLElement>(),list=ref<HTMLElement>()
-const previous=ref<{filter:Filters;asOf:string;page:number;id:string}>()
+const previous=shallowRef<{filter:Filters;asOf:string;page:number;id:string}>()
 let ctrl=new AbortController()
 onUnmounted(()=>ctrl.abort())
 function search(reset=false){
@@ -57,17 +60,18 @@ function search(reset=false){
   void load({...form.value,number:form.value.number.trim()},1)
 }
 function related(entry:Entry){
+  if(busy.value)return
   previous.value={filter:applied.value,asOf:asOf.value,page:page.value,id:entry.id}
   void load({...defaults,kind:entry.kind,number:entry.objectId},1,asOf.value)
   list.value?.scrollIntoView({block:'start'})
 }
 function restore(){
   const old=previous.value
-  if(!old)return
+  if(!old||busy.value)return
   previous.value=undefined
   void load(old.filter,old.page,old.asOf,old.id)
 }
-function select(entry:Entry){
+function select(entry:DisplayEntry){
   chosen.value=entry
   if(window.matchMedia('(max-width: 850px)').matches){
     details.value?.focus({preventScroll:true})
@@ -77,18 +81,21 @@ function select(entry:Entry){
 function focusRow(){
   list.value?.querySelector<HTMLButtonElement>('[aria-pressed=true]')?.focus()
 }
-async function load(filter:Filters,n:number,cut='',id=''){
+async function load(filter:Filters,n:number,cut='',id='',paging=false):Promise<void>{
   ctrl.abort()
   ctrl=new AbortController()
-  const signal=ctrl.signal
-  applied.value=filter
+  const {signal}=ctrl
   form.value={...filter}
-  entries.value=[]
-  total.value=0
-  chosen.value=undefined
-  page.value=n
-  asOf.value=cut
+  if(!paging){
+    applied.value=filter
+    entries.value=[]
+    total.value=0
+    chosen.value=undefined
+    page.value=n
+    asOf.value=cut
+  }
   error.value=''
+  retry.value=undefined
   busy.value=true
   try{
     if(filter.from&&filter.to&&filter.from>filter.to){error.value='结束日期不能早于开始日期';return}
@@ -97,17 +104,32 @@ async function load(filter:Filters,n:number,cut='',id=''){
     if(cut)params.set('asOf',cut)
     const data=await request<Page<Entry>&{asOf:string}>('/audit?'+params,{signal})
     if(signal.aborted)return
-    if(!data.items.length&&data.total>0&&n>1)return load(filter,1,cut)
-    entries.value=data.items
+    if(data.page!==n||(cut&&Date.parse(data.asOf)!==Date.parse(cut)))throw Error()
+    if(!data.items.length&&n>1&&data.total<=(n-1)*size)
+      return load(filter,Math.max(1,Math.ceil(data.total/size)),data.asOf,id,paging)
+    if(data.items.length!==Math.min(size,data.total-(n-1)*size))throw Error()
+    const rows=data.items.map(e=>({...e,stamp:stamp(e.at)}))
+    entries.value=rows
+    page.value=n
     total.value=data.total
     asOf.value=data.asOf
-    chosen.value=data.items.find(e=>e.id===id)||data.items[0]
+    chosen.value=rows.find(e=>e.id===id)||rows[0]
     if(id){await nextTick();if(!signal.aborted)focusRow()}
   }catch(e){
     if(signal.aborted)return
-    if(e instanceof HttpError&&[401,403].includes(e.status)){previous.value=undefined;emit('expired',e.message);return}
+    if(e instanceof HttpError&&[401,403].includes(e.status)){
+      previous.value=chosen.value=undefined
+      entries.value=[]
+      total.value=0
+      emit('expired',e.message)
+      return
+    }
     error.value=e instanceof HttpError?e.message:'无法读取操作记录，请重试'
+    retry.value=()=>load(filter,n,cut,id,paging)
   }finally{if(!signal.aborted)busy.value=false}
+}
+function turn(n:number){
+  if(!busy.value)void load(applied.value,n,asOf.value,'',true)
 }
 onMounted(()=>search())
 </script>
@@ -136,25 +158,25 @@ onMounted(()=>search())
       <div class="bar">
         <h2>{{applied.kind?kinds[applied.kind]:'全部操作'}}{{applied.number?' · '+applied.number:''}}
           <span v-if="!busy&&!error">{{total}} 条</span></h2>
-        <ElButton v-if="previous" text :icon="ArrowLeft" @click="restore">返回原列表</ElButton>
-        <small v-else-if="asOf&&!error">截至 {{stamp(asOf)}}</small>
+        <ElButton v-if="previous" text :icon="ArrowLeft" :disabled="busy" @click="restore">返回原列表</ElButton>
+        <small v-else-if="asOf&&!error">截至 {{cutoffLabel}}</small>
       </div>
       <div v-if="error" class="notice" role="alert"><p class="error">{{error}}</p>
-        <ElButton v-if="!applied.from||!applied.to||applied.from<=applied.to" text @click="load(applied,page,asOf)">重试</ElButton></div>
-      <div v-else-if="busy" class="notice">正在读取记录…</div>
-      <div v-else-if="!entries.length" class="notice">当前条件下没有可查看的操作记录</div>
-      <template v-else>
-        <button v-for="e in entries" :key="e.id" class="audit-row" :aria-pressed="chosen?.id===e.id" @click="select(e)">
+        <ElButton v-if="retry" text @click="retry()">重试</ElButton></div>
+      <div v-if="busy&&!entries.length" class="notice">正在读取记录…</div>
+      <div v-else-if="!error&&!entries.length" class="notice">当前条件下没有可查看的操作记录</div>
+      <template v-if="entries.length">
+        <button v-for="e in entries" :key="e.id" v-memo="[e,chosen?.id===e.id]" class="audit-row" :aria-pressed="chosen?.id===e.id" @click="select(e)">
           <ElIcon class="audit-icon"><component :is="icon(e.kind)"/></ElIcon>
           <span class="audit-what"><b>{{action(e)}}</b><small>{{subject(e)}}</small></span>
           <span class="audit-who">{{actor(e)}}</span>
-          <time :datetime="e.at">{{stamp(e.at).slice(0,10)}}<small>{{stamp(e.at).slice(11)}}</small></time>
+          <time :datetime="e.at">{{e.stamp.slice(0,10)}}<small>{{e.stamp.slice(11)}}</small></time>
           <ElIcon><ArrowRight/></ElIcon>
         </button>
         <div v-if="pages>1" class="bar audit-pager">
-          <ElButton :icon="ArrowLeft" :disabled="page===1" @click="load(applied,page-1,asOf)">上一页</ElButton>
+          <ElButton :icon="ArrowLeft" :disabled="busy||page===1" @click="turn(page-1)">上一页</ElButton>
           <span>{{page}} / {{pages}}</span>
-          <ElButton :disabled="page===pages" @click="load(applied,page+1,asOf)">下一页<ElIcon><ArrowRight/></ElIcon></ElButton>
+          <ElButton :disabled="busy||page===pages" @click="turn(page+1)">下一页<ElIcon><ArrowRight/></ElIcon></ElButton>
         </div>
       </template>
     </section>
@@ -170,11 +192,11 @@ onMounted(()=>search())
           <template v-if="chosen.code"><dt>工单编号</dt><dd>#{{chosen.objectId}}</dd></template>
           <template v-if="chosen.taskPointId"><dt>任务点位</dt><dd>#{{chosen.taskPointId}}</dd></template>
           <dt>操作人</dt><dd>{{actor(chosen)}}</dd>
-          <dt>操作时间</dt><dd>{{stamp(chosen.at)}}</dd>
+          <dt>操作时间</dt><dd>{{chosen.stamp}}</dd>
           <dt>记录编号</dt><dd>{{chosen.id}}</dd>
         </dl>
-        <ElButton v-if="!previous" @click="related(chosen)">查看该对象的全部记录<ElIcon><ArrowRight/></ElIcon></ElButton>
-        <ElButton v-else @click="restore">返回原查询</ElButton>
+        <ElButton v-if="!previous" :disabled="busy" @click="related(chosen)">查看该对象的全部记录<ElIcon><ArrowRight/></ElIcon></ElButton>
+        <ElButton v-else :disabled="busy" @click="restore">返回原查询</ElButton>
       </div>
     </section>
   </div>

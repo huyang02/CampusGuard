@@ -24,9 +24,11 @@ function start(cmd,args,env={}){
   return child
 }
 async function main(){
-  if(process.argv.includes('--point-benchmark')&&
-      (!process.argv.includes('--campus')||process.argv.slice(2).some(arg=>!['--campus','--point-benchmark'].includes(arg))))
-    throw Error('Use --point-benchmark with --campus alone')
+  for(const option of ['--point-benchmark','--inbox-benchmark']){
+    if(process.argv.includes(option)&&
+        (!process.argv.includes('--campus')||process.argv.slice(2).some(arg=>!['--campus',option].includes(arg))))
+      throw Error('Use '+option+' with --campus alone')
+  }
   if(process.argv.includes('--slow-upload')&&!process.argv.includes('--joint'))throw Error('Use --joint with --slow-upload')
   if((recovery || process.argv.includes('--joint')) && !['--campus','--web'].every(flag=>process.argv.includes(flag)))
     throw Error('Use --campus --web with --recovery or --joint')
@@ -294,6 +296,10 @@ async function checkCampus({work,password,port,start,run,delay}) {
     const login=async code=>{
       if(!fixtures.has(code))fixtures.set(code,await wxLogin(code))
       return fixtures.get(code).sessionToken
+    }
+    if(process.argv.includes('--inbox-benchmark')){
+      await require('./benchmark-inbox.cjs')({run,request,login,read})
+      return
     }
     if(process.argv.includes('--point-benchmark')){
       await require('./benchmark-points.cjs')({run,request,login})
@@ -1435,10 +1441,12 @@ async function testIntakePage(url,photo){
 
     require('../miniprogram/pages/dispatch/index')
     const manager=await enter('managed','M1')
-    const found=manager.data.rows.find(o=>o.originalNote==='独立派单验证')
+    // Match the visible order code. The list no longer carries the full source report.
+    const found=manager.data.rows.find(o=>admin.data.notice==='已创建工单 '+o.code)
     assert.ok(found)
     await manager.open(event({id:found.id}))
     assert.equal(manager.data.operation,'assign')
+    assert.equal(manager.data.detail.evidence[0].note,'独立派单验证')
     await manager.begin()
     manager.choose(event({field:'assigneeId',id:'3'}))
     manager.choose(event({field:'hours',id:'2'}))
@@ -1479,6 +1487,7 @@ async function testIntakePage(url,photo){
     assert.equal(next.data.detail.status,'closed')
     assert.equal(next.data.detail.rounds.length,2)
     // Drive both retirement actions through the real page and HTTP transport.
+    const receipts=[]
     for(const note of ['移动端原单','移动端重复单']){
       await student.compose()
       student.select(event({field:'pointId',id:'101'}))
@@ -1491,10 +1500,11 @@ async function testIntakePage(url,photo){
       admin.action(event({action:'accept'}))
       await admin.submit()
       assert.ok(admin.data.notice.includes('已创建工单'),admin.data.error)
+      receipts.push(admin.data.notice)
     }
     await manager.back()
-    const original=manager.data.rows.find(o=>o.originalNote==='移动端原单')
-    const copy=manager.data.rows.find(o=>o.originalNote==='移动端重复单')
+    const [original,copy]=receipts.map(receipt=>manager.data.rows.find(o=>receipt==='已创建工单 '+o.code))
+    assert.ok(original&&copy&&original.id!==copy.id)
     await manager.open(event({id:copy.id}))
     await manager.prepareRetire(event({id:'merge'}))
     assert.ok(manager.data.targets.some(o=>o.id===original.id))
@@ -1506,6 +1516,7 @@ async function testIntakePage(url,photo){
     assert.equal(manager.data.detail.status,'void',manager.data.error)
     await manager.read(original.id)
     assert.equal(manager.data.detail.sources.length,2)
+    assert.deepEqual(manager.data.detail.evidence.slice(0,2).map(item=>item.note).sort(),['移动端原单','移动端重复单'].sort())
     await manager.prepareRetire(event({id:'void'}))
     manager.setData({reason:'现场确认无隐患'})
     await manager.retire()
@@ -1796,6 +1807,13 @@ async function testNotices(request,run,login){
   const left=await request('/notices?unread=true',a)
   assert.equal(left.total,1)
   assert.equal(left.items[0].title,'新消息')
+  const full=await request('/notices?size=100',a)
+  assert.equal(full.unreadCount,left.total)
+  assert.equal(full.total,list.total+1)
+  assert.equal(full.items[0].id,left.items[0].id)
+  assert.equal((await request(search+'&unread=true',a)).unreadCount,left.total)
+  const beyond=await request('/notices?size=100&page=2',a)
+  assert.deepEqual(beyond,{page:2,total:full.total,items:[],unreadCount:left.total})
   assert.equal((await request('/notices?unread=true',b)).total,other.total)
   console.log('PASS T19 personal inbox, duplicate event, scoped read, concurrent receipt, cutoff and pagination')
 }

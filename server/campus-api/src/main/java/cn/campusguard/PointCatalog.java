@@ -50,12 +50,17 @@ public class PointCatalog {
             throw new Problem(403,"OUT_OF_SCOPE","无权管理此区域");
     }
 
-    private Object page(String select,String from,List<Object> args,int page,int size) {
+    private Object page(String select,String from,List<Object> args,int page,int size,Long firstPoint) {
         if(page<1 || size<1 || size>100) throw new Problem(422,"INVALID_INPUT","分页参数有误");
         Long total=sql.queryForObject(SCOPE+"SELECT COUNT(*) "+from,Long.class,args.toArray());
+        String order="m.id,1";
+        if(firstPoint!=null){
+            order="(p.id=?) DESC,"+order;
+            args.add(firstPoint);
+        }
         args.add(size);
         args.add((page-1L)*size);
-        var items=sql.queryForList(SCOPE+select+" "+from+" ORDER BY m.id,1 LIMIT ? OFFSET ?",args.toArray());
+        var items=sql.queryForList(SCOPE+select+" "+from+" ORDER BY "+order+" LIMIT ? OFFSET ?",args.toArray());
         items.forEach(row->{
             row.values().removeIf(Objects::isNull);
             if(row.get("enabled") instanceof Number n) row.put("enabled",n.intValue()!=0);
@@ -76,18 +81,45 @@ public class PointCatalog {
         return page("""
             SELECT CAST(a.id AS CHAR) AS id,a.name,a.kind AS type,
               (SELECT CAST(p.id AS CHAR) FROM managed p WHERE p.id=a.parent_id) AS parentId
-            """,from,args,page,size);
+            """,from,args,page,size,null);
     }
 
     @Transactional(readOnly=true)
     public Object points(long admin,Long area,Boolean enabled,int page,int size) {
+        return pointPage(admin,area,enabled,"",null,page,size,false);
+    }
+
+    @Transactional(readOnly=true)
+    public Object webPoints(long admin,Long area,Boolean enabled,String search,Long firstId,int page,int size) {
+        if(search.length()>100||(area!=null&&area<1)||(firstId!=null&&firstId<1))
+            throw new Problem(422,"INVALID_INPUT","请检查区域、点位编号或搜索内容");
+        return pointPage(admin,area,enabled,search,firstId,page,size,true);
+    }
+
+    private Object pointPage(long admin,Long area,Boolean enabled,String search,Long firstId,int page,int size,boolean subtree) {
         var args=new ArrayList<Object>();
         args.add(admin);
-        String from="FROM ci_point p JOIN managed m ON m.id=p.area_id WHERE 1=1";
+        String from="FROM ci_point p JOIN managed m ON m.id=p.area_id ";
+        // Match the visible campus / building / floor path. Never search hidden ancestors.
+        if(subtree&&(area!=null||!search.isEmpty()))from+="""
+            JOIN ci_area a ON a.id=m.id
+            LEFT JOIN managed parent ON parent.id=a.parent_id
+            LEFT JOIN ci_area b ON b.id=parent.id
+            LEFT JOIN managed grandparent ON grandparent.id=b.parent_id
+            LEFT JOIN ci_area c ON c.id=grandparent.id
+            """;
+        from+=" WHERE 1=1";
         if(area!=null) {
             requireArea(admin,area);
-            from+=" AND m.id=?";
+            from+=subtree?" AND ? IN (m.id,b.id,c.id)":" AND m.id=?";
             args.add(area);
+        }
+        if(!search.isEmpty()){
+            from+="""
+                 AND (INSTR(LOWER(p.label),LOWER(?))>0 OR INSTR(LOWER(p.code),LOWER(?))>0
+                   OR INSTR(LOWER(CONCAT_WS(' / ',c.name,b.name,a.name)),LOWER(?))>0)
+                """;
+            args.addAll(Collections.nCopies(3,search));
         }
         if(enabled!=null) {
             from+=" AND p.enabled=?";
@@ -96,7 +128,7 @@ public class PointCatalog {
         return page("""
             SELECT CAST(p.id AS CHAR) AS id,CAST(p.area_id AS CHAR) AS areaId,p.code,p.label AS name,
                    p.enabled,p.version,p.qr_version AS qrVersion,p.latitude,p.longitude
-            """,from,args,page,size);
+            """,from,args,page,size,firstId);
     }
 
     String content(long point,long qrVersion) {

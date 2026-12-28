@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed,nextTick,onMounted,onUnmounted,ref,watch} from 'vue'
+import {computed,nextTick,onMounted,onUnmounted,ref,shallowRef,watch} from 'vue'
 import {ElButton,ElIcon,ElSelect,ElOption,ElPagination,ElDatePicker,ElEmpty} from 'element-plus'
 import 'element-plus/es/components/select/style/css'
 import 'element-plus/es/components/pagination/style/css'
@@ -11,7 +11,7 @@ import {api,HttpError,type Area,type Task,type Detail,type User} from './api'
 import StopAction from './StopAction.vue'
 import {DAY,iso,today} from './planning'
 import WeekBoard from './WeekBoard.vue'
-import {labels,period,place,readSelection,readWeek,saveSelection,startOfWeek,states,tone} from './week'
+import {labels,period,place,readSelection,readWeek,saveSelection,startOfWeek,states,tone,type WeekTask} from './week'
 const props=defineProps<{user:User;target?:Task}>()
 const canPlan=props.user.permissions.includes('campus:plan:read')
 const canCancel=props.user.permissions.includes('campus:task:cancel')
@@ -23,8 +23,10 @@ const monday=computed(()=>startOfWeek(anchor.value))
 const range=computed(()=>[iso(monday.value),iso(monday.value+6*DAY)])
 const points={pending:'待巡检',inspected:'已实查',verified:'已核验',blocked:'有阻碍',makeup:'待补巡'}
 const status=ref(initial.status),area=ref(initial.area),page=ref(1)
-const areas=ref<Area[]>([])
-const rows=ref<Task[]>([])
+// These snapshots are replaced as a whole on reload.
+const areas=shallowRef<Area[]>([])
+const areaNames=computed(()=>new Map(areas.value.map(a=>[a.id,a.name])))
+const rows=shallowRef<WeekTask[]>([])
 const current=ref(initial.task)
 const pageRows=computed(()=>rows.value.slice((page.value-1)*size,page.value*size))
 const summary=computed(()=>{
@@ -43,7 +45,7 @@ function switchView(mode:string){
   page.value=Math.max(1,Math.floor(rows.value.findIndex(t=>t.id===current.value)/size)+1)
   remember()
 }
-const detail=ref<Detail>()
+const detail=shallowRef<Detail>()
 const error=ref(''),detailError=ref('')
 const busy=ref(false),opening=ref(false)
 const size=10
@@ -54,7 +56,19 @@ function failure(e:unknown){
   if(e instanceof HttpError && e.status===401) emit('expired',e.message)
   return e instanceof HttpError?e.message:'请求未完成，请检查网络后重试'
 }
+async function focusPanel(signal:AbortSignal){
+  if(!matchMedia(view.value==='week'?'(max-width:1220px)':'(max-width:960px)').matches)return
+  await nextTick()
+  if(signal.aborted)return
+  const panel=document.querySelector<HTMLElement>('.schedule aside')
+  panel?.focus({preventScroll:true})
+  panel?.scrollIntoView({block:'start'})
+}
 async function open(id:string,move=false){
+  if(opening.value&&current.value===id&&reading){
+    if(move)await focusPanel(reading.signal)
+    return
+  }
   reading?.abort()
   const controller=reading=new AbortController()
   current.value=id
@@ -62,14 +76,9 @@ async function open(id:string,move=false){
   detail.value=undefined
   detailError.value=''
   remember()
-  if(move&&matchMedia(view.value==='week'?'(max-width:1220px)':'(max-width:960px)').matches){
-    await nextTick()
-    if(controller.signal.aborted)return
-    const panel=document.querySelector<HTMLElement>('.schedule aside')
-    panel?.focus({preventScroll:true})
-    panel?.scrollIntoView({block:'start'})
-  }
   try {
+    if(move)await focusPanel(controller.signal)
+    if(controller.signal.aborted)return
     const result=await api.detail(id,controller.signal)
     if(!controller.signal.aborted) detail.value=result
   }catch(e){
@@ -112,7 +121,7 @@ async function load(){
     const now=Date.now()
     const active=week.filter(t=>t.status!=='cancelled')
     const selected=week.find(t=>t.id===wanted)??active.find(t=>t.status==='in_progress')??
-      active.find(t=>t.overdue)??active.find(t=>Date.parse(t.startAt)>=now)??active.at(-1)??week[0]
+      active.find(t=>t.overdue)??active.find(t=>t.startMs>=now)??active.at(-1)??week[0]
     wanted=''
     if(selected){
       page.value=Math.floor(week.indexOf(selected)/size)+1
@@ -120,6 +129,8 @@ async function load(){
     }else remember()
   }catch(e){
     if(!controller.signal.aborted){
+      // Stop the other paginated read if either half of the week failed.
+      controller.abort()
       if(e instanceof HttpError&&[401,403].includes(e.status)){
         areas.value=[]
         area.value=''
@@ -129,7 +140,7 @@ async function load(){
       remember()
     }
   }finally{
-    if(!controller.signal.aborted)busy.value=false
+    if(listing===controller)busy.value=false
   }
 }
 function back(){document.querySelector<HTMLElement>('.schedule .list .selected')?.focus()}
@@ -179,7 +190,7 @@ onUnmounted(()=>{
     <ElSelect v-model="area" @change="load()" aria-label="班次所属区域" placeholder="全部授权区域" filterable>
       <ElOption label="全部授权区域" value=""/>
       <ElOption v-for="a in areas" :key="a.id" :label="a.name" :value="a.id">
-        {{a.name}} <small v-if="a.parentId"> · {{areas.find(p=>p.id===a.parentId)?.name}}</small>
+        {{a.name}} <small v-if="a.parentId"> · {{areaNames.get(a.parentId)}}</small>
       </ElOption>
     </ElSelect>
     <ElSelect v-model="status" @change="load()" aria-label="执行状态" placeholder="全部状态">
@@ -204,7 +215,7 @@ onUnmounted(()=>{
       <template v-else>
         <button v-for="task in pageRows" class="task" :class="{selected:task.id===current}" :key="task.id"
           :aria-pressed="task.id===current" @click="open(task.id,true)">
-          <span><b>{{task.serviceDate.slice(5).replace('-','/')}}</b><small>{{period(task)}}</small></span>
+          <span><b>{{task.serviceDate.slice(5).replace('-','/')}}</b><small>{{task.hours}}</small></span>
           <span><b>{{place(task)}}</b>
             <small>{{task.routeName||task.shiftKey}} · #{{task.id}}<template v-if="task.assigneeNames?.length"> · {{task.assigneeNames.join('、')}}</template></small></span>
           <span class="count">{{task.status==='cancelled'?'—':task.checked+' / '+task.total}}<small>辖区实查</small></span>

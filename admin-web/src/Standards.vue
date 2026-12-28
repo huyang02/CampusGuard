@@ -1,29 +1,32 @@
 <script setup lang="ts">
-import {computed,onMounted,onUnmounted,ref} from 'vue'
+import {computed,onMounted,onUnmounted,ref,shallowRef} from 'vue'
 import {ElButton,ElInput} from 'element-plus'
 import {Refresh,Search,Plus} from '@element-plus/icons-vue'
-import {api,type User} from './api'
-import {all,problem,type Route,type Place} from './planning'
-import {areaName,entries,changes,type Definition,type Reference,type Revision,type Line,type Library,type Mode} from './standards'
+import {HttpError,type Area,type User} from './api'
+import {all,problem,type Route} from './planning'
+import {areaNames,areaName,placeName,standardName,entries,changes,type Definition,type Labels,type HistoryPage,type Revision,type Line,type Library,type Mode} from './standards'
 import VersionEditor from './VersionEditor.vue'
 import './standards.css'
 
 const props=defineProps<{user:User}>()
 const emit=defineEmits<{expired:[message:string]}>()
 const can=(key:string)=>props.user.permissions.includes('campus:'+key)
-const lib=ref<Library>({areas:[],templates:[],places:[],routes:[],versions:[]})
+const empty=():Library=>({areas:[],names:new Map(),templates:[],routes:[]})
+const lib=shallowRef(empty())
+const labels=shallowRef<Labels>({places:new Map(),standards:new Map()})
+const loadingList=ref(false),pending=ref('')
 const routes=ref(false),busy=ref(false),error=ref(''),notice=ref('')
 const search=ref(''),term=ref(''),selected=ref<Definition|Route>()
-const history=ref<Array<Revision|Line>>([])
+const history=shallowRef<Array<Revision|Line>>([])
 const choice=ref(0),compare=ref(0)
 const mode=ref<Mode>(),editor=ref<InstanceType<typeof VersionEditor>>()
 const canPublish=computed(()=>can(routes.value?'route:publish':'standard:publish'))
 const current=computed(()=>history.value.find(v=>v.revision===choice.value))
 const previous=computed(()=>history.value.find(v=>v.revision===compare.value))
 const route=computed(()=>selected.value&&'status' in selected.value?selected.value:undefined)
-const rows=computed(()=>entries(lib.value,current.value))
+const rows=computed(()=>entries(labels.value,current.value))
 const diff=computed(()=>{
-  const changeset=changes(entries(lib.value,previous.value),rows.value)
+  const changeset=changes(entries(labels.value,previous.value),rows.value)
   const old=previous.value,now=current.value
   if(old&&now&&'name' in old&&'name' in now&&old.name!==now.name)changeset.unshift('路线名称 · '+old.name+' → '+now.name)
   return changeset
@@ -48,55 +51,85 @@ function edit(key:Mode,revise=false){
 function saved(id:string,message:string){
   term.value=search.value=''
   mode.value=undefined
-  void load(id,message)
+  lib.value=empty()
+  notice.value=message
+  void load(id,true)
 }
 let controller=new AbortController()
-function reset(){
-  controller.abort()
-  controller=new AbortController()
-  history.value=[]
+const retry=ref<{id?:string;reload:boolean}>()
+function clearDetail(){
   selected.value=undefined
   choice.value=compare.value=0
-  notice.value=error.value=''
-  busy.value=true
-  return controller.signal
+  history.value=[]
+  labels.value={places:new Map(),standards:new Map()}
 }
-async function read(id?:string){
-  const row=list.value.find(v=>v.id===id)||list.value[0]
-  if(!row)return
-  const signal=controller.signal
-  const path=(routes.value?'/routes/':'/templates/')+row.id+'/versions'
-  const data=await all<Line|Revision>(path,signal)
+async function readHistory(row:Definition|Route,signal:AbortSignal){
+  const names:Labels={places:new Map(),standards:new Map()}
+  const data='status' in row?
+    await all<Line,HistoryPage>('/routes/'+row.id+'/versions?withLabels=true',signal,page=>{
+      for(const [id,p] of Object.entries(page.pointLabels))names.places.set(id,placeName(lib.value,p))
+      for(const [id,v] of Object.entries(page.standardLabels))names.standards.set(id,standardName(id,v.name,v.revision))
+    }):await all<Revision>('/templates/'+row.id+'/versions',signal)
   if(signal.aborted)return
+  if('status' in row&&!data.length)throw new Error('路线版本不可用，请刷新目录')
+  labels.value=names
   selected.value=row
   history.value=data
   choice.value=data[0]?.revision||0
 }
-async function load(id?:string,message='',reload=true){
-  const signal=reset()
-  notice.value=message
+async function load(id?:string,reload=false){
+  if(!reload&&id&&(id===pending.value||id===selected.value?.id))return
+  controller.abort()
+  const read=controller=new AbortController()
+  const {signal}=read
+  clearDetail()
+  busy.value=true
+  loadingList.value=reload
+  retry.value=undefined
+  error.value=pending.value=''
   try{
     if(reload){
-      const [areas,templates,paths,places,versions]=await Promise.all([
-        api.areas(signal),all<Definition>('/templates',signal),all<Route>('/routes',signal),
-        all<Place>('/points',signal),all<Reference>('/template-versions',signal)])
+      const [areas,templates,paths]=await Promise.all([
+        all<Area>('/areas',signal),
+        routes.value?[]:all<Definition>('/templates',signal),
+        routes.value?all<Route>('/routes',signal):[]])
       if(signal.aborted)return
-      lib.value={areas,templates,routes:paths,places,versions}
+      lib.value={areas,templates,routes:paths,names:areaNames(areas)}
+      loadingList.value=false
     }
-    await read(id)
+    const row=id?list.value.find(v=>v.id===id):list.value[0]
+    if(!row){
+      if(id)throw new Error('当前目录中未找到这条记录，请刷新核对')
+      return
+    }
+    pending.value=row.id
+    await readHistory(row,signal)
   }catch(e){
-    if(!signal.aborted){
-      if(reload)lib.value={areas:[],templates:[],places:[],routes:[],versions:[]}
-      error.value=problem(e,m=>emit('expired',m))
+    if(signal.aborted)return
+    read.abort()
+    if(e instanceof HttpError&&(e.status===401||e.status===403))lib.value=empty()
+    else retry.value={id:pending.value||id,reload:loadingList.value||!pending.value}
+    error.value=problem(e,m=>emit('expired',m))
+  }finally{
+    if(controller===read){
+      pending.value=''
+      busy.value=loadingList.value=false
     }
-  }finally{if(!signal.aborted)busy.value=false}
+  }
+}
+function filter(){
+  term.value=search.value
+  notice.value=''
+  void load(list.value[0]?.id)
 }
 function tab(isRoute:boolean){
+  if(routes.value===isRoute)return
   routes.value=isRoute
-  term.value=search.value=''
-  void load(undefined,'',false)
+  notice.value=term.value=search.value=''
+  lib.value=empty()
+  void load(undefined,true)
 }
-onMounted(()=>load())
+onMounted(()=>load(undefined,true))
 onUnmounted(()=>controller.abort())
 </script>
 
@@ -105,33 +138,35 @@ onUnmounted(()=>controller.abort())
   <div class="titlebar">
     <div><h1>标准与路线</h1><p>{{user.grants.map(g=>g.areaName).join('、')}}</p></div>
     <div v-if="!mode" class="actions">
-      <ElButton :icon="Refresh" :disabled="busy" @click="load(selected?.id)">刷新</ElButton>
+      <ElButton :icon="Refresh" :disabled="busy" @click="notice='';load(selected?.id,true)">刷新</ElButton>
       <ElButton v-if="canPublish" type="primary" :icon="Plus" :disabled="busy||!lib.areas.length"
         @click="edit(routes?'route':'template')">{{routes?'新建路线':'新建模板'}}</ElButton>
     </div>
   </div>
-  <VersionEditor v-if="mode" ref="editor" :mode="mode" :lib="lib"
+  <VersionEditor v-if="mode" ref="editor" :mode="mode" :lib="lib" :labels="labels"
     :base="mode==='template'||mode==='route'&&!routeEdit?undefined:selected"
     :source="mode==='check'||mode==='route'&&routeEdit?history[0]:undefined"
     @close="mode=undefined" @saved="saved" @expired="m=>emit('expired',m)"/>
   <template v-else>
     <div class="bar panel">
       <nav>
-        <button :disabled="busy" :aria-pressed="!routes" @click="tab(false)">检查标准</button>
-        <button :disabled="busy" :aria-pressed="routes" @click="tab(true)">巡检路线</button>
+        <button :aria-pressed="!routes" @click="tab(false)">检查标准</button>
+        <button :aria-pressed="routes" @click="tab(true)">巡检路线</button>
       </nav>
-      <form class="actions" @submit.prevent="term=search;load(undefined,'',false)">
-        <ElInput v-model="search" :disabled="busy" placeholder="名称或所属区域" :prefix-icon="Search" clearable @clear="term='';load(undefined,'',false)"/>
-        <ElButton native-type="submit" :disabled="busy">查询</ElButton>
+      <form class="actions" @submit.prevent="filter">
+        <ElInput v-model="search" :disabled="loadingList||!lib.areas.length" placeholder="名称或所属区域" :prefix-icon="Search" clearable @clear="search='';filter()"/>
+        <ElButton native-type="submit" :disabled="loadingList||!lib.areas.length">查询</ElButton>
       </form>
     </div>
     <p v-if="notice" class="result" role="status">{{notice}}</p>
-    <p v-if="error" class="error" role="alert">{{error}}</p>
+    <p v-if="error" class="error" role="alert">{{error}}
+      <ElButton v-if="retry" text @click="load(retry.id,retry.reload)">重试读取</ElButton>
+    </p>
     <div class="columns">
       <section class="panel definitions">
         <div class="bar"><h2>{{routes?'路线目录':'模板目录'}}</h2><span>共 {{list.length}} 条</span></div>
-        <p v-if="!list.length" class="tip">{{busy?'读取中…':'当前范围暂无记录'}}</p>
-        <button :disabled="busy" v-for="item in list" :key="item.id" :aria-pressed="item.id===selected?.id" @click="load(item.id,'',false)">
+        <p v-if="!list.length&&!error" class="tip">{{busy?'读取中…':'当前范围暂无记录'}}</p>
+        <button :disabled="loadingList" v-for="item in list" :key="item.id" :aria-pressed="item.id===(pending||selected?.id)" @click="notice='';load(item.id)">
           <span class="badge" :class="{completed:['已启用','已发布'].includes(state(item))}">{{state(item)}}</span>
           <b>{{item.name}}</b>
           <small>{{areaName(lib,item.areaId)}} · #{{item.id}}</small>

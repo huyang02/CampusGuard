@@ -25,11 +25,11 @@
               <view wx:if="{{item.location.building}}" class="spot-name">{{item.location.spot}}</view>
               <view class="hint issue-type">{{item.type}}</view>
               <view class="intake-note">{{item.note}}</view>
-              <view class="flex muted"><text>{{item.date}} · {{item.fileIds.length}} 张照片</text><view class="glyph k-chevron-right"></view></view>
+              <view class="flex muted"><text>{{item.date}} · {{item.photoCount}} 张照片</text><view class="glyph k-chevron-right"></view></view>
             </view>
           </view>
         </view>
-        <button wx:if="{{rows.length!==total && !loading}}" bindtap="more">加载更多</button>
+        <button wx:if="{{total>rows.length && !loading}}" bindtap="more">加载更多</button>
       </view>
       <view wx:if="{{fading}}" class="filter-wait muted">正在读取…</view>
     </view>
@@ -51,7 +51,7 @@
     </view>
     <view class="panel">
       <view class="intake-heading">现场记录</view>
-      <textarea maxlength="500" bindinput="input" value="{{note}}" disabled="{{writing}}" placeholder="描述隐患位置和现场情况"></textarea>
+      <textarea maxlength="500" bindinput="input" bindblur="flushInput" value="{{note}}" disabled="{{writing}}" placeholder="描述隐患位置和现场情况"></textarea>
       <view wx:if="{{formState}}" class="form-save">
         <text>{{formTips[formState].text}}</text>
         <button bindtap="discardForm" disabled="{{writing || uploading}}">放弃草稿</button>

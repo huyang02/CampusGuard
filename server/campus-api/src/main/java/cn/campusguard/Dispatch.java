@@ -17,17 +17,21 @@ public class Dispatch {
     long owner(long id,long area) {
         // Serialize assignment with a concurrent change to the same account's grants.
         sql.queryForList("SELECT id FROM ci_account WHERE id=? FOR UPDATE",Long.class,id);
-        if(sql.queryForObject("""
+        if(inspectorName(id,area)==null)
+            throw new Problem(422,"INVALID_OWNER","执行人未获该区域的巡检授权");
+        return id;
+    }
+
+    String inspectorName(long id,long area) {
+        return sql.queryForObject("""
             WITH RECURSIVE parents(id,parent_id) AS (
               SELECT id,parent_id FROM ci_area WHERE id=?
               UNION DISTINCT SELECT a.id,a.parent_id FROM ci_area a JOIN parents p ON a.id=p.parent_id
             )
-            SELECT COUNT(*) FROM parents p JOIN ci_account_area a ON a.area_id=p.id
+            SELECT MAX(u.display_name) FROM parents p JOIN ci_account_area a ON a.area_id=p.id
             JOIN ci_account_role r ON r.id=a.account_role_id JOIN ci_account u ON u.id=r.user_id
             WHERE r.role_code='inspector' AND u.binding='approved' AND u.id=?
-            """,Long.class,area,id)==0)
-            throw new Problem(422,"INVALID_OWNER","执行人未获该区域的巡检授权");
-        return id;
+            """,String.class,area,id);
     }
 
     void validateRoute(long plan,long area) {

@@ -42,7 +42,23 @@ module.exports=async function verifyStandards({call,run,request,i}){
   run("UPDATE sys_menu SET status='0' WHERE menu_id=2052")
   await post(path+'/versions',updated)
   await post(path+'/versions',updated,409)
-  assert.deepEqual((await call(path+'/versions')).items.map(x=>x.points),[updated.points,stops])
+  const plain=await call(path+'/versions')
+  assert.deepEqual(plain.items.map(x=>x.points),[updated.points,stops])
+  assert.ok(!('pointLabels' in plain)&&!('standardLabels' in plain))
+  const labeled=path+'/versions?withLabels=true'
+  const history=await call(labeled)
+  assert.deepEqual(history.items,plain.items)
+  assert.deepEqual(Object.keys(history.pointLabels),['101','103'])
+  assert.deepEqual(history.pointLabels['101'],{areaId:'11',code:'CI:A:1:LOBBY',name:'一楼大厅',enabled:true})
+  assert.deepEqual(history.standardLabels,{[v1.id]:{name:base.name,revision:1},[v2.id]:{name:base.name,revision:2}})
+  const second=await call(labeled+'&size=1&page=2')
+  assert.deepEqual(Object.keys(second.pointLabels),['101'])
+  assert.deepEqual(Object.keys(second.standardLabels),[v1.id])
+  const empty={page:1,items:[],total:0,pointLabels:{},standardLabels:{}}
+  assert.deepEqual(await call('/routes/999999/versions?withLabels=true'),empty)
+  run('UPDATE ci_account_area SET area_id=11 WHERE account_role_id=15 AND area_id=2')
+  try{assert.deepEqual(await call(labeled),empty)}
+  finally{run('UPDATE ci_account_area SET area_id=2 WHERE account_role_id=15 AND area_id=11')}
   assert.deepEqual((await call('/plans/'+old.id)).points,stops)
   await post('/plans',plan,409)
   const next=await post('/plans',{...plan,routeVersion:2,shiftKey:'VERSION-NEXT'})

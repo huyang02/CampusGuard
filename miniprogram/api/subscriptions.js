@@ -16,6 +16,13 @@ function rows(items,panel){
 const visible=(page,panel)=>page.data.liveTab===3&&!page.data.studentSession&&page.data.reminders&&
   page.session===panel.token&&page.subscriptionPanel===panel&&selectedRole(page.data)===panel.role&&!page.unloaded
 
+function canFollow(page){
+  const d=page.data
+  return !page.unloaded&&!d.signedOut&&!d.signingOut&&!d.studentSession&&!d.busy&&
+    !d.detail&&!d.workNested&&!d.submitting&&!d.messageWriting&&!d.security&&
+    !d.changingPassword&&!d.recovering&&!d.reminders?.busy
+}
+
 function closePanels(page){
   if(page.data.reminders)page.closeReminders()
   if(page.data.help)page.closeHelp()
@@ -98,15 +105,18 @@ module.exports=request=>({
   },
   async followReminder(){
     const id=this.reminderId,token=this.session
-    if(!id||!token||this.data.busy||this.data.signedOut)return
+    if(!id||!token||!canFollow(this))return
     this.reminderId=null
     const attempt=this.reminderAttempt={}
-    const current=()=>!this.unloaded&&token===this.session&&this.reminderAttempt===attempt&&
-      !this.data.signedOut&&!this.data.signingOut&&!this.data.detail&&!this.data.workNested&&
-      !this.data.submitting&&!this.data.messageWriting&&!this.data.security&&!this.data.busy
+    const current=()=>token===this.session&&this.reminderAttempt===attempt&&!this.reminderId&&canFollow(this)
     try{
       const target=await request('/subscriptions/'+id,token)
       if(!current())return
+      if(!['assign','returned','report','review','security'].includes(target?.scene)||
+        typeof target.targetId!=='string'||!/^[1-9]\d{0,18}$/.test(target.targetId)){
+        warn('reminder.invalid')
+        throw Error('未能核对提醒内容，请重试')
+      }
       closePanels(this)
       if(target.scene==='security'){
         this.switchLiveTab(3)

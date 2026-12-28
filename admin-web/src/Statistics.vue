@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed,nextTick,onMounted,onUnmounted,ref} from 'vue'
+import {computed,nextTick,onMounted,onUnmounted,ref,shallowRef} from 'vue'
 import {ElButton,ElIcon} from 'element-plus'
 import {ArrowRight,ArrowLeft,Refresh,Location,Calendar,Document,Download} from '@element-plus/icons-vue'
 import {api,request,response,HttpError,type Area,type Page,type User} from './api'
@@ -39,13 +39,13 @@ const entity={task:'班次',taskPoint:'任务点位',order:'工单'}
 const beijing=(ms:number)=>new Date(ms+28800000).toISOString()
 const day=(n:number)=>beijing(Date.now()-(n-1)*86400000).slice(0,10)
 const from=ref(day(7)),to=ref(day(1)),area=ref(props.user.grants[0]?.areaId||'')
-const areas=ref<Area[]>([])
+const areas=shallowRef<Area[]>([])
 const options=computed(()=>{
   const names=new Map(areas.value.map(x=>[x.id,x.name]))
   return areas.value.map(x=>({id:x.id,title:(x.parentId&&names.has(x.parentId)?names.get(x.parentId)+' · ':'')+x.name}))
 })
 const scope=computed(()=>options.value.find(x=>x.id===area.value)?.title)
-const snapshot=ref<Snapshot>(),metric=ref<Metric>('dueTasks'),rows=ref<Row[]>([])
+const snapshot=shallowRef<Snapshot>(),metric=ref<Metric>('dueTasks'),rows=shallowRef<Row[]>([])
 const summary=computed(()=>rates.map(item=>{
   const n=snapshot.value?.[item.key]??0,d=snapshot.value?.[item.base]??0
   return {...item,n,d,percent:d?(100*n/d).toFixed(1)+'%':'—',ticks:d?Math.round(48*n/d):0}
@@ -56,21 +56,26 @@ const busy=ref(false),error=ref(''),changed=ref(false)
 const canExport=props.user.permissions.includes('campus:statistics:export')
 const exporting=ref(false),exportError=ref(''),downloaded=ref('')
 const list=ref<HTMLElement>(),records=ref<HTMLElement>()
-let ctrl=new AbortController()
-onUnmounted(()=>ctrl.abort())
-function begin(){
-  ctrl.abort()
-  exporting.value=false
+// Changing the reporting range invalidates both the detail and the download.
+// Paging within the same snapshot must not interrupt its export.
+let scopeRead=new AbortController(),reading:AbortController|undefined
+function cancel(){
+  scopeRead.abort()
+  reading?.abort()
+  reading=undefined
+  exporting.value=busy.value=false
   exportError.value=downloaded.value=''
-  ctrl=new AbortController()
-  busy.value=true
-  changed.value=false
-  error.value=''
   rows.value=[]
-  return ctrl.signal
+}
+onUnmounted(cancel)
+function stale(message:string){
+  cancel()
+  changed.value=true
+  error.value=message
 }
 function failure(e:unknown){
   if(e instanceof HttpError&&[401,403].includes(e.status)){
+    cancel()
     snapshot.value=undefined
     areas.value=[]
     emit('expired',e.message)
@@ -78,38 +83,67 @@ function failure(e:unknown){
 }
 function range(){return new URLSearchParams({from:from.value,to:to.value,areaId:area.value})}
 function preset(days:number){
-  from.value=day(days)
-  to.value=day(1)
+  const start=day(days),end=day(1)
+  if(from.value===start&&to.value===end&&!error.value)return
+  from.value=start
+  to.value=end
   void overview()
 }
 async function overview(){
-  const signal=begin()
+  cancel()
+  scopeRead=new AbortController()
+  const {signal}=scopeRead
+  busy.value=true
+  changed.value=false
   snapshot.value=undefined
+  error.value=''
   try{
     if(!from.value||!to.value||from.value>to.value){
       error.value='请选择完整日期，结束日期不能早于开始日期'
       return
     }
-    if(!areas.value.length){
-      const data=await api.areas(signal)
-      if(signal.aborted)return
-      areas.value=data
-      if(!data.length){error.value='暂无可统计的辖区';return}
-      if(!data.some(x=>x.id===area.value))area.value=data[0].id
-    }
-    const result=await request<Snapshot>('/statistics/overview?'+range(),{signal})
+    const summary=()=>request<Snapshot>('/statistics/overview?'+range(),{signal})
+    const [data,result]=await Promise.all([
+      areas.value.length?areas.value:api.areas(signal),
+      area.value?summary():undefined
+    ])
     if(signal.aborted)return
-    snapshot.value=result
-    await detail(metric.value,1)
-  }catch(e){if(!signal.aborted)failure(e)}
-  finally{if(!signal.aborted)busy.value=false}
+    areas.value=data
+    if(!data.length){error.value='暂无可统计的辖区';return}
+    const valid=data.some(x=>x.id===area.value)
+    if(!valid)area.value=data[0].id
+    const current=valid&&result?result:await summary()
+    if(signal.aborted)return
+    snapshot.value=current
+    void detail(metric.value,1)
+  }catch(e){
+    if(!signal.aborted){
+      scopeRead.abort()
+      failure(e)
+    }
+  }finally{if(scopeRead.signal===signal&&!snapshot.value)busy.value=false}
+}
+function focusDetail(){
+  if(window.matchMedia('(max-width: 760px)').matches){
+    records.value?.focus({preventScroll:true})
+    records.value?.scrollIntoView({block:'start'})
+  }
 }
 async function detail(key:Metric,n:number,focus=false){
   const data=snapshot.value
   if(!data)return
-  const signal=begin()
+  if(changed.value||(reading&&metric.value===key&&page.value===n&&!error.value)){
+    if(focus)focusDetail()
+    return
+  }
+  reading?.abort()
+  reading=new AbortController()
+  const {signal}=reading
   metric.value=key
   page.value=n
+  busy.value=true
+  error.value=''
+  rows.value=[]
   const params=range()
   params.set('asOf',data.asOf)
   params.set('metric',key)
@@ -117,16 +151,12 @@ async function detail(key:Metric,n:number,focus=false){
   params.set('size',String(size))
   if(focus)await nextTick()
   if(signal.aborted)return
-  if(focus&&window.matchMedia('(max-width: 760px)').matches){
-    records.value?.focus({preventScroll:true})
-    records.value?.scrollIntoView({block:'start'})
-  }
+  if(focus)focusDetail()
   try{
     const result=await request<Page<Row>>('/statistics/details?'+params,{signal})
     if(signal.aborted)return
     if(result.total!==data[key]||result.page!==n||result.items.length!==Math.min(size,result.total-(n-1)*size)){
-      changed.value=true
-      error.value='记录已变化，请重新读取概览'
+      stale('记录已变化，请重新读取概览')
       return
     }
     rows.value=result.items
@@ -136,14 +166,16 @@ async function detail(key:Metric,n:number,focus=false){
 async function exportSummary(){
   if(!canExport||!snapshot.value||exporting.value||busy.value||changed.value||error.value)return
   const {asOf,...counts}=snapshot.value
-  const {signal}=ctrl
+  const {signal}=scopeRead
   const input={areaId:area.value,from:from.value,to:to.value,asOf,counts}
   exporting.value=true
   exportError.value=downloaded.value=''
   try{
     const {token}=await request<{token:string}>('/csrf',{signal})
+    if(signal.aborted)return
     const res=await response('/statistics/export',{signal,method:'POST',body:JSON.stringify(input),
       headers:{'X-CSRF-TOKEN':token,'Content-Type':'application/json'}})
+    if(signal.aborted)return
     if(res.headers.get('content-type')?.split(';')[0]!=='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
       throw new Error()
     const file=await res.blob()
@@ -160,9 +192,7 @@ async function exportSummary(){
     if(signal.aborted)return
     if(e instanceof HttpError&&[401,403].includes(e.status)){failure(e);return}
     if(e instanceof HttpError&&e.status===409){
-      changed.value=true
-      error.value='统计结果已变化，请重新读取概览'
-      rows.value=[]
+      stale('统计结果已变化，请重新读取概览')
     }else exportError.value=e instanceof HttpError?e.message:'导出失败，请检查网络后重试'
   }finally{if(!signal.aborted)exporting.value=false}
 }
@@ -200,7 +230,7 @@ onMounted(overview)
     </div>
   </div>
   <template v-if="snapshot">
-    <div class="stat-rates">
+    <div class="stat-rates" v-memo="[snapshot]">
       <button v-for="item in summary" :key="item.key" class="panel" :style="{'--ink':item.color}" @click="detail(item.key,1,true)">
         <span>{{item.name}}<strong>{{item.percent}}</strong>
           <small>{{item.d?item.n+' / '+item.d+' '+(item.base==='dueTasks'?'班':'单'):'暂无'+labels[item.base]}}</small>

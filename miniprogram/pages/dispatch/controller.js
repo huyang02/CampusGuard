@@ -2,8 +2,9 @@ const feedback=require('../../utils/feedback')
 const evidence=require('../../api/evidence')
 const {storageOwner}=require('../../api/transport')
 const {place,location,searchPlace}=require('../../api/campus')
-const {fadeOut,finishListFade}=require('../../utils/list-fade')
-const {childSession,request,previewPhoto}=require('../../api/transport')
+const {finishListFade}=require('../../utils/list-fade')
+const {loadPage}=require('../../api/list-page')
+const {childSession,request,previewPhoto,releasePreview}=require('../../api/transport')
 const navigation=require('../../utils/page-navigation')
 const orderMap=require('../../api/order-map')
 const emptyQuery=()=>({keyword:'',from:'',to:'',late:false})
@@ -26,7 +27,8 @@ function describe(o){
     ...o.rounds.map(r=>({key:'round-'+r.id,title:'第 '+r.roundNo+' 轮整改 · '+r.workerName,note:r.note,date:time(r.submittedAt),
       fileIds:r.fileIds,review:r.decision?((r.decision==='return'?'退回整改':'通过复查')+' · '+time(r.reviewedAt)):'待复查',reason:r.reason||''}))
   ]
-  return {...decorate(o),evidence,events:o.events.map(e=>({...e,label:events[e.action]||e.action,date:time(e.at),
+  return {...decorate(o),evidence,sources:o.sources.map(r=>({id:r.id})),rounds:o.rounds.map(r=>({id:r.id,roundNo:r.roundNo})),
+    events:o.events.map(e=>({id:e.id,actor:e.actor,reason:e.reason||'',label:events[e.action]||e.action,date:time(e.at),
     change:e.targetCode?e.sourceCode+' → '+e.targetCode:(e.oldAssigneeName?e.oldAssigneeName+' → ':'')+(e.assigneeName||'')}))}
 }
 module.exports=()=>({
@@ -56,7 +58,7 @@ module.exports=()=>({
     this.setData({direct:!!this.noticeTarget&&this.data.embedded,managed,filters,filter:filters[0].id})
     return this.start()
   },
-  onHide(){this.hidden=true},
+  onHide(){releasePreview(this,true);evidence.flush(this);this.hidden=true},
   onShow(){
     if(!this.hidden)return
     this.hidden=false
@@ -66,8 +68,9 @@ module.exports=()=>({
       return this.data.detail?this.read(this.data.detail.id):this.list()
     }
   },
-  onUnload(){clearTimeout(this.sheetTimer);feedback.dispose(this);clearTimeout(this.queryTimer);this.finishListFade();this.seq++;this.gone=true;this.session=null},
+  onUnload(){releasePreview(this);evidence.flush(this);clearTimeout(this.sheetTimer);feedback.dispose(this);clearTimeout(this.queryTimer);this.finishListFade();this.seq++;this.gone=true;this.session=null},
   async start(){
+    evidence.flush(this)
     const seq=++this.seq
     this.setData({loading:true,error:''})
     try{
@@ -88,12 +91,15 @@ module.exports=()=>({
     if(this.gone)return
     const clear=err.statusCode===401||err.statusCode===403
     if(clear){
+      releasePreview(this)
+      evidence.flush(this)
+      this.formKey=null
       this.forceLogin=true
       this.mapResult=null
       this.setData({orderMap:null,mapPoint:null})
       this.session=null
       this.pending=null
-      this.setData({detail:null,targets:[],retiring:'',photos:[],editing:false,conflictReason:'',rows:[],total:0,operation:'',people:[],notice:'',reason:''})
+      this.setData({detail:null,targets:[],retiring:'',photos:[],editing:false,conflictReason:'',rows:[],page:0,total:0,operation:'',people:[],notice:'',reason:''})
     }
     this.setData({fading:false,opening:false,loading:false,writing:false,selecting:false,error:err.message})
   },
@@ -104,30 +110,23 @@ module.exports=()=>({
     return this.list()
   },
   async list(append=false,selection){
-    const seq=++this.seq
+    releasePreview(this)
+    evidence.flush(this)
     const {filter}=selection||this.data
     const page=append?this.data.page+1:1
-    const fade=selection&&fadeOut(this)
-    if(selection)this.setData({...selection,notice:'',fading:true,loading:true})
-    else this.setData({fading:false,filtered:false,opening:false,detail:null,targets:[],retiring:'',photos:[],reason:'',editing:false,conflictReason:'',loading:true,error:'',operation:'',people:[],selecting:false,
-      ...(!append?{rows:[],page:0,total:0}:{})})
-    try{
-      const criterion=this.data.mapPoint?'&openOnly=true&pointId='+this.data.mapPoint.pointId:(filter?'&status='+filter:'')+queryString(this.data.criteria)
-      const result=await request('/orders?scope='+this.scope+'&page='+page+'&size=20'+criterion,this.session)
-      if(fade)await fade
-      if(seq!==this.seq)return
-      const rows=result.items.map(decorate)
-      this.setData({loading:false,fading:false,filtered:!!selection,error:'',page,total:result.total,rows:append?this.data.rows.concat(rows):rows})
-    }catch(err){
-      if(seq!==this.seq)return
-      if(selection)this.setData({rows:[],page:0,total:0})
-      this.fail(err)
-    }
+    const criterion=this.data.mapPoint?'&openOnly=true&pointId='+this.data.mapPoint.pointId:(filter?'&status='+filter:'')+queryString(this.data.criteria)
+    return loadPage(this,'/orders?scope='+this.scope+'&page='+page+'&size=20'+criterion,{
+      page,selection,reset:{targets:[],retiring:'',photos:[],reason:'',editing:false,conflictReason:'',operation:'',people:[],selecting:false},
+      decorate:row=>{
+        const {id,code,status,overdue,location,type,label,due,urgent,assigneeName}=decorate(row)
+        return {id,code,status,overdue,location,type,label,due,urgent,assigneeName:assigneeName||''}
+      }})
   },
   more(){if(!this.data.loading)return this.list(true)},
   back(){
     if(this.data.writing||this.data.uploading)return
     if(this.data.mapPoint&&!this.data.opening&&!this.data.detail)return this.showOrderMap()
+    evidence.flush(this)
     this.pending=null
     this.setData({notice:''})
     if(!this.session)return this.start()
@@ -213,6 +212,8 @@ module.exports=()=>({
     return this.read(e.currentTarget.dataset.id)
   },
   async read(id){
+    releasePreview(this)
+    evidence.flush(this)
     const {detail,photos,reason,operation:previous}=this.data
     const seq=++this.seq
     this.setData({loading:true,opening:true,detail:null,targets:[],retiring:'',error:'',operation:'',people:[],editing:false,selecting:false,rows:[],
@@ -301,16 +302,15 @@ module.exports=()=>({
       this.setData({date:due.slice(0,10),clock:due.slice(11,16),error:''})
     }else this.setData({[field]:id,error:''})
   },
+  flushInput:evidence.flushInput,
   input(e){
-    if(this.data.writing)return
-    this.setData({[e.currentTarget.dataset.field]:e.detail.value,error:''})
-    if(this.data.operation==='submit')evidence.save(this)
+    evidence.input(this,e.currentTarget.dataset.field,e.detail.value)
   },
   async preview(e){
     if(this.data.previewing||!e.currentTarget.dataset.id||this.data.writing)return
     const id=e.currentTarget.dataset.id,seq=this.seq
     this.setData({previewing:id})
-    try{await previewPhoto(id,this.session,()=>seq===this.seq&&!this.hidden)}
+    try{await previewPhoto(id,this.session,()=>seq===this.seq&&!this.hidden&&!this.gone,this)}
     catch(err){if(seq===this.seq)this.fail(err)}
     finally{if(!this.gone)this.setData({previewing:''})}
   },
@@ -321,7 +321,7 @@ module.exports=()=>({
     const {operation,detail,reason,photos,writing,uploading}=this.data
     if(!detail||writing||uploading||!this.session)return
     const data={version:detail.version}
-    const invalid=error=>this.setData({error})
+    const invalid=error=>{evidence.flush(this);this.setData({error})}
     if(operation==='submit'){
       if(!reason.trim())return invalid('请填写整改说明')
       if(!photos.length||photos.some(p=>!p.fileId||Date.parse(p.expiresAt)<=Date.now()))return invalid('请上传至少一张照片，移除过期照片或重试失败项')

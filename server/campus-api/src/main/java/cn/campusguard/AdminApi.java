@@ -41,7 +41,12 @@ class AdminApi {
     public AdminAccounts.Profile me(@AuthenticationPrincipal Identity who,HttpSession session) {
         var profile=accounts.profile(who);
         if(profile==null) {
-            session.invalidate();
+            try {
+                session.invalidate();
+            } catch (IllegalStateException alreadyInvalidated) {
+                // A parallel request for the same revoked session may have invalidated it first.
+                throw new Problem(401,"SESSION_REQUIRED","管理会话已失效，请重新登录");
+            }
             throw new Problem(401,"SESSION_REQUIRED","管理权限已变化，请重新登录");
         }
         return profile;

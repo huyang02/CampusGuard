@@ -6,10 +6,11 @@ import {HttpError,request} from './api'
 import {mutation} from './planning'
 import {category,phases,time,type OrderDetail} from './orders'
 import ReviewPhoto from './ReviewPhoto.vue'
+import type {OrderPhoto} from './orderPhoto'
 import './review.css'
 
 const props=defineProps<{item:OrderDetail}>()
-const emit=defineEmits<{saved:[message:string];close:[];expired:[message:string];reload:[];view:[id:string]}>()
+const emit=defineEmits<{saved:[message:string];close:[];expired:[message:string];reload:[];view:[photo:OrderPhoto]}>()
 const heading=ref<HTMLElement>()
 const sourceIndex=ref(0),roundIndex=ref(0)
 const source=computed(()=>props.item.sources[sourceIndex.value])
@@ -35,7 +36,9 @@ async function latestState(){
     const conclusion=r?.decision==='approve'?'已通过':r?.decision==='return'?'已退回':'待复查'
     conflict.value='工单已更新为「'+phases[data.status]+'」'+(r?'，第 '+r.roundNo+' 轮'+conclusion:'')+'。本次未提交。'
   }catch(e){
-    if(!life.signal.aborted&&e instanceof HttpError&&[401,403].includes(e.status))emit('expired',e.message)
+    if(life.signal.aborted)return
+    if(e instanceof HttpError&&[401,403].includes(e.status))emit('expired',e.message)
+    else conflict.value='工单已变化，暂时无法核对最新状态，请重读工单。'
   }
 }
 async function submit(){

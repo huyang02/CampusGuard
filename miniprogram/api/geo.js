@@ -1,4 +1,5 @@
 const {reference}=require('./campus')
+const warn=require('./diagnostics')
 const rad=Math.PI/180
 function coordinate(p){
   if(Number.isFinite(p?.latitude)&&Math.abs(p.latitude)<=90&&Number.isFinite(p.longitude)&&Math.abs(p.longitude)<=180)
@@ -98,9 +99,14 @@ function capture(page,id){
     },60000)
     page.fixExpiry.unref?.()
   }
-  page.fixTimer=setTimeout(()=>finish(null),6000)
+  const failed=error=>{
+    if(page.fixRequest!==request)return
+    if(!/cancel|用户取消/i.test(error?.errMsg||''))warn('location.read',error)
+    finish(null)
+  }
+  page.fixTimer=setTimeout(()=>failed({errMsg:'timeout'}),6000)
   page.fixTimer.unref?.()
-  try{wx.getLocation({type:'gcj02',success:finish,fail:()=>finish(null)})}catch{finish(null)}
+  try{wx.getLocation({type:'gcj02',success:finish,fail:failed})}catch(error){failed(error)}
 }
 // A fix can arrive while the camera or verification request is open.
 function verified(page,point){

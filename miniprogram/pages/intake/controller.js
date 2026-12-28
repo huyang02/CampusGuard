@@ -2,8 +2,9 @@ const feedback=require('../../utils/feedback')
 const evidence=require('../../api/evidence')
 const {storageOwner}=require('../../api/transport')
 const {place,location}=require('../../api/campus')
-const {fadeOut,finishListFade}=require('../../utils/list-fade')
-const {request,childSession,previewPhoto}=require('../../api/transport')
+const {finishListFade}=require('../../utils/list-fade')
+const {loadPage}=require('../../api/list-page')
+const {request,childSession,previewPhoto,releasePreview}=require('../../api/transport')
 const navigation=require('../../utils/page-navigation')
 const kinds={passage:'通道占用',light:'照明故障',other:'其他隐患'}
 const progress={received:'已收到',accepted:'已受理',handling:'处理中',resolved:'已处理',rejected:'未受理',withdrawn:'已撤回'}
@@ -38,8 +39,10 @@ module.exports=()=>({
     this.setData({direct:!!this.noticeTarget&&this.data.embedded,inbox:this.scope==='inbox'})
     return this.start()
   },
-  onUnload(){feedback.dispose(this);this.finishListFade();this.seq++;this.session=null;this.gone=true},
+  onHide(){releasePreview(this,true);evidence.flush(this)},
+  onUnload(){releasePreview(this);evidence.flush(this);feedback.dispose(this);this.finishListFade();this.seq++;this.session=null;this.gone=true},
   async start(){
+    evidence.flush(this)
     const seq=++this.seq
     this.setData({loading:true,error:''})
     try{
@@ -68,11 +71,13 @@ module.exports=()=>({
   fail(err){
     if(this.gone)return
     if([401,403].includes(err.statusCode)){
+      releasePreview(this)
+      evidence.flush(this)
       this.formKey=null
       this.forceLogin=true
       this.session=null
       this.pending=null
-      this.setData({rows:[],detail:null,compose:false,notice:'',locations:[],photos:[],note:'',pointId:'',reason:'',orders:[],action:''})
+      this.setData({rows:[],page:0,total:0,detail:null,compose:false,notice:'',locations:[],photos:[],note:'',pointId:'',reason:'',orders:[],action:''})
     }
     this.setData({fading:false,opening:false,loading:false,writing:false,error:err.message})
   },
@@ -82,26 +87,20 @@ module.exports=()=>({
     return this.list()
   },
   async list(append=false,selection){
+    releasePreview(this)
+    evidence.flush(this)
     if(!this.session)return this.start()
     if(this.data.direct)return this.open({currentTarget:{dataset:{id:this.noticeTarget}}})
-    const seq=++this.seq
     const {inbox}=this.data
     const {waiting}=selection||this.data
     const page=append?this.data.page+1:1
-    const fade=selection&&fadeOut(this)
-    if(selection)this.setData({...selection,notice:'',fading:true,loading:true})
-    else this.setData({fading:false,filtered:false,opening:false,loading:true,compose:false,error:'',detail:null,action:'',orders:[],...(!append?{rows:[],page:0,total:0}:{})})
-    try{
-      const result=await request('/reports?scope='+this.scope+'&page='+page+'&size=20'+(inbox&&waiting?'&status=pending':''),this.session)
-      if(fade)await fade
-      if(seq!==this.seq)return
-      const rows=result.items.map(row=>decorate(row,inbox))
-      this.setData({loading:false,fading:false,filtered:!!selection,shownWaiting:waiting,error:'',page,rows:append?this.data.rows.concat(rows):rows,total:result.total})
-    }catch(err){
-      if(seq!==this.seq)return
-      if(selection)this.setData({rows:[],page:0,total:0})
-      this.fail(err)
-    }
+    const route='/reports?scope='+this.scope+'&page='+page+'&size=20'+(inbox&&waiting?'&status=pending':'')
+    return loadPage(this,route,{page,selection,extra:{shownWaiting:waiting},
+      reset:{compose:false,action:'',orders:[],locations:[]},
+      decorate:row=>{
+        const {id,note,progress,location,label,date,type,canWithdraw}=decorate(row,inbox)
+        return {id,note,progress,location,label,date,type,canWithdraw,photoCount:row.fileIds?.length||0}
+      }})
   },
   more(){if(!this.data.loading)return this.list(true)},
   back(){
@@ -126,7 +125,7 @@ module.exports=()=>({
   },
   async compose(){
     const seq=++this.seq
-    this.setData({compose:true,loading:true,notice:'',error:'',locations:[]})
+    this.setData({compose:true,rows:[],total:0,page:0,detail:null,orders:[],loading:true,notice:'',error:'',locations:[]})
     try{
       const locations=(await this.all('/points?scope=report')).map(p=>({...p,name:place(p.name)}))
       if(seq!==this.seq)return
@@ -149,7 +148,7 @@ module.exports=()=>({
         orders=await this.all('/orders?openOnly=true&pointId='+row.pointId+'&category='+encodeURIComponent(row.category))
         orders=orders.map(o=>({...o,pointName:place(o.pointName),label:orderState[o.status],date:o.originalTime?localTime(o.originalTime):''}))
       }
-      if(seq===this.seq)this.setData({opening:false,loading:false,detail,orders})
+      if(seq===this.seq)this.setData({opening:false,loading:false,detail,orders,rows:[],page:0,total:0})
     }catch(err){if(seq===this.seq)this.fail(err)}
   },
   select(e){
@@ -158,10 +157,9 @@ module.exports=()=>({
     this.setData({[field]:id,error:''})
     if(this.data.compose)evidence.save(this)
   },
+  flushInput:evidence.flushInput,
   input(e){
-    if(this.data.writing)return
-    this.setData({[this.data.compose?'note':'reason']:e.detail.value,error:''})
-    if(this.data.compose)evidence.save(this)
+    evidence.input(this,this.data.compose?'note':'reason',e.detail.value)
   },
   action(e){
     if(this.data.writing)return
@@ -172,7 +170,7 @@ module.exports=()=>({
     if(this.data.previewing||!(/^[1-9][0-9]*$/).test(e.currentTarget.dataset.id))return
     const id=e.currentTarget.dataset.id,seq=this.seq
     this.setData({previewing:id})
-    try{await previewPhoto(id,this.session,()=>seq===this.seq)}
+    try{await previewPhoto(id,this.session,()=>seq===this.seq&&!this.hidden&&!this.gone,this)}
     catch(err){if(seq===this.seq)this.fail(err)}
     finally{if(!this.gone)this.setData({previewing:''})}
   },
@@ -182,7 +180,7 @@ module.exports=()=>({
   async submit(){
     const {writing,uploading,loading,detail,action,orders,orderId,reason,compose,pointId,category,note,photos}=this.data
     if(writing||uploading||loading||!this.session)return
-    const invalid=error=>this.setData({error})
+    const invalid=error=>{evidence.flush(this);this.setData({error})}
     let route='/reports',body
     if(compose){
       if(!pointId||!category||!note.trim())return invalid('请选择点位、隐患类型并填写现场说明')

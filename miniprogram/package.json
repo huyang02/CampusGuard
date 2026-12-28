@@ -1,5 +1,4 @@
 {
-  "dependencies": {
-    "tdesign-miniprogram": "^1.11.2"
-  }
+  "private": true,
+  "dependencies": {}
 }

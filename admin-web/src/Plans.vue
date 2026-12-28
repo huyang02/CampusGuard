@@ -1,21 +1,25 @@
 <script setup lang="ts">
-import {computed,onMounted,onUnmounted,ref,watch} from 'vue'
+import {computed,onMounted,onUnmounted,ref,shallowRef,watch} from 'vue'
 import {ElButton} from 'element-plus'
-import {api,request,type User,type Task} from './api'
+import {api,request,type Area,type User,type Task} from './api'
 import PlanEditor from './PlanEditor.vue'
 import StopAction from './StopAction.vue'
 import {all,conflicts,DAY,dates,describe,iso,mutation,period,problem,starts,today,
-  type Catalog,type FullPlan,type Inspector,type Place,type Plan,type Receipt,type Route,type Slot,type Standard} from './planning'
+  type Catalog,type FullPlan,type Place,type Plan,type Receipt,type Route,type Slot,type Standard} from './planning'
 
 const props=defineProps<{user:User}>()
 const emit=defineEmits<{expired:[message:string];view:[task?:Task]}>()
 const can=(p:string)=>props.user.permissions.includes('campus:plan:'+p)
-const catalog=ref<Catalog>()
+const areas=shallowRef<Area[]>([])
+const areaNames=computed(()=>new Map(areas.value.map(a=>[a.id,a.name])))
+const catalog=shallowRef<Catalog>()
+const pointNames=shallowRef<Record<string,string>>({})
 const plans=ref<Plan[]>([]),selected=ref<FullPlan>()
 const routeName=ref('')
 const owner=ref(''),area=ref(''),from=ref(''),to=ref('')
 const error=ref(''),notice=ref('')
 const busy=ref(false),editing=ref<'new'|'edit'>(),working=ref(false)
+const preparing=ref<'new'|'edit'>()
 const preview=ref<Slot[]>(),receipt=ref<Task[]>([])
 const life=new AbortController()
 let reading:AbortController|undefined
@@ -25,9 +29,8 @@ const state={pending:'待巡检',in_progress:'进行中',completed:'已完成',c
 const visible=computed(()=>plans.value.filter(p=>!area.value||p.areaId===area.value))
 const days=computed(()=>selected.value?starts(selected.value.schedule,from.value,to.value):[])
 const fail=(e:unknown)=>{error.value=problem(e,m=>emit('expired',m))}
-const label=(id:string)=>catalog.value?.areas.find(a=>a.id===id)?.name||'#'+id
-const point=(id:string)=>catalog.value?.points.find(a=>a.id===id)?.name||'点位 #'+id
-const route=(id?:string)=>catalog.value?.routes.find(r=>r.id===id)
+const label=(id:string)=>areaNames.value.get(id)||'#'+id
+const point=(id:string)=>pointNames.value[id]||'点位 #'+id
 const bounds=computed(()=>selected.value?dates(selected.value.schedule):['',''])
 watch([from,to],()=>{preview.value=undefined;receipt.value=[]})
 async function select(id?:string){
@@ -35,22 +38,21 @@ async function select(id?:string){
   const controller=reading=new AbortController()
   const {signal}=controller
   selected.value=undefined
+  pointNames.value={}
+  routeName.value=owner.value=''
   preview.value=undefined
   error.value=''
   if(!id)return
   busy.value=true
   try{
-    const plan=await request<FullPlan>('/plans/'+id,{signal})
-    const current=route(plan.routeId)
-    const [users,version]=await Promise.all([
-      all<Inspector>('/assignees?areaId='+plan.areaId,signal),
-      plan.routeId&&current?.version!==plan.routeVersion
-        ?request<Route>('/routes/'+plan.routeId+'?version='+plan.routeVersion,{signal}):current
-    ])
+    const data=await request<{plan:FullPlan;ownerName?:string;routeName?:string;pointNames:Record<string,string>}>(
+      '/plans/'+id+'?withLabels=true',{signal})
     if(signal.aborted)return
-    routeName.value=version?.name||'巡检路线'
+    const plan=data.plan
+    routeName.value=data.routeName||'巡检路线'
+    pointNames.value=data.pointNames
     selected.value=plan
-    owner.value=users.find(u=>u.id===plan.ownerId)?.name||'已无巡检授权 · #'+plan.ownerId
+    owner.value=data.ownerName||'已无巡检授权 · #'+plan.ownerId
     const [start,end]=dates(plan.schedule)
     from.value=start<today()&&today()<=end?today():start
     to.value=iso(Math.min(Date.parse(end),Date.parse(from.value)+30*DAY))
@@ -64,21 +66,44 @@ async function load(id?:string){
   selected.value=undefined
   const {signal}=life
   try{
-    const [areas,routes,points,standards,items]=await Promise.all([
-      api.areas(signal),all<Route>('/routes',signal),all<Place>('/points',signal),
-      all<Standard>('/templates',signal),all<Plan>('/plans',signal)])
+    const [regions,items]=await Promise.all([api.areas(signal),all<Plan>('/plans',signal)])
     if(signal.aborted)return
-    catalog.value={areas,routes,points,standards}
+    areas.value=regions
     plans.value=items
     await select(id||visible.value[0]?.id)
     if(id)document.querySelector('.plan-list [aria-pressed=true]')?.scrollIntoView({block:'nearest'})
   }catch(e){
     if(!signal.aborted){
-      catalog.value=undefined
+      areas.value=[]
       plans.value=[]
       fail(e)
     }
   }finally{busy.value=false}
+}
+async function openEditor(mode:'new'|'edit'){
+  if(working.value||busy.value)return
+  preparing.value=mode
+  working.value=true
+  preview.value=undefined
+  error.value=notice.value=''
+  const controller=new AbortController()
+  const signal=AbortSignal.any([life.signal,controller.signal])
+  try{
+    const [routes,points,standards]=await Promise.all([
+      all<Route>('/routes',signal),all<Place>('/points',signal),all<Standard>('/templates',signal)])
+    if(signal.aborted)return
+    catalog.value={areas:areas.value,routes,points,standards}
+    editing.value=mode
+  }catch(e){
+    if(!signal.aborted){
+      controller.abort()
+      fail(e)
+    }
+  }finally{preparing.value=undefined;working.value=false}
+}
+function closeEditor(){
+  editing.value=undefined
+  catalog.value=undefined
 }
 function choose(id?:string){
   receipt.value=[]
@@ -87,7 +112,7 @@ function choose(id?:string){
 }
 function created(id:string){
   if(editing.value==='new')area.value=''
-  editing.value=undefined
+  closeEditor()
   notice.value='草稿 #'+id+' 已保存，请核对日期后发布'
   void load(id)
 }
@@ -141,11 +166,11 @@ onUnmounted(()=>{life.abort();reading?.abort()})
     <div v-if="!editing" class="actions">
       <ElButton :disabled="working" @click="emit('view')">返回班次</ElButton>
       <ElButton :disabled="working||busy" @click="notice='';load(selected?.id)">刷新</ElButton>
-      <ElButton v-if="can('create')" :disabled="working||busy||!catalog" type="primary" @click="editing='new'">新建计划</ElButton>
+      <ElButton v-if="can('create')" :disabled="working||busy||!areas.length" :loading="preparing==='new'" type="primary" @click="openEditor('new')">新建计划</ElButton>
     </div>
   </div>
   <PlanEditor v-if="editing && catalog" :catalog="catalog" :draft="editing==='edit'?selected:undefined" :route-name="routeName"
-    @created="created" @close="editing=undefined" @expired="emit('expired',$event)"/>
+    @created="created" @close="closeEditor" @expired="emit('expired',$event)"/>
   <template v-else>
     <p v-if="notice" class="result" role="status">{{notice}}</p>
     <p v-if="error" class="error" role="alert">{{error}}</p>
@@ -153,7 +178,7 @@ onUnmounted(()=>{life.abort();reading?.abort()})
       <section class="panel plan-list">
         <label>计划区域<select v-model="area" :disabled="working||busy" @change="choose(visible[0]?.id)">
           <option value="">全部授权区域</option>
-          <option v-for="a in catalog?.areas" :value="a.id" :key="a.id">{{a.name}}</option>
+          <option v-for="a in areas" :value="a.id" :key="a.id">{{a.name}}</option>
         </select></label>
         <p v-if="!busy&&!visible.length" class="notice">该范围暂无计划</p>
         <button v-for="p in visible" :key="p.id" :disabled="working||busy" :aria-pressed="p.id===selected?.id" @click="choose(p.id)">
@@ -170,7 +195,7 @@ onUnmounted(()=>{life.abort();reading?.abort()})
           <p>{{describe(selected.schedule)}}</p>
           <h3>{{selected.routeId?routeName+' · v'+selected.routeVersion:'指定点位'}}</h3>
           <ol><li v-for="p in selected.points" :key="p.seq">{{point(p.pointId)}} · 模板版本 #{{p.templateVersionId}}</li></ol>
-          <ElButton v-if="selected.status==='draft'&&can('create')" :disabled="working" @click="editing='edit';preview=undefined">编辑草稿</ElButton>
+          <ElButton v-if="selected.status==='draft'&&can('create')" :disabled="working" :loading="preparing==='edit'" @click="openEditor('edit')">编辑草稿</ElButton>
           <section v-if="selected.status!=='paused'&&can('publish')" class="publish">
             <h3>{{selected.status==='draft'?'发布计划':'补发班次'}}</h3>
             <div class="fields" v-if="selected.schedule.type==='weekly'">
@@ -185,7 +210,7 @@ onUnmounted(()=>{life.abort();reading?.abort()})
                 <p>已有班次将沿用原编号，已取消班次不会恢复。发布后计划启用，有效期内按日自动补发。</p>
                 <ElButton type="primary" :loading="working" @click="publish">确认发布</ElButton>
               </template>
-              <ElButton v-else type="primary" :loading="working" @click="check">核对发布</ElButton>
+              <ElButton v-else type="primary" :disabled="working" :loading="working&&!preparing" @click="check">核对发布</ElButton>
             </template>
           </section>
           <div v-if="receipt.length" class="actions">

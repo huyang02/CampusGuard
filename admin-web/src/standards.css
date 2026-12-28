@@ -20,14 +20,15 @@
 .standards li::marker{font-weight:600;color:#36625d}
 .standards .difference,.standards .result{padding:14px 18px;margin-top:14px;border-radius:14px;background:#eef7f1}
 .standards .difference p{margin-top:6px}
-.standards select,.version-editor input,.version-editor textarea{font:inherit;background:white;color:inherit;border:1px solid #ccd1d7;border-radius:10px;padding:9px 10px}
+.standards select,.version-editor label>input,.version-editor textarea{font:inherit;background:white;color:inherit;border:1px solid #ccd1d7;border-radius:10px;padding:9px 10px}
 .version-info select{margin-left:8px}
 .version-info .actions{margin-top:14px}
-.version-editor label,.version-editor input,.version-editor select,.version-editor textarea{display:block;width:100%;min-width:0}
+.version-editor label,.version-editor label>input,.version-editor select,.version-editor textarea{display:block;width:100%;min-width:0}
 .version-editor label{font-weight:600}
-.version-editor input,.version-editor select,.version-editor textarea{font-weight:400;margin-top:6px}
+.version-editor label>input,.version-editor select,.version-editor textarea{font-weight:400;margin-top:6px}
 .version-editor textarea{resize:vertical;min-height:78px}
 .version-editor .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:12px 0}
+.version-editor .el-select{margin-top:6px;font-weight:400;--el-component-size:40px}
 .version-editor .wide{grid-column:1/-1}
 .version-editor .edit-row{border-top:1px solid var(--line);margin:18px 0;padding-top:12px}
 .version-editor .actions b{margin-right:auto}

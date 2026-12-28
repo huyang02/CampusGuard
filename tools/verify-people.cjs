@@ -13,6 +13,11 @@ module.exports=async function verifyPeople({run,call,request,wxLogin}){
   const change=(person,grants)=>({version:person.version,requestId:randomUUID(),reason:'核验授权',grants})
   const student=pair('student','2')
   const original=await call('/people/1')
+  const building={type:'building',label:'教学楼 A 栋'}
+  assert.equal(Object.hasOwn(original,'areaLabels'),false)
+  assert.deepEqual(await call('/people/1?withAreas=true'),{...original,areaLabels:{2:building}})
+  assert.deepEqual((await call('/people/5?withAreas=true')).areaLabels,{2:building})
+  await call('/people/7?withAreas=true',403)
   assert.equal(original.editable,true)
   assert.equal((await call('/people/5')).editable,false)
   assert.equal((await call('/people/6')).editable,false)
@@ -70,6 +75,9 @@ module.exports=async function verifyPeople({run,call,request,wxLogin}){
   await call('/bindings/'+bad.id+'/review',200,reject)
   const entry=await apply('W3-00001')
   const match=(await call('/bindings')).items.find(row=>row.id===entry.id)
+  const inbox=await call('/bindings?withAreas=true')
+  assert.deepEqual(Object.keys(inbox.areaLabels).sort(),[...new Set(inbox.items.map(row=>row.areaId))].sort())
+  assert.deepEqual(inbox.areaLabels['2'],building)
   assert.equal(match.candidate.id,record.id)
   assert.equal(match.number,'****0001')
   const endpoint='/bindings/'+entry.id+'/review'
@@ -91,6 +99,16 @@ module.exports=async function verifyPeople({run,call,request,wxLogin}){
   await call(path+'/grants',409,{...edit,reason:'另一个内容'})
   await call(path+'/grants',409,{...edit,requestId:randomUUID()})
   assert.equal((await request('/me',active)).grants.length,2)
+  assert.deepEqual((await call(path+'?withAreas=true')).areaLabels,
+    {2:building,11:{label:'教学楼 A 栋 / 一楼',type:'floor'}})
+  run('UPDATE ci_account_area SET area_id=11 WHERE account_role_id=15 AND area_id=2')
+  try{
+    const scoped=await call(path+'?withAreas=true')
+    assert.deepEqual(scoped.areaLabels,{11:{label:'一楼',type:'floor'}})
+    assert.equal(scoped.editable,false)
+    assert.equal(scoped.grants.length,1)
+  }finally{run('UPDATE ci_account_area SET area_id=2 WHERE account_role_id=15 AND area_id=11')}
+  console.log('PASS personnel labels: optional, page scoped, protected grants and hidden parent')
   const audit=run("SELECT COUNT(*) FROM ci_request_log WHERE operation='grantPerson/"+record.id+"' AND JSON_LENGTH(response_snapshot->'$.after')=2")
   assert.equal(audit,'1')
   await call(path+'/grants',200,change(await call(path),[student]))

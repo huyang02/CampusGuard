@@ -8,6 +8,7 @@ module.exports=async function verifyPlanning({run,call,request,m,i}){
     schedule:{type:'weekly',from,to,weekdays:[1,3]}}
   const write=(path,body,status=200)=>call(path,status,{requestId:randomUUID(),...body})
   await call('/plans',403)
+  await call('/plans/1?withLabels=true',403)
   await write('/plans',{...plan,points},403)
   const rights=['plan:read','plan:create','plan:publish','plan:pause','task:cancel']
   for(const [index,key] of rights.entries()){
@@ -17,6 +18,7 @@ module.exports=async function verifyPlanning({run,call,request,m,i}){
   }
   assert.equal((await call('/me')).permissions.length,6)
   await call('/assignees?areaId=3',403)
+  await call('/plans/4?withLabels=true',404)
   assert.ok((await call('/assignees?areaId=2')).items.some(x=>x.id==='1'))
   assert.ok((await call('/points')).items.some(x=>x.id==='101'))
   assert.ok((await call('/templates')).items.some(x=>x.latestVersionId==='11'))
@@ -39,7 +41,7 @@ module.exports=async function verifyPlanning({run,call,request,m,i}){
   assert.deepEqual(await write('/plans',input),draft)
   await write('/plans',{...input,shiftKey:'changed'},409)
   const path='/plans/'+draft.id
-  await request('/routes/'+saved.id+'/versions',m,200,{...route,requestId:randomUUID(),version:1,points:points.slice(0,1)})
+  await request('/routes/'+saved.id+'/versions',m,200,{...route,name:'新版路线',requestId:randomUUID(),version:1,points:points.slice(0,1)})
   await write('/plans',{...plan,...ref},409)
   assert.deepEqual((await call(path)).points,points)
   assert.equal((await call('/plans?areaId=2')).items[0].id,draft.id)
@@ -53,6 +55,14 @@ module.exports=async function verifyPlanning({run,call,request,m,i}){
   const pinned=await call(path)
   assert.equal(pinned.routeVersion,1)
   assert.deepEqual(pinned.points,points)
+  const labeled=await call(path+'?withLabels=true')
+  assert.deepEqual(labeled,{plan:pinned,ownerName:'林澈',routeName:route.name,pointNames:{101:'一楼大厅',103:'二楼东侧楼梯口'}})
+  run("UPDATE ci_account_area SET area_id=11 WHERE account_role_id=11 AND area_id=2")
+  try{
+    const restricted=await call(path+'?withLabels=true')
+    assert.equal(Object.hasOwn(restricted,'ownerName'),false)
+    assert.deepEqual(restricted.plan,pinned)
+  }finally{run("UPDATE ci_account_area SET area_id=2 WHERE account_role_id=11 AND area_id=11")}
   const publish={from,to,version:edited.version,requestId:randomUUID()}
   run("UPDATE sys_menu SET status='1' WHERE menu_id=2012")
   await write(path+'/publish',publish,403)
@@ -73,6 +83,7 @@ module.exports=async function verifyPlanning({run,call,request,m,i}){
   const other='/plans/'+manual.id
   const edit=other+'/draft?version='+manual.version
   const original=await call(other)
+  assert.equal(Object.hasOwn(await call(other+'?withLabels=true'),'routeName'),false)
   const replacement={...plan,points:[{...points[1],seq:1}],ownerId:'2',schedule:{type:'once',serviceDate:from}}
   await write(edit,{...replacement,ownerId:'3'},422)
   await write(edit,{...replacement,areaId:'3'},422)

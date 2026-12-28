@@ -64,8 +64,10 @@ class AdminPlanning {
 
     @GetMapping("/points")
     public Object points(@AuthenticationPrincipal Identity who,HttpSession session,
+            @RequestParam(required=false) Long areaId,@RequestParam(required=false) Boolean enabled,
+            @RequestParam(defaultValue="") String search,@RequestParam(required=false) Long firstId,
             @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="100") int size) {
-        return catalog.points(reference(who,session,true),null,null,page,size);
+        return catalog.webPoints(reference(who,session,true),areaId,enabled,search.strip(),firstId,page,size);
     }
 
     @GetMapping("/templates")
@@ -82,8 +84,10 @@ class AdminPlanning {
     }
 
     @GetMapping("/plans/{id}")
-    public Object detail(@AuthenticationPrincipal Identity who,HttpSession session,@PathVariable long id) {
-        return queries.detail(require(who,session,"plan:read"),id);
+    public Object detail(@AuthenticationPrincipal Identity who,HttpSession session,@PathVariable long id,
+            @RequestParam(defaultValue="false") boolean withLabels) {
+        long actor=require(who,session,"plan:read");
+        return withLabels?queries.labeledDetail(actor,id):queries.detail(actor,id);
     }
 
     @GetMapping("/plans/{id}/overlaps")

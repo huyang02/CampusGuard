@@ -229,6 +229,10 @@ GET /api/v1/attachments/{id} 返回 url 和 expiresAt。预览使用已去除原
 
 ## 个人消息中心
 
+新库的 [01 建表脚本](../sql/01_schema.sql)包含 `ix_notice_timeline(recipient_id,created_at,id)`。已有库可在选中目标库后由维护账号执行 [29 消息时间索引](../sql/29_notice_timeline.sql)，同名索引存在时跳过。脚本只补索引，不授予应用账号建表或建索引权限。对较大的消息表应安排维护时间。保留原有 `ix_inbox` 支持未读筛选。旧库缺少新索引时查询仍可用，默认列表可能需要额外排序。
+
+在仓库根目录运行 `node tools/verify-mysql.cjs --campus --inbox-benchmark`。脚本仅在临时实例中移除、补齐新索引，重放两次迁移，并核对前后首页内容、数据库读取量和排序行数。测量范围见[质量复查](../docs/33-代码质量复查与回归.md#消息列表的读取成本)。
+
 在 04–14 授权基础上应用 [15 消息授权](../sql/15_notice_grants.sql)，只允许更新 ci_notice 的 read_at 和 version。无需重建开发库。以下路径统一加 /api/v1 前缀。
 
 1. 已绑定账号以 mode=live 进入首页，GET /me 和登录响应中的 profile 返回 unreadCount 与 overview。后者按当前岗位授权累计非作废工单和有效随手拍，缺省状态按零计，详见[接口契约](../docs/09-关键业务时序与接口.md)。点右上角铃铛，GET /notices?page=1&size=20 获取本人消息，按创建时间和编号倒序。unread=true 只看未读，false 只看已读，不传则显示全部。每页最多 100 条。total 随筛选变化，unreadCount 始终统计本人所有未读消息。

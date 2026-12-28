@@ -16,6 +16,7 @@ async function check(browser,width){
   const page=await browser.newPage({viewport:{width,height:900},reducedMotion:width===1024?'reduce':'no-preference'})
   page.setDefaultTimeout(5000)
   const errors=[]
+  const slowDetail=Promise.withResolvers()
   page.on('pageerror',e=>errors.push(e.message))
   await page.clock.setFixedTime(new Date('2030-01-09T07:00:00Z'))
   const main='http://127.0.0.1:38198/admin/index.html'
@@ -33,7 +34,7 @@ async function check(browser,width){
     }
     const task=week.find(x=>x.id===key)
     if(!task)return route.abort()
-    if(task.id==='1000')await new Promise(resolve=>setTimeout(resolve,450))
+    if(task.id==='1000'&&width===1440)await slowDetail.promise
     return ok({...task,points:['一楼大厅','二层走廊','三层西楼梯口','四层连廊'].map((name,i)=>({
       id:String(i+1),seq:i+1,name,status:i<task.checked?'inspected':'pending',assigneeName:task.assigneeNames[0],items:[]
     }))})
@@ -50,27 +51,84 @@ async function check(browser,width){
   if([1440,1024,390].includes(width))await page.screenshot({path:'.vendor/web-week-fixture-'+width+'.png',fullPage:true,animations:'disabled'})
   if(width===1440){
     const select=id=>page.locator('.shift').filter({hasText:'#'+id}).click()
-    await select('1000')
-    await select('1001')
+    // Count calls made by the page, including fetches cancelled before they reach Chrome's router.
+    await page.evaluate(stamps=>{
+      const parse=Date.parse,fetch=window.fetch,known=new Set(stamps)
+      window.counts={details:0,parsed:0}
+      Date.parse=value=>{
+        if(known.has(value))window.counts.parsed++
+        return parse(value)
+      }
+      window.fetch=(url,options)=>{
+        if(String(url).endsWith('/tasks/1000')){
+          window.counts.details++
+          window.slowDetailSignal=options.signal
+        }
+        return fetch(url,options)
+      }
+    },week.flatMap(t=>[t.startAt,t.dueAt]))
+    await page.locator('.shift').filter({hasText:'#1000'}).evaluate(async button=>{
+      for(let i=0;i<10;i++){
+        button.click()
+        await new Promise(requestAnimationFrame)
+      }
+    })
+    await page.locator('.shift.selected').filter({hasText:'#1000'}).waitFor()
+    const counts=await page.evaluate(()=>window.counts)
+    console.log('Repeated choice before detail response:',counts)
+    assert.deepEqual(counts,{details:1,parsed:0})
+    assert.equal(await page.locator('.shift.selected').count(),1)
+    try{await select('1001')}finally{slowDetail.resolve()}
     await page.locator('aside .bar').filter({hasText:'#1001'}).waitFor()
-    await page.waitForTimeout(500)
+    assert.equal(await page.evaluate(()=>window.slowDetailSignal.aborted),true)
     assert.match(await page.locator('aside').innerText(),/#1001/)
+    await page.route('**/tasks/1001',route=>route.abort(),{times:1})
+    await select('1001')
+    await page.locator('aside [role=alert]').waitFor()
+    assert.equal(await page.locator('.shift.selected').count(),1)
+    await click('重试')
+    await page.locator('aside .bar').filter({hasText:'#1001'}).waitFor()
+    await select('1008')
+    await page.locator('aside .bar').filter({hasText:'#1008'}).waitFor()
+    assert.equal(await page.locator('.shift.selected').count(),1)
+    assert.match(await page.locator('.shift.selected').innerText(),/#1008/)
     await click('下一周')
     await click('本周')
     await page.waitForTimeout(650)
     assert.equal(await page.locator('.shift').count(),22)
     await page.goto(main+'?week=2030-01-07&task=1001&area=2&view=list')
     await page.locator('.task.selected').filter({hasText:'#1001'}).waitFor()
+    await page.evaluate(()=>{
+      const fetch=window.fetch
+      window.fetch=(url,options)=>{
+        if(String(url).includes('/areas?'))window.areaSignal=options.signal
+        return fetch(url,options)
+      }
+    })
+    const slowAreas=Promise.withResolvers()
+    await page.route('**/areas?*',async route=>{
+      await slowAreas.promise
+      return route.fallback()
+    },{times:1})
     await page.route('**/tasks?*',route=>route.fulfill({status:403,json:{message:'权限变更'}}),{times:1})
     await click('刷新')
-    await page.getByText('整周数据未齐',{exact:false}).waitFor()
-    await page.waitForTimeout(150)
+    try{
+      await page.getByText('整周数据未齐',{exact:false}).waitFor()
+      assert.equal(await page.evaluate(()=>window.areaSignal.aborted),true)
+    }finally{slowAreas.resolve()}
     assert.equal(await page.locator('.task,.shift,.week-counts,aside details').count(),0)
     assert.equal(new URL(page.url()).searchParams.has('area'),false)
     await click('重试')
     await page.locator('.task.selected').waitFor()
     await click('周历')
     await page.locator('.shift.selected').waitFor()
+  }
+  if(width===390){
+    await page.locator('.shift').filter({hasText:'#1001'}).click()
+    await page.locator('aside .bar').filter({hasText:'#1001'}).waitFor()
+    assert.equal(await page.locator('.schedule aside:focus').count(),1)
+    await click('返回班次')
+    assert.equal(await page.locator('.shift.selected:focus').count(),1)
   }
   assert.deepEqual(errors,[])
   await page.close()

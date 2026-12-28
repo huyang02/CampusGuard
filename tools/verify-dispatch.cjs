@@ -39,10 +39,16 @@ module.exports=async function verifyDispatch({run,request,call,submit,login}){
   const detail=await call(path)
   const file=detail.sources[0].fileIds[0]
   const image=path+'/files/'+file
-  assert.equal((await call(image)).type,'image/png')
+  const initial=await call(image)
+  assert.equal(initial.type,'image/png')
+  assert.match(initial.etag,/^"[a-f0-9]{64}"$/)
+  await call(image,304,undefined,initial.etag)
+  assert.deepEqual(await call(image,200,undefined,'"changed"'),initial)
   await call('/orders/620/files/'+file,404)
+  await call('/orders/620/files/'+file,404,undefined,initial.etag)
   run("UPDATE sys_menu SET status='1' WHERE menu_id=2071")
   await call(image,403)
+  await call(image,403,undefined,initial.etag)
   run("UPDATE sys_menu SET status='0' WHERE menu_id=2071")
   const workers=(await call(path+'/workers')).items
   assert.ok(workers.some(w=>w.id==='3')&&workers.some(w=>w.id==='4')&&workers.every(w=>w.role==='worker'))

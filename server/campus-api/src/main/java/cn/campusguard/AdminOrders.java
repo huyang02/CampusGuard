@@ -82,7 +82,7 @@ class AdminOrders {
     public Object targets(@AuthenticationPrincipal Identity who,HttpSession session,@PathVariable long id,
             @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="20") int size) {
         require(who,session,"merge");
-        var row=queries.managedOrder(who.account(),id);
+        var row=queries.managedSummary(who.account(),id);
         if(!"unassigned".equals(row.get("status")))
             throw new Problem(409,"VERSION_CONFLICT","只可合并待派单工单");
         return queries.candidates(who.account(),Long.parseLong(row.get("pointId").toString()),
@@ -109,7 +109,7 @@ class AdminOrders {
     public Object workers(@AuthenticationPrincipal Identity who,HttpSession session,@PathVariable long id,
             @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="100") int size) {
         var rights=require(who,session,"read");
-        var row=queries.managedOrder(who.account(),id);
+        var row=queries.managedSummary(who.account(),id);
         String action=switch(row.get("status").toString()) {
             case "unassigned" -> "assign";
             case "assigned" -> "transfer";
@@ -125,7 +125,7 @@ class AdminOrders {
             @PathVariable long id,@PathVariable long fileId) throws IOException {
         require(who,session,"evidence");
         if(!queries.managedPhoto(who.account(),id,fileId))throw photos.missing();
-        return AdminEvidence.read(photos,who.account(),fileId);
+        return AdminEvidence.orderPhoto(photos,who.account(),fileId);
     }
 
     @PostMapping("/orders/{id}/assign")
