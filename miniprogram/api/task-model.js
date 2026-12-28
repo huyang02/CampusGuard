@@ -32,7 +32,30 @@ function presentRecord(point,{receipt,items}){
     })
   }
 }
-function preparePoint(p,page){
+// Keep read-only checklists in the logic layer for this detail's lifetime.
+// Draft recovery and version checks still run for every stop before display.
+const checklists=new WeakMap()
+function showTask(page,task,managed){
+  const detail=decorate(task)
+  const definitions=new Map()
+  detail.points=detail.points.map(p=>preparePoint(p,page,definitions))
+  require('./route-layout').arrange(detail,managed)
+  page.setData({detail,expanded:null,busy:false})
+  checklists.set(page.data.detail,definitions)
+}
+function openItems(detail,point){
+  if(!point||point.items.length)return {}
+  const pending=checklists.get(detail)
+  const definitions=pending?.get(point.id)
+  if(!definitions)return {}
+  point.items=definitions.map(item=>blankItem(item,false))
+  pending.delete(point.id)
+  return {['detail.points['+detail.points.indexOf(point)+'].items']:point.items}
+}
+function blankItem(item,editable){
+  return {...item,editable,photos:[],note:'',verdict:'',error:''}
+}
+function preparePoint(p,page,definitions){
   const cache=page.checks
   p.editable=(p.actions||[]).includes('fill')
   drafts.restore(page,p)
@@ -40,7 +63,9 @@ function preparePoint(p,page){
   if(['inspected','blocked'].includes(p.status))drafts.clearForm(drafts.blockKey(page,p.id))
   const editable=p.editable
   const key=p.id+':'+p.version
-  const items=p.items.map((item,index)=>{
+  const defer=definitions&&!editable&&!p.inspectionId&&!p.draftReadFailed
+  if(defer)definitions.set(p.id,p.items)
+  const items=defer?[]:p.items.map((item,index)=>{
     const old=editable&&cache[key]?.[index]
     if(old&&old.key===item.key){
       old.photos=old.photos.filter(photo=>{
@@ -59,12 +84,12 @@ function preparePoint(p,page){
       }
       return old
     }
-    return {...item,editable,photos:[],note:'',verdict:'',error:''}
+    return blankItem(item,editable)
   })
   if(editable)cache[key]=items
   const actions=p.draftReadFailed?[]:(p.actions||[])
   const operation=actions.find(a=>['block','transfer','makeup'].includes(a))||''
-  const point={...p,operation,editable,items,label:labels[p.status],canScan:actions.includes('verify')}
+  const point={...p,operation,editable,items,itemCount:p.items.length,label:labels[p.status],canScan:actions.includes('verify')}
   if(editable)updateChecks(point)
   return point
 }
@@ -82,4 +107,4 @@ function decorate(t){
     hours:start.slice(11,16)+' – '+(tomorrow?'次日 ':'')+end.slice(11,16)}
 }
 
-module.exports={issue,updateChecks,presentRecord,preparePoint,labels,decorate}
+module.exports={issue,updateChecks,presentRecord,preparePoint,showTask,openItems,labels,decorate}

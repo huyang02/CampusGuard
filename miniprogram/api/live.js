@@ -11,7 +11,7 @@ const changes=require('./point-changes')
 const layout=require('./route-layout')
 const transport=require('./transport')
 const {request,upload,login,previewPhoto}=transport
-const {issue,updateChecks,presentRecord,preparePoint,labels,decorate}=require('./task-model')
+const {issue,updateChecks,presentRecord,preparePoint,showTask,openItems,labels,decorate}=require('./task-model')
 
 const account=require('./account')
 const personal=require('./personal')
@@ -103,8 +103,9 @@ module.exports={
     const point=detail?.points.find(p=>p.id===expanded)
     if(!point?.draftReadFailed||busy||submitting||scanning)return
     const restored=preparePoint({...point,draftReadFailed:false,draftHint:''},this)
-    detail.points[detail.points.indexOf(point)]=restored
-    this.setData({detail})
+    const index=detail.points.indexOf(point)
+    detail.points[index]=restored
+    this.setData({['detail.points['+index+']']:restored})
   },
   async submitPoint(){
     const {busy,submitting,expanded,detail}=this.data
@@ -340,10 +341,11 @@ module.exports={
   },
   async scanLive(e,reconnect=false){
     if(this.data.busy||this.data.scanning||this.data.submitting||!this.data.detail)return
-    const task=this.data.detail.id
-    const point=this.data.detail.points.find(p=>p.id===e.currentTarget.dataset.id)
+    const detail=this.data.detail,task=detail.id,token=this.session
+    const point=detail.points.find(p=>p.id===e.currentTarget.dataset.id)
     if(!point||!point.canScan||point.items.some(i=>i.uploading))return
     const seq=this.seq
+    const active=()=>!this.unloaded&&seq===this.seq&&this.session===token&&this.data.detail===detail&&detail.points.includes(point)
     this.setData({scanning:true,scanError:''})
     let attempted=false
     try {
@@ -352,18 +354,16 @@ module.exports={
         success:r=>resolve(r.result),
         fail:e=>/cancel/i.test(e.errMsg||'')?resolve(null):reject(new Error('无法扫码，请检查相机权限'))
       }))
-      if(!qrContent||seq!==this.seq)return
+      if(!qrContent||!active())return
       const old=this.pendingScan
       if(!old||old.id!==point.id||old.body.version!==point.version||old.body.qrContent!==qrContent)
         this.pendingScan={id:point.id,body:{requestId:'verify-'+Date.now(),version:point.version,qrContent,...geo.evidence(this,point)}}
       attempted=true
-      const verified=await request('/task-points/'+point.id+'/verify',this.session,this.pendingScan.body)
-      if(seq!==this.seq)return
+      const verified=await request('/task-points/'+point.id+'/verify',token,this.pendingScan.body)
+      if(!active())return
       this.pendingScan=null
       if(verified?.id===point.id&&verified.actions?.includes('fill')&&verified.items){
         // A verified stop is already in the response. No extra profile or task round trips.
-        const detail=this.data.detail
-        if(!detail||detail.id!==task)return
         const oldKey=point.id+':'+point.version
         if(point.provisional&&this.checks[oldKey]){
           this.checks[point.id+':'+verified.version]=this.checks[oldKey]
@@ -375,40 +375,46 @@ module.exports={
         for(const k of ['routeNo','groupKey','groupStart','groupProgress','floorStart','building','floorName']){
           if(point[k]!==undefined)updated[k]=point[k]
         }
-        detail.points[detail.points.indexOf(point)]=updated
+        const index=detail.points.indexOf(point)
+        detail.points[index]=updated
         if(point.provisional)drafts.save(this,updated)
         if(detail.status==='pending'){detail.status='in_progress';detail.label=labels.in_progress}
         geo.verified(this,updated)
         feedback.success(this,'点位核验通过')
-        this.setData({detail,expanded:point.id,...(updated.accuracy?{fixPoint:null,fixHint:''}:{})})
+        this.setData({['detail.points['+index+']']:updated,expanded:point.id,
+          'detail.status':detail.status,'detail.label':detail.label,
+          ...(updated.accuracy?{fixPoint:null,fixHint:''}:{})})
       }else{
         await this.loadLive(task)
         if(this.data.detail?.id===task&&!this.data.liveError)this.revealStop(point.id)
       }
     }catch(err){
-      if(seq!==this.seq)return
+      if(!active())return
       if([401,403,404,409].includes(err.statusCode)){
         this.pendingScan=null
         if(err.statusCode===401){this.session=null;this.checks={};this.attempts={}}
         await this.loadLive(task)
         wx.showToast({title:err.message,icon:'none'})
       }else if((!err.statusCode||err.statusCode>=500)&&attempted&&this.pendingScan?.id===point.id){
+        openItems(detail,point)
         point.provisional=true
         point.editable=true
         point.items.forEach(i=>{i.editable=true})
         this.checks[point.id+':'+point.version]=point.items
         updateChecks(point)
         drafts.save(this,point)
-        this.setData({detail:this.data.detail,expanded:point.id,scanError:'核验未确认，可先填检查内容。保持此页联网后自动重试。'})
+        this.setData({['detail.points['+detail.points.indexOf(point)+']']:point,expanded:point.id,
+          scanError:'核验未确认，可先填检查内容。保持此页联网后自动重试。'})
       }else{
         this.pendingScan=null
         this.setData({scanError:err.message})
       }
-    }finally{this.setData({scanning:false})}
+    }finally{if(!this.unloaded)this.setData({scanning:false})}
   },
   revealStop(id){
     const detail=this.data.detail
-    if(layout.reveal(detail,id))this.setData({detail,expanded:id})
+    const point=layout.reveal(detail,id)
+    if(point)this.setData({...openItems(detail,point),'detail.folded':detail.folded,expanded:id})
   },
   toggleBuilding(e){
     const {detail,submitting,scanning,changeForm,expanded}=this.data
@@ -418,13 +424,16 @@ module.exports={
     layout.selectBuilding(detail,detail.folded[key]?key:null)
     const close=detail.points.some(p=>p.id===expanded&&detail.folded[p.groupKey])
     if(close)geo.reset(this)
-    this.setData({detail,...(close?{expanded:null,fixPoint:null,fixHint:'',scanError:''}:{})})
+    this.setData({'detail.folded':detail.folded,...(close?{expanded:null,fixPoint:null,fixHint:'',scanError:''}:{})})
   },
   jumpStop(id){
     const {detail,submitting,scanning,changeForm,busy}=this.data
-    if(!detail||busy||submitting||scanning||changeForm||!layout.reveal(detail,id))return
+    if(!detail||busy||submitting||scanning||changeForm)return
+    const point=layout.reveal(detail,id)
+    if(!point)return
     const changed=this.data.expanded!==id
-    this.setData({detail,expanded:id,scanError:'',mapChoices:[]},()=>wx.pageScrollTo({selector:'#route-'+id,duration:180}))
+    this.setData({...openItems(detail,point),'detail.folded':detail.folded,expanded:id,scanError:'',mapChoices:[]},
+      ()=>wx.pageScrollTo({selector:'#route-'+id,duration:180}))
     if(changed)this.locateExpanded()
     return this.readRecord()
   },
@@ -433,7 +442,9 @@ module.exports={
     if(this.data.submitting||this.data.scanning)return
     const id=e.currentTarget.dataset.id
     const expanded=this.data.expanded===id?null:id
-    this.setData({scanError:'',expanded,changeForm:null})
+    const detail=this.data.detail
+    const point=expanded&&detail?.points.find(p=>p.id===expanded)
+    this.setData({...openItems(detail,point),scanError:'',expanded,changeForm:null})
     this.locateExpanded()
     if(expanded)return this.readRecord()
   },
@@ -473,7 +484,8 @@ module.exports={
     const seq=this.seq
     point.reading=true
     point.readError=''
-    this.setData({detail})
+    const path='detail.points['+detail.points.indexOf(point)+']'
+    this.setData({[path+'.reading']:true,[path+'.readError']:''})
     try{
       const result=await request('/inspections/'+point.inspectionId,this.session)
       if(seq===this.seq)point.record=presentRecord(point,result)
@@ -489,7 +501,11 @@ module.exports={
       point.readError=err.message
     }finally{
       point.reading=false
-      if(seq===this.seq&&this.data.detail)this.setData({detail})
+      if(seq===this.seq&&this.data.detail===detail&&detail.points.includes(point)){
+        const current='detail.points['+detail.points.indexOf(point)+']'
+        this.setData({[current+'.reading']:false,[current+'.readError']:point.readError,
+          ...(point.record?{[current+'.record']:point.record}:{})})
+      }
     }
   },
   toggleMap(){this.setData({mapChoices:[],mapOpen:!this.data.mapOpen,routeMapFailed:false})},
@@ -590,8 +606,6 @@ module.exports={
       }
       const {managed}=profile
       this.setData(profile)
-      const date=this.data.liveDate
-      let update
       if(taskId){
         let task
         try{
@@ -604,26 +618,20 @@ module.exports={
           }
           throw err
         }
-        const detail=decorate(task)
         if(seq!==this.seq)return
         this.checks=this.checks||{}
-        detail.points=detail.points.map(p=>preparePoint(p,this))
-        layout.arrange(detail,managed)
-        update={detail,expanded:null}
-      } else {
-        const tasks=[]
-        for(let page=1;;page++){
-          const result=await request('/tasks?size=100&page='+page+'&from='+date+'&to='+date+(managed?'&scope=managed':''),token)
-          if(seq!==this.seq)return
-          tasks.push(...result.items.map(decorate))
-          if(!result.items.length||tasks.length>=result.total)break
-        }
-        update={tasks,detail:null,meter:dashboard(profile,me.overview,tasks,this.data.meter)}
+        return showTask(this,task,managed)
       }
-      if(seq===this.seq){
-        this.setData({...update,busy:false})
-        if(!taskId)return this.followReminder?.()
+      const date=this.data.liveDate
+      const tasks=[]
+      for(let page=1;;page++){
+        const result=await request('/tasks?size=100&page='+page+'&from='+date+'&to='+date+(managed?'&scope=managed':''),token)
+        if(seq!==this.seq)return
+        tasks.push(...result.items.map(decorate))
+        if(!result.items.length||tasks.length>=result.total)break
       }
+      this.setData({tasks,detail:null,meter:dashboard(profile,me.overview,tasks,this.data.meter),busy:false})
+      return this.followReminder?.()
     }catch(e){
       if(seq!==this.seq)return
       if(this.savedLogin&&[401,403,404,422].includes(e.statusCode)){

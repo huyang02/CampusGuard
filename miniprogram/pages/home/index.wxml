@@ -284,7 +284,7 @@
           <view wx:if="{{item.floorStart}}" class="floor-label">{{item.floorName}}</view>
           <view class="line" bindtap="toggleStop" data-id="{{item.id}}">
             <view class="initial {{item.abnormal || item.status==='blocked'?'stop-alert':'state-'+item.status}}">{{item.routeNo}}</view>
-            <view class="name">{{item.name}}<view class="muted">{{item.items.length}} 项检查 · <text class="status-text state-{{item.abnormal || item.overdue?'alert':item.status}}">{{item.abnormal?'已查 · 有异常':item.label}}{{item.overdue?" · 已逾期":""}}</text><text wx:if="{{item.distance!=null}}" class="stop-distance"> · 距点位约 {{item.distance}} 米</text><text wx:if="{{item.distance==null && expanded===item.id && fixPoint===item.id && fixHint}}" class="stop-distance"> · {{fixHint}}</text></view></view>
+            <view class="name">{{item.name}}<view class="muted">{{item.itemCount || item.items.length}} 项检查 · <text class="status-text state-{{item.abnormal || item.overdue?'alert':item.status}}">{{item.abnormal?'已查 · 有异常':item.label}}{{item.overdue?" · 已逾期":""}}</text><text wx:if="{{item.distance!=null}}" class="stop-distance"> · 距点位约 {{item.distance}} 米</text><text wx:if="{{item.distance==null && expanded===item.id && fixPoint===item.id && fixHint}}" class="stop-distance"> · {{fixHint}}</text></view></view>
             <text class="muted">{{expanded===item.id?'收起':detail.nextStop && detail.nextStop.id===item.id?'当前站 ›':'展开'}}</text>
           </view>
           <view wx:if="{{expanded===item.id}}" class="reveal">

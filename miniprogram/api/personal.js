@@ -1,6 +1,6 @@
 const drafts=require('./drafts')
 const warn=require('./diagnostics')
-const {decorate}=require('./task-model')
+const {decorate,openItems}=require('./task-model')
 const {request}=require('./transport')
 const dateOf=ms=>new Date(ms+28800000).toISOString().slice(0,10)
 const shift=(date,n)=>dateOf(Date.parse(date+'T00:00:00Z')+n*86400000)
@@ -150,7 +150,7 @@ module.exports={
       return
     }
     const stop=require('./route-layout').reveal(detail,row.stop)
-    this.setData({detail,liveTab:0,expanded:stop?.id||null,scanError:'',mapOpen:false},
+    this.setData({...openItems(detail,stop),'detail.folded':detail.folded,liveTab:0,expanded:stop?.id||null,scanError:'',mapOpen:false},
       ()=>stop?wx.pageScrollTo({selector:'#route-'+stop.id,duration:0}):top())
     if(stop?.inspectionId)return this.readRecord()
     if(stop&&!row.block)this.locateExpanded()
