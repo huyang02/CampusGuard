@@ -100,8 +100,9 @@ module.exports={
       wx.onNetworkStatusChange(this.networkListener)
     }
     this.setData({live:true,liveDate:new Date(Date.now()+28800000).toISOString().slice(0,10)})
-    this.savedLogin=transport.savedLogin()
-    if(!this.savedLogin&&transport.signedOut())return this.setData({signedOut:true})
+    const {selection,wechat}=transport.loginState()
+    this.savedLogin=selection
+    if(!selection&&!wechat)return this.setData({signedOut:true})
     return this.loadLive()
   },
   pickOrganization(e){
@@ -575,13 +576,29 @@ module.exports={
     return this.loadStatsRows(stats.metric,1)
   },
   retryLive(){return this.loadLive(this.liveTaskId)},
-  async loadLive(taskId,{explicit=false,knownProfile=null,confirmed=null}={}){
-    if(this.unloaded||(this.data.signedOut&&!explicit))return
+  loadLive(taskId=null,options={}){
+    if(this.unloaded||(this.data.signedOut&&!options.explicit))return
+    const {liveDate,activeRole,managed,busy}=this.data
+    const current=this.liveLoad
+    // Only identical reads share work. A submit receipt or supplied profile starts a new load.
+    if(busy&&current&&current.seq===this.seq&&current.base===transport.base&&current.token===this.session&&
+       current.taskId===taskId&&current.liveDate===liveDate&&current.activeRole===activeRole&&
+       current.managed===managed&&!options.confirmed&&!options.knownProfile&&!options.explicit)
+      return current.promise
+    const load=this.liveLoad={taskId,liveDate,activeRole,managed,base:transport.base,token:this.session}
+    load.promise=this.fetchLive(load,options).finally(()=>{
+      if(this.liveLoad===load)this.liveLoad=null
+    })
+    return load.promise
+  },
+  async fetchLive(load,{explicit=false,knownProfile=null,confirmed=null}){
+    const {taskId}=load
     if(!taskId)this.statsReturn=null
     if(this.data.mapOpen&&taskId!==this.liveTaskId)this.setData({mapOpen:false})
     geo.reset(this)
     this.liveTaskId=taskId
-    const seq=this.seq=(this.seq||0)+1
+    const seq=load.seq=this.seq=(this.seq||0)+1
+    const active=()=>!this.unloaded&&seq===this.seq&&load.base===transport.base&&load.token===this.session
     this.setData({mapChoices:[],busy:true,liveError:'',scanError:'',changeForm:null,fixPoint:null,fixHint:''})
     try {
       // The inspector-only task endpoint rechecks the same session, role and assigned stops.
@@ -589,7 +606,6 @@ module.exports={
       // 提前换码会触发单会话接管，使用现有会话直到到期或服务端拒绝。
       const fresh=!this.session || this.expiresAt<=Date.now()
       if(fresh&&this.data.studentSession)return this.expireStudent()
-      const active=()=>!this.unloaded&&seq===this.seq
       let auth={sessionToken:this.session}
       if(fresh){
         auth=this.savedLogin?await transport.resume(this.savedLogin,active):await login(explicit,active)
@@ -602,13 +618,13 @@ module.exports={
         }
       }
       const token=auth.sessionToken
-      this.session=token
+      load.token=this.session=token
       if(fresh){
         this.expiresAt=Date.parse(auth.expiresAt)
         this.sessionBase=transport.base
       }
       const me=auth.profile||knownProfile||await request('/me',token)
-      if(seq!==this.seq)return
+      if(!active())return
       if(explicit)this.setData({signedOut:false,logoutHint:''})
       const owner=transport.storageOwner(me.id)
       if(this.draftOwner!==owner){
@@ -623,7 +639,7 @@ module.exports={
         this.checks={}
         this.attempts={}
         const organizations=me.binding==='pending'?[]:await request('/bindings/organizations',token)
-        if(seq===this.seq)this.setData({...account.initialData(),binding:me.binding,organizations:organizations.map(o=>({...o,name:place(o.name)}))})
+        if(active())this.setData({...account.initialData(),binding:me.binding,organizations:organizations.map(o=>({...o,name:place(o.name)}))})
         return
       }
       const choice=me.campusAdmin&&!this.data.liveName?'admin':this.data.activeRole
@@ -635,20 +651,22 @@ module.exports={
         return this.followReminder?.()
       }
       const {managed}=profile
+      load.managed=managed
+      load.activeRole=profile.activeRole
       this.setData(profile)
       if(taskId)return await readTask(this,taskId,managed,seq)
       const date=this.data.liveDate
       const tasks=[]
       for(let page=1;;page++){
         const result=await request('/tasks?size=100&page='+page+'&from='+date+'&to='+date+(managed?'&scope=managed':''),token)
-        if(seq!==this.seq)return
+        if(!active())return
         tasks.push(...result.items.map(decorate))
         if(!result.items.length||tasks.length>=result.total)break
       }
       this.setData({tasks,detail:null,meter:dashboard(profile,me.overview,tasks,this.data.meter),busy:false})
       return this.followReminder?.()
     }catch(e){
-      if(seq!==this.seq)return
+      if(!active())return
       if(this.savedLogin&&[401,403,404,422].includes(e.statusCode)){
         const studentForm=this.savedLogin.student
         this.savedLogin=null

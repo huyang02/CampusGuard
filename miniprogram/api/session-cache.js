@@ -22,12 +22,10 @@ function supported(){
   try{return wx.canIUse?.('setStorage.object.encrypt')&&wx.canIUse('getStorage.object.encrypt')}
   catch(e){warn('session.encryption.check',e);return false}
 }
-function selected(base){
+function loginState(base){
   const value=marker()
-  return value?.base===base&&value.slot?.startsWith?.(slotPrefix)?value:null
-}
-function wechatEnabled(base){
-  return marker()===true||selected(base)?.student===false
+  const selection=value?.base===base&&value.slot?.startsWith?.(slotPrefix)?value:null
+  return {selection,wechat:value===true||selection?.student===false}
 }
 async function save(base,auth){
   if(!auth.resumeTicket)return
@@ -53,9 +51,9 @@ async function read(selection,base){
     const data=await new Promise((resolve,reject)=>wx.getStorage({
       key:selection.slot,encrypt:true,success:r=>resolve(r.data),fail:reject
     }))
-    if(data?.base===base&&selected(base)?.slot===selection.slot&&Date.parse(data.expiresAt)>Date.now())
+    if(data?.base===base&&loginState(base).selection?.slot===selection.slot&&Date.parse(data.expiresAt)>Date.now())
       return data.ticket
   }catch(e){warn('session.ticket.read',e)}
   return null
 }
-module.exports={selected,wechatEnabled,reset,save,read}
+module.exports={loginState,reset,save,read}

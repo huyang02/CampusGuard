@@ -70,7 +70,8 @@ module.exports=(clearAccount,initialData)=>({
     try{
       const state=await transport.request('/sessions/status',token)
       if(this.session!==token||this.unloaded)return
-      if(this.data.security?.current)this.setData({'security.pending':state.pending})
+      if(this.data.security?.current&&this.data.security.pending!==state.pending)
+        this.setData({'security.pending':state.pending})
       if(!state.pending){this.warnedToken=null;return}
       if(this.warnedToken===token)return
       this.warnedToken=token

@@ -526,3 +526,159 @@ test('延迟的缓存写入不能撤销退出操作',async t=>{
   assert.equal(encrypted.size,0)
   assert.equal(storage.get('campus:wechat:remembered'),false)
 })
+
+const tick=()=>new Promise(resolve=>setImmediate(resolve))
+
+test('首页连续重试只换一次微信凭证，班次返回前也不重复读取身份',async t=>{
+  const {home}=runtime(t)
+  const login=t.mock.method(wx,'login'),requests=[]
+  const profile={id:'5',binding:'approved',name:'测试',grants:[{role:'admin'}]}
+  const tasks=[]
+  wx.request=o=>{
+    const path=new URL(o.url).pathname.split('/').at(-1)
+    requests.push(path)
+    if(path==='tasks')return tasks.push(o)
+    o.success({statusCode:200,data:path==='me'?profile:{profile,sessionToken:'session',expiresAt:'2099-01-01T00:00:00Z'}})
+  }
+  const loads=[home.startLive(),...Array.from({length:9},()=>home.retryLive())]
+  await tick()
+  loads.push(home.retryLive())
+  await tick()
+  for(const o of tasks)o.success({statusCode:200,data:{items:[],total:0}})
+  await Promise.all(loads)
+  t.diagnostic('wx.login '+login.mock.callCount()+', HTTP '+requests.length)
+  assert.equal(login.mock.callCount(),1)
+  assert.deepEqual(requests,['wechat','tasks'])
+  assert.equal(home.data.busy,false)
+  assert.equal(home.data.liveName,'测试')
+  const refresh=home.loadLive()
+  await tick()
+  tasks.at(-1).success({statusCode:200,data:{items:[],total:0}})
+  await refresh
+  assert.deepEqual(requests,['wechat','tasks','me','tasks'])
+})
+
+for(const student of [false,true])test((student?'学号':'微信')+'恢复请求尚未返回时连续重试只消费一张凭据',async t=>{
+  const {start,reopen,routes,encrypted}=restartable(t,student)
+  await start()
+  const home=reopen(),pending=[],send=wx.request
+  const read=t.mock.method(wx,'getStorage')
+  wx.request=o=>pending.push(o)
+  const loads=[home.startLive()]
+  await tick()
+  for(let i=0;i<9;i++){
+    loads.push(home.retryLive())
+    await tick()
+  }
+  t.diagnostic('resume reads '+read.mock.callCount()+', requests '+pending.length)
+  send(pending[0])
+  for(const duplicate of pending.slice(1))duplicate.success({statusCode:401,data:{code:'SESSION_REQUIRED'}})
+  await Promise.all(loads)
+  assert.equal(pending.length,1)
+  assert.equal(read.mock.callCount(),1)
+  assert.equal(home.data.liveName,'成员2')
+  assert.equal(home.data.studentSession,student)
+  assert.equal(home.data.signedOut,false)
+  assert.equal(encrypted.size,1)
+  assert.deepEqual(routes,[student?'student':'wechat','resume'])
+})
+
+test('首页同日刷新复用在途请求，换日后旧结果失效，失败后允许重新加载',async t=>{
+  const {home}=runtime(t)
+  await home.startLive()
+  const profile={id:'5',binding:'approved',name:'新资料',grants:[{role:'admin'}]}
+  const reads=[],tasks=[]
+  wx.request=o=>o.url.endsWith('/me')?reads.push(o):tasks.push(o)
+  const batch=Array.from({length:10},()=>home.loadLive())
+  const next=home.changeDate({detail:{value:'2031-04-10'}})
+  reads.at(-1).success({statusCode:200,data:profile})
+  await tick()
+  assert.match(tasks[0].url,/from=2031-04-10/)
+  tasks[0].fail({errMsg:'timeout'})
+  await next
+  for(const o of reads.slice(0,-1))o.success({statusCode:403,data:{message:'旧请求'}})
+  await Promise.all(batch)
+  t.diagnostic('profile requests including date change '+reads.length)
+  assert.equal(reads.length,2)
+  assert.equal(home.data.liveName,'新资料')
+  assert.match(home.data.liveError,/超时/)
+  assert.equal(home.data.busy,false)
+  const retry=home.retryLive()
+  reads.at(-1).success({statusCode:200,data:profile})
+  await tick()
+  tasks.at(-1).success({statusCode:200,data:{items:[],total:0}})
+  await retry
+  assert.equal(home.data.liveError,'')
+  assert.equal(tasks.length,2)
+})
+
+test('未登录的冷启动只读一次登录标记，不发起请求',async t=>{
+  const {home,storage,calls}=runtime(t)
+  storage.clear()
+  const reads=t.mock.method(wx,'getStorageSync')
+  await home.startLive()
+  const count=reads.mock.calls.filter(c=>c.arguments[0]==='campus:wechat:remembered').length
+  t.diagnostic('marker reads '+count)
+  assert.equal(count,1)
+  assert.equal(home.data.signedOut,true)
+  assert.deepEqual(calls,[])
+})
+
+test('微信回调晚于卸载时不再换码，也不覆盖下一页会话',async t=>{
+  const {home,calls}=runtime(t)
+  let finish
+  wx.login=o=>{finish=()=>o.success({code:'late'})}
+  const opening=home.startLive()
+  home.onUnload()
+  finish()
+  await opening
+  assert.deepEqual(calls,[])
+  assert.equal(home.liveLoad,null)
+})
+
+test('换岗位和切换班次不复用旧查询，迟到结果不清空最新会话',async t=>{
+  const {home}=runtime(t)
+  await home.startLive()
+  const reads=[]
+  wx.request=o=>reads.push(o)
+  const prior=home.loadLive('101')
+  const different=home.loadLive('102')
+  home.data.activeRole='worker'
+  const changed=home.loadLive('102')
+  assert.equal(reads.length,3)
+  reads[0].success({statusCode:403,data:{}})
+  reads[1].success({statusCode:403,data:{}})
+  await Promise.all([prior,different])
+  assert.equal(home.data.busy,true)
+  assert.ok(home.session)
+  const same=home.retryLive()
+  assert.equal(reads.length,3)
+  reads[2].success({statusCode:200,data:{id:'5',binding:'approved',name:'整改员',grants:[{role:'worker'}]}})
+  await Promise.all([same,changed])
+  assert.equal(home.data.activeRole,'worker')
+  assert.equal(home.data.busy,false)
+  assert.equal(home.liveLoad,null)
+})
+
+test('切回前台共用未结束的状态检查，状态不变不刷新安全页',async t=>{
+  const {home}=runtime(t)
+  await home.startLive()
+  home.data.security={current:{},pending:false}
+  const responses=[]
+  wx.request=o=>responses.push(o)
+  const updates=[]
+  home.setData=patch=>{updates.push(patch);home.data.security.pending=patch['security.pending']}
+  wx.showModal=()=>{}
+  const first=home.checkSession()
+  try{home.watchSession()}finally{home.stopSessionWatch()}
+  assert.equal(responses.length,1)
+  responses[0].success({statusCode:200,data:{pending:false}})
+  await first
+  for(const pending of [false,true,true,false]){
+    const check=home.checkSession()
+    responses.at(-1).success({statusCode:200,data:{pending}})
+    await check
+  }
+  assert.equal(responses.length,5)
+  assert.deepEqual(updates,[{'security.pending':true},{'security.pending':false}])
+})

@@ -136,12 +136,12 @@ function upload(token,photo){
   }))
 }
 const cache=require('./session-cache')
-function signedOut(){return !cache.wechatEnabled(base())}
+function loginState(){return cache.loginState(base())}
+function signedOut(){return !loginState().wechat}
 function markSignedOut(){return cache.reset()}
-function savedLogin(){return cache.selected(base())}
 async function resume(selection,active){
   const ticket=await cache.read(selection,base())
-  if(!active()||!ticket||savedLogin()?.slot!==selection.slot)
+  if(!active()||!ticket||loginState().selection?.slot!==selection.slot)
     throw Object.assign(new Error('登录已过期，请重新登录'),{statusCode:401})
   return request('/sessions/resume',null,{ticket})
 }
@@ -170,6 +170,7 @@ async function login(explicit=false,active) {
     success:r=>r.code?resolve(r.code):reject(new Error('未取得登录凭证')),
     fail:()=>reject(new Error('微信登录失败'))
   }))
+  if(active&&!active())return
   const auth=await authenticate('/sessions/wechat',{code,requestId:'wx-'+Date.now()},active)
   if(explicit&&(!active||active()))cache.reset(true)
   return auth
@@ -215,4 +216,4 @@ function storageOwner(id){
   const deployment=preview&&/^[a-f0-9]{32}$/.test(preview.deployment)?'preview-'+preview.deployment:base()
   return id?'campus:live:v1:'+deployment+':'+id:null
 }
-module.exports={savedLogin,resume,saveLogin:cache.save,authenticate,storageOwner,get base(){return base()},configurePreview,request,upload,login,childSession,previewPhoto,signedOut,markSignedOut}
+module.exports={loginState,resume,saveLogin:cache.save,authenticate,storageOwner,get base(){return base()},configurePreview,request,upload,login,childSession,previewPhoto,signedOut,markSignedOut}
