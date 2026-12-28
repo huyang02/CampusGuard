@@ -75,6 +75,50 @@ test('本机头像按账号隔离，重置后恢复姓名',t=>{
 })
 
 const drafts=require('../miniprogram/api/drafts')
+function reopen(page){
+  const {preparePoint}=require('../miniprogram/api/task-model')
+  const point=preparePoint({id:'201',version:1,status:'verified',actions:['fill'],items:[{key:'exit'}]},page)
+  page.data.detail.points=[point]
+  return point
+}
+
+test('读取故障不缓存空白表单，重试后可继续使用原说明和待传照片',async t=>{
+  const {page,files,snap,storage}=offline(t)
+  await snap()
+  page.checks={}
+  const read=wx.getStorageSync
+  wx.getStorageSync=()=>{throw Error('storage unavailable')}
+  const failed=reopen(page)
+  assert.match(failed.draftHint,/原稿已保留/)
+  assert.equal(failed.editable,false)
+  assert.deepEqual(page.checks,{})
+  wx.getStorageSync=read
+  page.editCheck({currentTarget:{dataset:{idx:0,verdict:'normal'}}})
+  page.retryDraft()
+  const point=page.data.detail.points[0]
+  assert.equal(point.editable,true)
+  assert.equal(point.items[0].note,'有杂物')
+  assert.equal(point.items[0].photos.length,1)
+  assert.equal(drafts.save(page,point),true)
+  assert.equal(storage.get('mock:1:201').items[0].note,'有杂物')
+  assert.equal(files.size,1)
+})
+
+test('本机写满后同版刷新保留修改和警告，再次保存成功方可显示已保存',t=>{
+  const {page,p,storage}=offline(t)
+  assert.ok(drafts.save(page,p))
+  const write=wx.setStorageSync
+  wx.setStorageSync=()=>{throw Error('quota')}
+  page.editCheck({currentTarget:{dataset:{idx:0}},detail:{value:'补充说明'}})
+  const point=reopen(page)
+  assert.match(point.draftHint,/仅在当前页面/)
+  assert.equal(point.items[0].note,'补充说明')
+  assert.equal(storage.get('mock:1:201').items[0].note,'有杂物')
+  wx.setStorageSync=write
+  assert.ok(drafts.save(page,point))
+  assert.match(point.draftHint,/已存到本机/)
+  assert.equal(storage.get('mock:1:201').items[0].note,'补充说明')
+})
 function offline(t){
   const state=fixture(t)
   const {page,p,storage}=state
@@ -116,7 +160,7 @@ test('未传照片跨重启恢复，切换账号不可见，续传保持请求�
   const sent=[]
   wx.uploadFile=o=>{
     sent.push([o.formData.requestId,files.has(o.filePath)])
-    o.success({statusCode:200,data:JSON.stringify({fileId:'77',expiresAt:'2099-01-01T00:00:00Z'})})
+    o.success({statusCode:200,data:JSON.stringify({status:'ready',fileId:'77',expiresAt:'2099-01-01T00:00:00Z'})})
   }
   await page.resumeConnection()
   assert.deepEqual(sent,[[requestId,true]])
@@ -175,13 +219,41 @@ test('确认提交正常结果时丢弃旧异常副本，保留其他点位草�
   const sent=[]
   wx.request=o=>{
     sent.push(o.data.items)
-    o.success({statusCode:200,data:{inspectionId:'78',taskPointId:p.id,reports:[],remaining:1}})
+    o.success({statusCode:200,data:{submittedAt:'2026-12-22T00:00:00Z',inspectionId:'78',taskPointId:p.id,reports:[],remaining:1}})
   }
   page.loadLive=async()=>{}
   await page.submitPoint()
   assert.deepEqual(sent,[[{key:'exit',verdict:'normal'}]])
   assert.deepEqual([...storage.keys()],['mock:1:202'])
   assert.equal(files.size,0)
+})
+
+test('损坏或错点回执保留说明、照片和请求号，定位变化也不改变重试参数',async t=>{
+  const {page,p,storage,snap,files}=offline(t)
+  await snap()
+  p.items[0].verdict='normal'
+  const receipt={inspectionId:'78',taskPointId:p.id,reports:[],remaining:1,submittedAt:'2026-12-22T00:00:00Z'}
+  const sent=[]
+  page.loadLive=async()=>{}
+  for(const data of ['text',{}, {...receipt,taskPointId:'202'}, {...receipt,reports:[null]}, {...receipt,remaining:-1}]){
+    wx.request=o=>{sent.push(o.data);o.success({statusCode:200,data})}
+    await page.submitPoint()
+    assert.equal(p.status,'verified')
+    assert.equal(p.pendingSync,false)
+    assert.match(p.submitError,/回执/)
+    assert.equal(files.size,1)
+    const saved=storage.get('mock:1:201')
+    assert.equal(saved.items[0].note,'有杂物')
+    assert.equal(saved.attempt.requestId,sent[0].requestId)
+    page.fix={seq:page.seq,id:p.id,version:1,at:Date.now(),accuracy:5,meters:10}
+  }
+  wx.request=o=>{sent.push(o.data);o.success({statusCode:200,data:receipt})}
+  await page.submitPoint()
+  assert.equal(sent.length,6)
+  for(const body of sent)assert.deepEqual(body,sent[0])
+  assert.equal(p.status,'inspected')
+  assert.equal(files.size,0)
+  assert.equal(storage.size,0)
 })
 
 test('检查结果超时后修改内容，列表不沿用旧提交状态',async t=>{
@@ -428,4 +500,19 @@ test('别处核验的下一版本不会带入旧的待核验内容或自动上�
   assert.ok(row.archived)
   assert.deepEqual(drafts.archive(page,row).urls,[...files])
   assert.equal(files.size,1)
+})
+
+test('每项异常必须分别收到对应上报，漏项、串项和重复上报均未确认',()=>{
+  const {valid}=require('../miniprogram/api/receipts')
+  const input={items:[{key:'exit',verdict:'abnormal'},{key:'light',verdict:'abnormal'}]}
+  const check=reports=>valid('/task-points/201/submit',input,{
+    inspectionId:'78',taskPointId:'201',remaining:0,submittedAt:'2026-12-22T00:00:00Z',reports
+  })
+  const exit={itemKey:'exit',reportId:'1'}
+  const light={itemKey:'light',reportId:'2',orderId:'5'}
+  assert.equal(check([light,exit]),true)
+  assert.equal(check([exit]),false)
+  assert.equal(check([exit,{...light,itemKey:'exit'}]),false)
+  assert.equal(check([exit,{...light,reportId:'1'}]),false)
+  assert.equal(check([exit,{...light,orderId:''}]),false)
 })

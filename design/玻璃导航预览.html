@@ -915,6 +915,10 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
               <div data-if="{{scanError}}" class="hint">{{scanError}}</div>
               <div data-if="{{item.status==='verified'}}" class="hint">点位已核验，尚未提交检查结果</div>
               <div data-if="{{item.provisional}}" class="hint check-error">待核验 · 已填写内容仅作草稿，重新进入后请再次扫码。</div>
+              <div data-if="{{item.draftReadFailed}}" class="hint check-error">
+                {{item.draftHint}}
+                <button class="change-link" data-tap="retryDraft">重新读取草稿</button>
+              </div>
               <div data-if="{{item.editable}}" class="hint">{{item.draftHint||'草稿保存在本机，照片暂存 24 小时。'}}</div>
               <div data-if="{{item.inspectionId}}" class="check-standard">
                 <div>实查记录 #{{item.inspectionId}}</div>
@@ -1815,6 +1819,68 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
 <script>
 const assets={"/assets/before.svg":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI3MjAiIGhlaWdodD0iMzYwIiB2aWV3Qm94PSIwIDAgNzIwIDM2MCI+CjxyZWN0IHdpZHRoPSI3MjAiIGhlaWdodD0iMzYwIiBmaWxsPSIjZTJlNmViIi8+PHBhdGggZmlsbD0iI2I2YzFjYiIgZD0iTTAgMjEwSDcyMFYzNjBIMFoiLz4KPHBhdGggZmlsbD0iI2Y3ZjhmYSIgZD0iTTAgNTBIMTUwVjEwMEgyMjBWMTUwSDI5MFYyMDBIMzYwVjI1MEg0MzBWMzAwSDBaIi8+CjxwYXRoIGQ9Ik0wIDUwSDE1MFYxMDBIMjIwVjE1MEgyOTBWMjAwSDM2MFYyNTBINDMwIiBmaWxsPSJub25lIiBzdHJva2U9IiM3MTdiODUiIHN0cm9rZS13aWR0aD0iNiIvPgo8cGF0aCBkPSJNMTc3IDEwMFYyMkw0NTcgMjIyVjMwMCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNTY2NDcyIiBzdHJva2Utd2lkdGg9IjkiLz4KPHJlY3QgeD0iNTQwIiB5PSI0NCIgd2lkdGg9IjExNSIgaGVpZ2h0PSI2MiIgZmlsbD0iIzQ1NTY2MyIgcng9IjkiLz48cGF0aCBzdHJva2U9IiNmZmYiIGZpbGw9Im5vbmUiIHN0cm9rZS13aWR0aD0iNyIgZD0iTTYzMCA3NUg1NjdMNTg2IDU4TTU2NyA3NUw1ODYgOTIiLz4KPHBhdGggZmlsbD0iIzljYTRhYSIgZD0iTTI3OCAzMTRINjE2TDY2NSAyNjhIMzAwWiIvPjxwYXRoIGZpbGw9IiNiMjdmNGEiIGQ9Ik0yOTcgMTY0SDQ2M1YzMDdIMjk3WiIvPjxwYXRoIGZpbGw9IiNlMGI3N2YiIGQ9Ik0zNjMgMTY0SDM5N1YzMDdIMzYzWiIvPjxwYXRoIGZpbGw9IiNjZDk5NjQiIGQ9Ik00NjIgMjA0SDU4NVYzMDdINDYyWiIvPjxwYXRoIGZpbGw9IiNmMWNmOWIiIGQ9Ik01MTIgMjA0SDUzNVYzMDdINTEyWiIvPgo8L3N2Zz4K","/assets/after.svg":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI3MjAiIGhlaWdodD0iMzYwIiB2aWV3Qm94PSIwIDAgNzIwIDM2MCI+CjxyZWN0IHdpZHRoPSI3MjAiIGhlaWdodD0iMzYwIiBmaWxsPSIjZTJlNmViIi8+PHBhdGggZmlsbD0iI2I2YzFjYiIgZD0iTTAgMjEwSDcyMFYzNjBIMFoiLz4KPHBhdGggZmlsbD0iI2Y3ZjhmYSIgZD0iTTAgNTBIMTUwVjEwMEgyMjBWMTUwSDI5MFYyMDBIMzYwVjI1MEg0MzBWMzAwSDBaIi8+CjxwYXRoIGQ9Ik0wIDUwSDE1MFYxMDBIMjIwVjE1MEgyOTBWMjAwSDM2MFYyNTBINDMwIiBmaWxsPSJub25lIiBzdHJva2U9IiM3MTdiODUiIHN0cm9rZS13aWR0aD0iNiIvPgo8cGF0aCBkPSJNMTc3IDEwMFYyMkw0NTcgMjIyVjMwMCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNTY2NDcyIiBzdHJva2Utd2lkdGg9IjkiLz4KPHJlY3QgeD0iNTQwIiB5PSI0NCIgd2lkdGg9IjExNSIgaGVpZ2h0PSI2MiIgZmlsbD0iIzQ1NTY2MyIgcng9IjkiLz48cGF0aCBzdHJva2U9IiNmZmYiIGZpbGw9Im5vbmUiIHN0cm9rZS13aWR0aD0iNyIgZD0iTTYzMCA3NUg1NjdMNTg2IDU4TTU2NyA3NUw1ODYgOTIiLz4KCjwvc3ZnPgo="}
 const modules={}, require=k=>modules[k==='../../api/transport'?'./transport':k]
+modules["./receipts"]=(function(module){// Match confirmations to the operation before discarding any local evidence.
+const id=value=>typeof value==='string'&&/^[1-9]\d{0,19}$/.test(value)
+const timestamp=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}T/.test(value)&&Number.isFinite(Date.parse(value))
+const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value)
+
+function inspection(stop,input,result){
+  if(!id(result.inspectionId)||result.taskPointId!==stop||!timestamp(result.submittedAt)||
+      !Number.isSafeInteger(result.remaining)||result.remaining<0||!Array.isArray(result.reports))return false
+  if(!Array.isArray(input.items))return false
+  const keys=new Set(input.items.filter(i=>i.verdict==='abnormal').map(i=>i.key))
+  const reports=new Set()
+  for(const row of result.reports){
+    if(!object(row)||!keys.delete(row.itemKey)||!id(row.reportId)||reports.has(row.reportId)||
+        (row.orderId!==undefined&&!id(row.orderId)))return false
+    reports.add(row.reportId)
+  }
+  return keys.size===0
+}
+
+function valid(route,input,result,detail){
+  if(route==='/bindings/organizations')return Array.isArray(result)
+  if(!object(result))return false
+  if(!input)return true
+  const [,resource,target,action]=route.split('/')
+  const next=Number.isSafeInteger(input.version)&&result.version===input.version+1
+  const changed=(key,...states)=>next&&id(result.eventId)&&result.id===key&&states.includes(result.status)
+  if(resource==='task-points'){
+    if(action==='submit')return inspection(target,input,result)
+    if(action==='verify')return next&&result.id===target&&result.status==='verified'&&
+      Array.isArray(result.actions)&&result.actions.includes('fill')&&Array.isArray(result.items)&&
+      result.items.length>0&&result.items.every(i=>object(i)&&typeof i.key==='string'&&i.key)
+    if(action==='transfer')return changed(target,'pending','makeup')
+    if(action==='block')return changed(target,'blocked')
+    if(action==='makeup')return changed(target,'makeup')
+  }
+  if(resource==='reports'){
+    if(!target)return id(result.id)&&result.status==='pending'&&result.pointId===input.pointId&&
+      result.category===input.category&&result.note===input.note&&Array.isArray(result.fileIds)&&
+      Array.isArray(input.fileIds)&&result.fileIds.length===input.fileIds.length&&input.fileIds.every(file=>result.fileIds.includes(file))
+    if(action==='accept')return id(result.id)&&result.status==='unassigned'&&result.pointId===detail?.pointId&&
+      result.category===detail?.category&&typeof result.code==='string'&&!!result.code.trim()
+    if(action==='link')return changed(target,'linked')
+    if(action==='withdraw')return changed(target,'withdrawn')
+    if(action==='reject')return changed(target,'invalid')
+  }
+  if(resource==='orders'){
+    if(action==='rounds')return next&&result.orderId===target&&id(result.roundId)&&
+      Number.isSafeInteger(result.roundNo)&&result.roundNo>0
+    if(action==='assign'||action==='transfer')return changed(target,'assigned')
+    if(action==='merge'||action==='void')return changed(target,'void')
+  }
+  if(resource==='rounds'&&action==='review')
+    return changed(detail?.id,input.review?.decision==='approve'?'closed':'assigned')
+  return true
+}
+function photo(result){
+  return object(result)&&id(result.fileId)&&result.status==='ready'&&
+    timestamp(result.expiresAt)&&Date.parse(result.expiresAt)>Date.now()
+}
+module.exports={valid,photo}
+
+return module.exports})({});
 modules["./diagnostics"]=(function(module){// Callers pass a fixed operation name. Never forward raw wx errors, URLs or payloads.
 const recent=new Map()
 function category(error){
@@ -1905,6 +1971,13 @@ module.exports={selected,wechatEnabled,reset,save,read}
 
 return module.exports})({});
 modules["./transport"]=(function(module){const warn=require('./diagnostics')
+const receipts=require('./receipts')
+
+function unconfirmed(header,write){
+  warn(write?'receipt.invalid':'response.invalid')
+  return Object.assign(new Error(write?'未能核对操作回执，请保留当前内容并重试':'服务返回的数据无法解析，请重试'),
+    {code:'RECEIPT_UNCONFIRMED',traceId:failureTrace(header,200)})
+}
 const simulator = 'http://127.0.0.1:8080'
 let origin = simulator
 let preview=null
@@ -1979,7 +2052,8 @@ function sessionProblem(token,data){
   const home=pages.find(page=>page.session===token&&page.data?.live&&page.sessionReplaced)
   if(home)home.sessionReplaced(token,data.message)
 }
-function request(route, token, data) {
+function request(route, token, data, detail) {
+  const input=data
   if(route==='/sessions/resume'&&origin!==simulator&&!preview)
     return Promise.reject(Object.assign(new Error('请使用加密连接重新登录'),{statusCode:403}))
   if((route==='/sessions/student'||route==='/me/password'||route==='/sessions/recover'||route==='/accounts/reset-code')&&origin!==simulator&&!preview)
@@ -1989,7 +2063,10 @@ function request(route, token, data) {
     url:base()+route, method:data?'POST':'GET', data, timeout:preview?25000:10000,
     header:headers(token),
     success({statusCode,data,header}) {
-      if(statusCode===200&&(!preview||typeof data==='object'&&data!==null))return resolve(data)
+      if(statusCode===200&&(!preview||typeof data==='object'&&data!==null)){
+        if(!receipts.valid(route,input,data,detail))return reject(unconfirmed(header,!!input))
+        return resolve(data)
+      }
       const traceId=failureTrace(header,statusCode)
       if(preview&&(statusCode===200||statusCode===502||(statusCode===503&&!traceId)||statusCode===504||data?.code==='PREVIEW_REQUIRED')){
         return reject(Object.assign(new Error('手机联调通道不可用，请检查电脑上的隧道和服务，重新编译扫码'),{traceId}))
@@ -2018,7 +2095,12 @@ function upload(token,photo){
     success({statusCode,data,header}){
       let body
       try{body=JSON.parse(data)}catch(e){warn('photo.upload.parse',e)}
-      if(statusCode===200&&body&&body.fileId)return resolve(body)
+      if(statusCode===200){
+        if(receipts.photo(body))return resolve(body)
+        if(body!==undefined)warn('photo.upload.invalid')
+        return reject(Object.assign(new Error('上传失败，未能核对照片回执，请重试'),
+          {code:'RECEIPT_UNCONFIRMED',traceId:failureTrace(header,200)}))
+      }
       if(statusCode===401)sessionProblem(token,body)
       reject(Object.assign(new Error(body?.message||'上传失败，请重试'),{statusCode,code:body?.code,traceId:failureTrace(header,statusCode)}))
     },
@@ -2810,7 +2892,8 @@ function submissionItems(items){
 }
 function save(page,point){
   const key=storageKey(page,point)
-  if(!key||!point.editable)return
+  if(!key||!point.editable||point.draftReadFailed)return
+  const cacheKey=point.id+':'+point.version
   try{
     const items=point.items.map(i=>({
       key:i.key,name:i.name||i.key,note:i.note,verdict:i.verdict,
@@ -2832,12 +2915,15 @@ function save(page,point){
     const before=changed?[]:pendingFiles(previous)
     const after=pendingFiles({items})
     wx.setStorageSync(key,{summary:summary(page,point),version:point.version,provisional:!!point.provisional,items,attempt:unchanged?attempt:null})
+    page.unsavedChecks?.delete(cacheKey)
     // Commit metadata first, so a storage error never invalidates the previous draft.
     for(const id of before)if(!after.has(id))release(id)
     point.draftHint=items.some(i=>i.interrupted)?'有照片仅在本次打开期间可用，请在退出前重试上传':
       after.size?'草稿已存到本机 · '+after.size+' 张照片待上传':'草稿已存到本机 · 照片暂存 24 小时'
     return true
   }catch(e){
+    if(!page.unsavedChecks)page.unsavedChecks=new Set()
+    page.unsavedChecks.add(cacheKey)
     warn('draft.save',e)
     point.draftHint=unavailable
   }
@@ -2871,6 +2957,7 @@ function clear(page,point){
 function retire(page,point,data){
   const source=storageKey(page,point)
   const oldKey=point.id+':'+data.version
+  page.unsavedChecks?.delete(oldKey)
   delete page.checks?.[oldKey]
   delete page.attempts?.[oldKey]
   if(!Number.isSafeInteger(data.summary?.saved)){
@@ -2921,9 +3008,16 @@ function archive(page,row){
 function restore(page,point){
   const key=storageKey(page,point)
   if(!key)return
+  const cacheKey=point.id+':'+point.version
+  const cached=page.checks[cacheKey]
+  if(!cached)page.unsavedChecks?.delete(cacheKey)
+  const unsaved=page.unsavedChecks?.has(cacheKey)
   try{
     const data=wx.getStorageSync(key)
-    if(!data)return
+    if(!data){
+      if(unsaved)point.draftHint=unavailable
+      return
+    }
     if(data.version>point.version){
       point.draftHint='本机已有更新版本，请重新打开班次'
       return
@@ -2937,13 +3031,14 @@ function restore(page,point){
       point.provisional=true
     }
     if(!point.editable)return
-    const cacheKey=point.id+':'+point.version
-    if(page.checks[cacheKey]){
+    if(!Array.isArray(data.items)||data.items.length!==point.items.length||
+        !data.items.every((i,n)=>i.key===point.items[n].key))throw Error('Invalid draft items')
+    if(cached){
+      if(unsaved){point.draftHint=unavailable;return}
       const count=pendingFiles(data).size
       point.draftHint=count?'草稿已存到本机 · '+count+' 张照片待上传':'本机草稿 · 照片暂存 24 小时'
       return
     }
-    if(data.items.length!==point.items.length||!data.items.every((i,n)=>i.key===point.items[n].key))return
     let missing=false,pending=0
     const restored=point.items.map((definition,idx)=>{
       const i=data.items[idx]
@@ -2970,7 +3065,9 @@ function restore(page,point){
     point.draftHint=missing?'已恢复本机草稿，请检查照片':pending?'已恢复本机草稿 · '+pending+' 张照片待上传':'已恢复本机草稿'
   }catch(e){
     warn('draft.restore',e)
-    point.draftHint='无法读取本机草稿，请检查填写内容'
+    // Never promote a blank form to the authoritative cache after a failed read.
+    point.draftReadFailed=!cached&&!!(point.editable||point.actions?.includes('verify'))
+    point.draftHint=cached?unavailable:'暂时无法读取本机草稿，原稿已保留。'
   }
 }
 function retryArchives(page){
@@ -3729,6 +3826,7 @@ function preparePoint(p,page){
   const cache=page.checks
   p.editable=(p.actions||[]).includes('fill')
   drafts.restore(page,p)
+  if(p.draftReadFailed)p.editable=false
   if(['inspected','blocked'].includes(p.status))drafts.clearForm(drafts.blockKey(page,p.id))
   const editable=p.editable
   const key=p.id+':'+p.version
@@ -3754,8 +3852,9 @@ function preparePoint(p,page){
     return {...item,editable,photos:[],note:'',verdict:'',error:''}
   })
   if(editable)cache[key]=items
-  const operation=(p.actions||[]).find(a=>['block','transfer','makeup'].includes(a))||''
-  const point={...p,operation,editable,items,label:labels[p.status],canScan:(p.actions||[]).includes('verify')}
+  const actions=p.draftReadFailed?[]:(p.actions||[])
+  const operation=actions.find(a=>['block','transfer','makeup'].includes(a))||''
+  const point={...p,operation,editable,items,label:labels[p.status],canScan:actions.includes('verify')}
   if(editable)updateChecks(point)
   return point
 }
@@ -4502,6 +4601,14 @@ module.exports={
     this.setData({liveDate:e.detail.value,tasks:[],detail:null})
     return this.loadLive()
   },
+  retryDraft(){
+    const {detail,expanded,busy,submitting,scanning}=this.data
+    const point=detail?.points.find(p=>p.id===expanded)
+    if(!point?.draftReadFailed||busy||submitting||scanning)return
+    const restored=preparePoint({...point,draftReadFailed:false,draftHint:''},this)
+    detail.points[detail.points.indexOf(point)]=restored
+    this.setData({detail})
+  },
   async submitPoint(){
     const {busy,submitting,expanded,detail}=this.data
     const point=detail?.points.find(p=>p.id===expanded)
@@ -4525,7 +4632,7 @@ module.exports={
     this.attempts=this.attempts||{}
     const location=point.accuracy?{}:geo.evidence(this,point)
     const prior=this.attempts[key]
-    if(prior?.payload!==payload||(location.accuracy&&JSON.stringify(location)!==JSON.stringify(prior.location)))
+    if(prior?.payload!==payload)
       this.attempts[key]={payload,location,requestId:'submit-'+Date.now()+'-'+Math.random()}
     const attempt=this.attempts[key]
     const {accuracy,distance}=attempt.location||{}
@@ -4539,11 +4646,11 @@ module.exports={
       const receipt=await request('/task-points/'+point.id+'/submit',this.session,
         {requestId:attempt.requestId,version:point.version,items,...evidence})
       if(seq!==this.seq)return
+      const record=presentRecord(point,{receipt,items})
       drafts.clear(this,point)
       drafts.clearForm(drafts.blockKey(this,point.id))
       delete this.checks[key]
       delete this.attempts[key]
-      const record=presentRecord(point,{receipt,items})
       // Keep a confirmed receipt visible even if refreshing the task fails.
       Object.assign(point,evidence)
       point.status='inspected'
@@ -4587,7 +4694,7 @@ module.exports={
         }
         wx.showToast({title:err.message,icon:'none'})
       }else{
-        point.pendingSync=!err.statusCode||err.statusCode>=500
+        point.pendingSync=err.code!=='RECEIPT_UNCONFIRMED'&&(!err.statusCode||err.statusCode>=500)
         point.submitError=point.pendingSync?'未收到提交确认，留在本点位时恢复网络会自动重试。':err.message
         this.setData({detail})
       }
@@ -5693,10 +5800,11 @@ module.exports=()=>({
     const payload=route+JSON.stringify(body)
     if(this.pending?.payload!==payload)this.pending={payload,requestId:'report-'+key()}
     const draft=compose&&this.formKey,attempt=this.pending.requestId
-    if(draft)evidence.save(this)
+    // A report has no server version. Persist the retry key before it can be created.
+    if(draft&&!evidence.save(this))return invalid('未能保存上报请求号，本次未发送。请清理本机空间后重试')
     this.setData({writing:true,error:''})
     try{
-      const result=await request(route,this.session,{...body,requestId:this.pending.requestId})
+      const result=await request(route,this.session,{...body,requestId:this.pending.requestId},detail)
       if(draft){
         evidence.clear(draft,attempt)
         this.formKey=null
@@ -6086,7 +6194,7 @@ module.exports=()=>({
     try{
       const draft=this.data.operation==='submit'&&this.formKey,attempt=this.pending.requestId
       if(draft)evidence.save(this)
-      await request(route,this.session,{...data,requestId:attempt})
+      await request(route,this.session,{...data,requestId:attempt},detail)
       if(draft)evidence.clear(draft,attempt)
       if(this.gone)return
       if(this.data.embedded)this.triggerEvent?.('changed')

@@ -101,8 +101,16 @@ public class MobileApi {
             if(response.statusCode()!=200)throw new java.io.IOException();
             var body=json.readTree(response.body());
             if(body==null||!body.isObject())throw new java.io.IOException();
-            String openid=body.path("openid").asText("");
-            if(openid.isBlank())throw expired();
+            var error=body.get("errcode");
+            if(error!=null){
+                if(!error.isIntegralNumber()||!error.canConvertToInt())throw new java.io.IOException();
+                int value=error.intValue();
+                if(value==40029||value==40163)throw expired();
+                if(value==40226)throw new Problem(403,"WECHAT_DENIED","微信未允许本次登录，请稍后重试");
+                if(value!=0)throw new java.io.IOException();
+            }
+            String openid=body.path("openid").textValue();
+            if(openid==null||openid.isBlank())throw new java.io.IOException();
             return openid;
         }catch(InterruptedException e){
             Thread.currentThread().interrupt();

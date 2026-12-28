@@ -206,10 +206,11 @@ module.exports=()=>({
     const payload=route+JSON.stringify(body)
     if(this.pending?.payload!==payload)this.pending={payload,requestId:'report-'+key()}
     const draft=compose&&this.formKey,attempt=this.pending.requestId
-    if(draft)evidence.save(this)
+    // A report has no server version. Persist the retry key before it can be created.
+    if(draft&&!evidence.save(this))return invalid('未能保存上报请求号，本次未发送。请清理本机空间后重试')
     this.setData({writing:true,error:''})
     try{
-      const result=await request(route,this.session,{...body,requestId:this.pending.requestId})
+      const result=await request(route,this.session,{...body,requestId:this.pending.requestId},detail)
       if(draft){
         evidence.clear(draft,attempt)
         this.formKey=null

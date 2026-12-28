@@ -245,6 +245,12 @@ async function checkCampus({work,password,port,start,run,delay}) {
     }
     const code=new URL(req.url,'http://localhost').searchParams.get('js_code')
     if(code==='trace-private-wechat')return res.end('trace-private-response')
+    if(code==='trace-private-empty')return res.end('{}')
+    if(code==='trace-private-number')return res.end('{"openid":123}')
+    if(code==='trace-private-type')return res.end('{"errcode":"0","openid":"trace-private-value"}')
+    if(code.startsWith('trace-private-code-'))return res.end(JSON.stringify({
+      errcode:Number(code.slice('trace-private-code-'.length)),errmsg:'trace-private-details'
+    }))
     res.end(JSON.stringify({openid:'fixture-'+code}))
   })
   await new Promise(resolve=>stub.listen(0,'127.0.0.1',resolve))

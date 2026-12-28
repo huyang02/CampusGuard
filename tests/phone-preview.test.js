@@ -10,6 +10,7 @@ const ticket='23ace089-92f1-4a56-903b-9f1f3517c977'
 test('开发版仅使用本机生成的隧道，上传下载同步带校验，切回模拟器后清除',async()=>{
   const wx={getDeviceInfo:()=>({platform:'ios'}),getAccountInfoSync:()=>({miniProgram:{envVersion:'develop'}})}
   const ctx={wx,module:{},require:id=>{
+    if(id==='./receipts')return require('../miniprogram/api/receipts')
     if(id==='./diagnostics')return require('../miniprogram/api/diagnostics')
     if(id==='./session-cache')return require('../miniprogram/api/session-cache')
     assert.equal(id,'./phone-local');return preview
@@ -22,7 +23,7 @@ test('开发版仅使用本机生成的隧道，上传下载同步带校验，�
   wx.request=wx.uploadFile=wx.downloadFile=opts=>{
     seen.push(opts)
     const url=preview.origin+'/api/v1/attachments/7/image/'+ticket
-    opts.success({statusCode:200,tempFilePath:'ok',data:opts.filePath?'{"fileId":"7"}':{url}})
+    opts.success({statusCode:200,tempFilePath:'ok',data:opts.filePath?'{"fileId":"7","status":"ready","expiresAt":"2099-01-01T00:00:00Z"}':{url}})
   }
   wx.previewImage=()=>{}
   await transport.upload('session',{path:'fixture',requestId:'test'})

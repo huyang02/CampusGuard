@@ -330,6 +330,10 @@
               <view wx:if="{{scanError}}" class="hint">{{scanError}}</view>
               <view wx:if="{{item.status==='verified'}}" class="hint">点位已核验，尚未提交检查结果</view>
               <view wx:if="{{item.provisional}}" class="hint check-error">待核验 · 已填写内容仅作草稿，重新进入后请再次扫码。</view>
+              <view wx:if="{{item.draftReadFailed}}" class="hint check-error">
+                {{item.draftHint}}
+                <button class="change-link" bindtap="retryDraft">重新读取草稿</button>
+              </view>
               <view wx:if="{{item.editable}}" class="hint">{{item.draftHint||'草稿保存在本机，照片暂存 24 小时。'}}</view>
               <view wx:if="{{item.inspectionId}}" class="check-standard">
                 <view>实查记录 #{{item.inspectionId}}</view>

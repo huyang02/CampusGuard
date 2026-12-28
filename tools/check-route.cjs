@@ -89,7 +89,7 @@ async function testChanges(page,width){
     wx.uploadFile=opts=>{
       if(!uploadId){uploadId=opts.formData.requestId;return opts.fail()}
       if(uploadId!==opts.formData.requestId)throw Error('Wrong upload retry')
-      opts.success({statusCode:200,data:JSON.stringify({fileId:'91',expiresAt:'2099-01-01T00:00:00Z'})})
+      opts.success({statusCode:200,data:JSON.stringify({status:'ready',fileId:'91',expiresAt:'2099-01-01T00:00:00Z'})})
     }
     let retry
     wx.request=opts=>{
@@ -223,7 +223,7 @@ async function run() {
           if(!localStorage.getItem(opts.filePath))throw Error('Missing durable copy')
           sessionStorage.removeItem('retry')
           if(retry!==opts.formData.requestId||opts.header.Authorization!=='Bearer test')throw Error('Bad retry')
-          opts.success({statusCode:200,data:JSON.stringify({fileId:'22',expiresAt:'2030-01-08T00:00:00Z'})})
+          opts.success({statusCode:200,data:JSON.stringify({status:'ready',fileId:'22',expiresAt:'2030-01-08T00:00:00Z'})})
         }
         let submitted
         wx.downloadFile=opts=>{
@@ -245,7 +245,7 @@ async function run() {
             if(JSON.stringify(opts.data)!==submitted)throw Error('Changed retry')
             Object.assign(points[1],{status:'inspected',inspectionId:'731',actions:[],version:2})
             task.checked=2
-            return opts.success({statusCode:200,data:{inspectionId:'731',taskPointId:'2',remaining:1,
+            return opts.success({statusCode:200,data:{submittedAt:'2026-12-22T00:00:00Z',inspectionId:'731',taskPointId:'2',remaining:1,
               reports:[{reportId:'12',itemKey:'passage'}]}})
           }
           if(route==='/attachments/22')return opts.success({statusCode:200,data:{url:opts.url+'/image/'+'a'.repeat(36)}})
@@ -318,8 +318,27 @@ async function run() {
       await p.getByText('待上传',{exact:true}).filter({visible:true}).waitFor()
       await p.reload()
       await p.evaluate(simulate,true)
+      await p.evaluate(()=>{
+        const read=wx.getStorageSync
+        wx.getStorageSync=key=>{
+          if(key.startsWith('campus:live:')&&key.endsWith(':2')){
+            wx.getStorageSync=read
+            throw Error('temporary read failure')
+          }
+          return read(key)
+        }
+      })
       await p.locator('[data-tap=openTask]:visible').click()
       await row.click()
+      const retryDraft=p.locator('[data-tap=retryDraft]:visible')
+      await retryDraft.waitFor()
+      assert.equal(await submit.count(),0)
+      assert.equal(await p.locator('[data-verdict=normal]:visible').count(),0)
+      await retryDraft.scrollIntoViewIfNeeded()
+      await p.waitForTimeout(410)
+      await checkWidth(p,width,'draft read error')
+      await p.screenshot({path:'.vendor/draft-read-'+width+'.png'})
+      await retryDraft.click()
       await p.getByText('已恢复本机草稿 · 1 张照片待上传').filter({visible:true}).waitFor()
       await p.locator('[data-tap=previewEvidence]:visible').scrollIntoViewIfNeeded()
       await p.waitForTimeout(400)
@@ -350,7 +369,7 @@ async function run() {
       await row.click()
       await row.click()
       assert.equal(await p.locator('textarea:visible').inputValue(),'楼梯口堆放纸箱')
-      await p.evaluate(()=>{wx.uploadFile=o=>o.success({statusCode:200,data:JSON.stringify({fileId:'22',expiresAt:'2099-01-01T00:00:00Z'})})})
+      await p.evaluate(()=>{wx.uploadFile=o=>o.success({statusCode:200,data:JSON.stringify({status:'ready',fileId:'22',expiresAt:'2099-01-01T00:00:00Z'})})})
       await p.getByText('拍摄现场照片').filter({visible:true}).click()
       await p.getByText('距点位约 0 米',{exact:false}).filter({visible:true}).first().waitFor()
       assert.equal(await p.getByText('定位精度约',{exact:false}).filter({visible:true}).count(),0)

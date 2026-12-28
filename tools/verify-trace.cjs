@@ -22,11 +22,19 @@ async function probe(url){
     assert.notEqual(check(r,'mobile'),supplied)
     await r.text()
   }
-  const response=await fetch(url+'/api/v1/sessions/wechat',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({requestId:supplied,code:'trace-private-wechat'})})
-  check(response,'mobile')
-  assert.equal(response.status,503)
-  assert.deepEqual(await response.json(),{code:'SERVICE_UNAVAILABLE',message:'服务暂不可用，请稍后重试'})
+  for(const [suffix,status,expected] of [
+    ['wechat',503],['empty',503],['number',503],['type',503],['code--1',503],['code-45011',503],
+    ['code-40029',401,'SESSION_REQUIRED'],['code-40226',403,'WECHAT_DENIED']
+  ]){
+    const response=await fetch(url+'/api/v1/sessions/wechat',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({requestId:supplied,code:'trace-private-'+suffix})})
+    check(response,'mobile')
+    assert.equal(response.status,status,suffix)
+    const body=await response.json()
+    if(status===503)assert.deepEqual(body,{code:'SERVICE_UNAVAILABLE',message:'服务暂不可用，请稍后重试'})
+    else assert.equal(body.code,expected)
+    assert.ok(!JSON.stringify(body).includes('trace-private-'))
+  }
 }
 function verify(work,run){
   const log=fs.readFileSync(path.join(work,'java.log'),'utf8')

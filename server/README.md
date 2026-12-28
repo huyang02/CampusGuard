@@ -4,7 +4,7 @@
 
 ## 请求追踪与异常排查
 
-在微信开发者工具、浏览器或 Apifox 的网络面板打开失败请求，复制响应头 `X-Trace-Id`。小程序和 Web 的控制台也会在收到带有效编号的失败响应时输出 HTTP 状态和编号。使用 `tools/start-local.ps1` 启动时，可以在本机 PowerShell 查询。
+在微信开发者工具、浏览器或 Apifox 的网络面板打开失败请求，复制响应头 `X-Trace-Id`。小程序和 Web 的控制台也会在收到带有效编号的失败响应时输出 HTTP 状态和编号。HTTP 200 也可能出现客户端无法解析 JSON 或小程序无法核对回执的情况。此时先记录客户端编号和时间，服务端的 200 日志仅在 DEBUG 级别可见。写操作可能已落库，请先核对原记录，内容不变时复用原请求号。使用 `tools/start-local.ps1` 启动时，可以在本机 PowerShell 查询。
 
 ```powershell
 $trace = Read-Host '输入 32 位请求追踪编号'

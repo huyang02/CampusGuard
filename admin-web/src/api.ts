@@ -54,7 +54,15 @@ export async function response(route:string, options:RequestInit={}):Promise<Res
 
 export async function request<T>(route:string, options:RequestInit={}):Promise<T> {
   const res=await response(route,options)
-  return res.status===204 ? undefined as T : res.json()
+  if(res.status===204)return undefined as T
+  try{
+    return await res.json()
+  }catch(error){
+    if(options.signal?.aborted || (error instanceof DOMException && ['AbortError','TimeoutError'].includes(error.name)))throw error
+    const id=traceId(res)
+    if(id)console.info('[CampusGuard] HTTP',res.status,'traceId='+id)
+    throw new HttpError(res.status,'服务返回的数据无法解析，请重试',id)
+  }
 }
 
 async function session(route:string, params:Record<string,string>){

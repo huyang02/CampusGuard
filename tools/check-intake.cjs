@@ -12,7 +12,7 @@ function simulate(){
   wx.setStorageSync('campus:wechat:remembered',true)
   wx.login=o=>o.success({code:'test'})
   wx.chooseMedia=o=>o.success({tempFiles:[{tempFilePath:'/assets/before.svg',size:100}]})
-  wx.uploadFile=o=>o.success({statusCode:200,data:JSON.stringify({fileId:'11',expiresAt:new Date(Date.now()+600000).toISOString()})})
+  wx.uploadFile=o=>o.success({statusCode:200,data:JSON.stringify({status:'ready',fileId:'11',expiresAt:new Date(Date.now()+600000).toISOString()})})
   wx.request=o=>{
     const route=o.url.split('/api/v1')[1].split('?')[0]
     const ok=data=>o.success({statusCode:200,data})
@@ -26,7 +26,10 @@ function simulate(){
       sent.push({route,...o.data})
       if(sent.length===1)return o.fail()
       if(route==='/reports')Object.assign(row,o.data)
-      return ok({id:row.id,code:'CG-R-17'})
+      if(route==='/reports')return ok({...row})
+      const action=route.split('/').pop()
+      if(action==='accept')return ok({id:'17',code:'CG-R-17',category:row.category,pointId:row.pointId,status:'unassigned'})
+      return ok({id:row.id,version:o.data.version+1,eventId:'7',status:{link:'linked',withdraw:'withdrawn',reject:'invalid'}[action]})
     }
     const report={...row,actions:role==='admin'?['accept','link','reject']:['withdraw']}
     if(route==='/reports')return page([report])

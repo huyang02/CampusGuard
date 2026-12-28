@@ -78,6 +78,14 @@ module.exports={
     this.setData({liveDate:e.detail.value,tasks:[],detail:null})
     return this.loadLive()
   },
+  retryDraft(){
+    const {detail,expanded,busy,submitting,scanning}=this.data
+    const point=detail?.points.find(p=>p.id===expanded)
+    if(!point?.draftReadFailed||busy||submitting||scanning)return
+    const restored=preparePoint({...point,draftReadFailed:false,draftHint:''},this)
+    detail.points[detail.points.indexOf(point)]=restored
+    this.setData({detail})
+  },
   async submitPoint(){
     const {busy,submitting,expanded,detail}=this.data
     const point=detail?.points.find(p=>p.id===expanded)
@@ -101,7 +109,7 @@ module.exports={
     this.attempts=this.attempts||{}
     const location=point.accuracy?{}:geo.evidence(this,point)
     const prior=this.attempts[key]
-    if(prior?.payload!==payload||(location.accuracy&&JSON.stringify(location)!==JSON.stringify(prior.location)))
+    if(prior?.payload!==payload)
       this.attempts[key]={payload,location,requestId:'submit-'+Date.now()+'-'+Math.random()}
     const attempt=this.attempts[key]
     const {accuracy,distance}=attempt.location||{}
@@ -115,11 +123,11 @@ module.exports={
       const receipt=await request('/task-points/'+point.id+'/submit',this.session,
         {requestId:attempt.requestId,version:point.version,items,...evidence})
       if(seq!==this.seq)return
+      const record=presentRecord(point,{receipt,items})
       drafts.clear(this,point)
       drafts.clearForm(drafts.blockKey(this,point.id))
       delete this.checks[key]
       delete this.attempts[key]
-      const record=presentRecord(point,{receipt,items})
       // Keep a confirmed receipt visible even if refreshing the task fails.
       Object.assign(point,evidence)
       point.status='inspected'
@@ -163,7 +171,7 @@ module.exports={
         }
         wx.showToast({title:err.message,icon:'none'})
       }else{
-        point.pendingSync=!err.statusCode||err.statusCode>=500
+        point.pendingSync=err.code!=='RECEIPT_UNCONFIRMED'&&(!err.statusCode||err.statusCode>=500)
         point.submitError=point.pendingSync?'未收到提交确认，留在本点位时恢复网络会自动重试。':err.message
         this.setData({detail})
       }

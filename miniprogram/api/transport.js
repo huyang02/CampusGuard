@@ -1,4 +1,11 @@
 const warn=require('./diagnostics')
+const receipts=require('./receipts')
+
+function unconfirmed(header,write){
+  warn(write?'receipt.invalid':'response.invalid')
+  return Object.assign(new Error(write?'未能核对操作回执，请保留当前内容并重试':'服务返回的数据无法解析，请重试'),
+    {code:'RECEIPT_UNCONFIRMED',traceId:failureTrace(header,200)})
+}
 const simulator = 'http://127.0.0.1:8080'
 let origin = simulator
 let preview=null
@@ -73,7 +80,8 @@ function sessionProblem(token,data){
   const home=pages.find(page=>page.session===token&&page.data?.live&&page.sessionReplaced)
   if(home)home.sessionReplaced(token,data.message)
 }
-function request(route, token, data) {
+function request(route, token, data, detail) {
+  const input=data
   if(route==='/sessions/resume'&&origin!==simulator&&!preview)
     return Promise.reject(Object.assign(new Error('请使用加密连接重新登录'),{statusCode:403}))
   if((route==='/sessions/student'||route==='/me/password'||route==='/sessions/recover'||route==='/accounts/reset-code')&&origin!==simulator&&!preview)
@@ -83,7 +91,10 @@ function request(route, token, data) {
     url:base()+route, method:data?'POST':'GET', data, timeout:preview?25000:10000,
     header:headers(token),
     success({statusCode,data,header}) {
-      if(statusCode===200&&(!preview||typeof data==='object'&&data!==null))return resolve(data)
+      if(statusCode===200&&(!preview||typeof data==='object'&&data!==null)){
+        if(!receipts.valid(route,input,data,detail))return reject(unconfirmed(header,!!input))
+        return resolve(data)
+      }
       const traceId=failureTrace(header,statusCode)
       if(preview&&(statusCode===200||statusCode===502||(statusCode===503&&!traceId)||statusCode===504||data?.code==='PREVIEW_REQUIRED')){
         return reject(Object.assign(new Error('手机联调通道不可用，请检查电脑上的隧道和服务，重新编译扫码'),{traceId}))
@@ -112,7 +123,12 @@ function upload(token,photo){
     success({statusCode,data,header}){
       let body
       try{body=JSON.parse(data)}catch(e){warn('photo.upload.parse',e)}
-      if(statusCode===200&&body&&body.fileId)return resolve(body)
+      if(statusCode===200){
+        if(receipts.photo(body))return resolve(body)
+        if(body!==undefined)warn('photo.upload.invalid')
+        return reject(Object.assign(new Error('上传失败，未能核对照片回执，请重试'),
+          {code:'RECEIPT_UNCONFIRMED',traceId:failureTrace(header,200)}))
+      }
       if(statusCode===401)sessionProblem(token,body)
       reject(Object.assign(new Error(body?.message||'上传失败，请重试'),{statusCode,code:body?.code,traceId:failureTrace(header,statusCode)}))
     },

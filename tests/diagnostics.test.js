@@ -78,3 +78,30 @@ test('取消接管通知服务端失败时仍停留在原会话，不泄露确�
   assert.deepEqual(calls,['wechat','cancel'])
   assert.deepEqual(logs,[['[CampusGuard]','session.cancel','HTTP 503']])
 })
+
+test('损坏的 200 回执只关联合法追踪号，照片缺期限、过期或状态异常时不得使用',async t=>{
+  const logs=capture(t)
+  t.mock.method(console,'info',(...args)=>logs.push(args))
+  const traceId='c'.repeat(32)
+  const header={'X-Trace-Id':traceId}
+  const body={version:3,requestId:'private-request'}
+  wx.request=o=>o.success({statusCode:200,header,data:{id:'12',status:'assigned',version:4,eventId:'9'}})
+  await assert.rejects(transport.request('/orders/11/assign','secret',body),{code:'RECEIPT_UNCONFIRMED',traceId})
+  await assert.rejects(transport.request('/orders/12/assign','secret',{...body,version:4}),{code:'RECEIPT_UNCONFIRMED'})
+  await assert.rejects(transport.request('/task-points/12/block','secret',body),{code:'RECEIPT_UNCONFIRMED'})
+  for(const photo of [{fileId:'4',status:'ready'},{fileId:'4',status:'ready',expiresAt:'2020-01-01T00:00:00Z'},
+      {fileId:'4',expiresAt:'2099-01-01T00:00:00Z'},
+      {fileId:'4',status:'expired',expiresAt:'2099-01-01T00:00:00Z'}]){
+    wx.uploadFile=o=>o.success({statusCode:200,header,data:JSON.stringify(photo)})
+    await assert.rejects(transport.upload('secret',{path:'private-photo',requestId:'private-request'}),
+      {code:'RECEIPT_UNCONFIRMED',traceId})
+  }
+  assert.doesNotMatch(JSON.stringify(logs),/private|secret/)
+})
+
+test('绑定组织接口保留数组契约，写入回执拒绝数组',async t=>{
+  capture(t)
+  wx.request=o=>o.success({statusCode:200,data:[{id:'2',name:'教学楼'}]})
+  assert.equal((await transport.request('/bindings/organizations','token'))[0].id,'2')
+  await assert.rejects(transport.request('/reports','token',{}),{code:'RECEIPT_UNCONFIRMED'})
+})

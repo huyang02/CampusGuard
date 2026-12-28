@@ -32,6 +32,35 @@ function open(id,version){
   return page
 }
 const tap=dataset=>({currentTarget:{dataset}})
+
+test('上报回执为空或证据不符时不清稿，重新打开仍使用原请求号',async()=>{
+  const {storage}=setup()
+  const controller=require('../miniprogram/pages/intake/controller')
+  const resume=()=>{
+    const saved=open(3)
+    return {...saved,...controller(),data:saved.data,list:async()=>{}}
+  }
+  const page=resume()
+  const fields={pointId:'7',note:'灯不亮',category:'light'}
+  Object.assign(page.data,fields,{photos:[{fileId:'11',expiresAt:'2099-01-01T00:00:00Z'}]})
+  const valid={...fields,id:'17',status:'pending',fileIds:['11']}
+  const sent=[]
+  for(const data of [{},{...valid,fileIds:['22']},{...valid,pointId:'8'}]){
+    wx.request=o=>{sent.push(o.data);o.success({statusCode:200,data})}
+    await page.submit()
+    assert.match(page.data.error,/回执/)
+    assert.ok(!page.data.noticeConfirmed)
+    assert.equal(storage.get(page.formKey).photos[0].fileId,'11')
+    assert.equal(page.data.note,fields.note)
+  }
+  const next=resume()
+  wx.request=o=>{sent.push(o.data);o.success({statusCode:200,data:valid})}
+  await next.submit()
+  assert.equal(sent.length,4)
+  assert.equal(new Set(sent.map(body=>body.requestId)).size,1)
+  assert.equal(next.data.notice,'已收到上报 #17')
+  assert.equal(storage.size,0)
+})
 test('上报断网照片仅同账号恢复，复用上传编号并清理副本',async()=>{
   const {storage,files}=setup()
   const page=open(3)
@@ -47,7 +76,7 @@ test('上报断网照片仅同账号恢复，复用上传编号并清理副本',
   assert.equal(resumed.data.photos[0].requestId,id)
   wx.uploadFile=o=>{
     assert.equal(o.formData.requestId,id)
-    o.success({statusCode:200,data:JSON.stringify({fileId:'11',expiresAt:new Date(Date.now()+300000).toISOString()})})
+    o.success({statusCode:200,data:JSON.stringify({status:'ready',fileId:'11',expiresAt:new Date(Date.now()+300000).toISOString()})})
   }
   await evidence.photo.call(resumed,tap({id}))
   assert.equal(files.size,0)
@@ -156,7 +185,7 @@ test('大图先缩小再保存，超时重试复用同一文件和请求号',asy
   wx.uploadFile=o=>{
     uploads.push(o)
     if(uploads.length===1)return o.fail({errMsg:'uploadFile:fail timeout'})
-    o.success({statusCode:200,data:JSON.stringify({fileId:'55',expiresAt:'2099-01-01T00:00:00Z'})})
+    o.success({statusCode:200,data:JSON.stringify({status:'ready',fileId:'55',expiresAt:'2099-01-01T00:00:00Z'})})
   }
   await evidence.photo.call(page,tap({}))
   assert.match(page.error,/超时/)
@@ -206,4 +235,25 @@ test('选图后会话失效不会把旧照片上传给下一个账号，权限�
   assert.equal(sent,1)
   assert.equal(other.data.uploading,false)
   assert.deepEqual(other.data.photos,[])
+})
+
+test('上报请求号无法保存时保留旧稿且不发送，恢复写入后再提交',async()=>{
+  const {storage}=setup()
+  const page=open(3)
+  const intake=require('../miniprogram/pages/intake/controller')()
+  Object.assign(page.data,{pointId:'7',note:'灯不亮',category:'light',photos:[{fileId:'11',expiresAt:'2099-01-01T00:00:00Z'}]})
+  evidence.save(page)
+  let sent=0
+  const write=wx.setStorageSync
+  wx.setStorageSync=()=>{throw Error('quota')}
+  wx.request=o=>{sent++;o.fail()}
+  await intake.submit.call(page)
+  assert.match(page.data.error,/本次未发送/)
+  assert.equal(sent,0)
+  assert.equal(storage.get(page.formKey).note,'灯不亮')
+  const key=page.pending.requestId
+  wx.setStorageSync=write
+  await intake.submit.call(page)
+  assert.equal(sent,1)
+  assert.equal(storage.get(page.formKey).pending.requestId,key)
 })

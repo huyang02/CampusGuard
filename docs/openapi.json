@@ -97,7 +97,7 @@
           }
         },
         "security": [],
-        "description": "有效会话冲突返回 409 SESSION_ACTIVE 和 120 秒确认凭据，尚未结束原会话。"
+        "description": "有效会话冲突返回 409 SESSION_ACTIVE 和 120 秒确认凭据，尚未结束原会话。微信登录凭证失效返回 401 SESSION_REQUIRED，微信拒绝登录返回 403 WECHAT_DENIED。微信服务繁忙、频控、响应损坏或缺少有效身份标识返回 503 SERVICE_UNAVAILABLE。"
       }
     },
     "/sessions/student": {

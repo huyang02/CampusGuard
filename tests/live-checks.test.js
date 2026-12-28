@@ -17,7 +17,7 @@ test('异常说明和照片按检查项隔离，重试、版本和会话边界�
     uploadFile({formData,success,fail}){
       ids.push(formData.requestId)
       if(!attempt++)return fail()
-      success({statusCode:200,data:JSON.stringify({fileId:String(attempt),expiresAt:'2099-01-01T00:00:00Z'})})
+      success({statusCode:200,data:JSON.stringify({status:'ready',fileId:String(attempt),expiresAt:'2099-01-01T00:00:00Z'})})
     }
   }
   t.after(()=>{delete global.wx})
@@ -57,7 +57,7 @@ test('提交防连点，正常项不带异常材料，刷新失败保留回执�
     request({url,data,success,fail}){
       if(url.endsWith('/submit')){
         attempts.push(data)
-        respond=()=>success({statusCode:200,data:{inspectionId:'78',taskPointId:'200',reports:[],remaining:1}})
+        respond=()=>success({statusCode:200,data:{submittedAt:'2026-12-22T00:00:00Z',inspectionId:'78',taskPointId:'200',reports:[],remaining:1}})
       }else if(offline)fail()
       else if(url.endsWith('/me'))success({statusCode:200,data:{binding:'approved',grants:[{role:'inspector'}]}})
       else success({statusCode:200,data:{
@@ -99,13 +99,13 @@ test('重新打开页面后按账号和点位版本恢复，保留上传引用�
     setStorageSync:(key,data)=>storage.set(key,structuredClone(data)),
     removeStorageSync:key=>storage.delete(key),
     chooseMedia:({success})=>success({tempFiles:[{tempFilePath:'local-private.jpg',size:82}]}),
-    uploadFile:({success})=>success({statusCode:200,data:JSON.stringify({fileId:'99',expiresAt:'2099-01-01T00:00:00Z'})}),
+    uploadFile:({success})=>success({statusCode:200,data:JSON.stringify({status:'ready',fileId:'99',expiresAt:'2099-01-01T00:00:00Z'})}),
     request({url,data,success,fail}){
       if(url.endsWith('/submit')){
         submitted.push(data)
         if(offline)return fail()
         allow=false
-        return success({statusCode:200,data:{inspectionId:'78',taskPointId:'200',remaining:0,
+        return success({statusCode:200,data:{submittedAt:'2026-12-22T00:00:00Z',inspectionId:'78',taskPointId:'200',remaining:0,
           reports:[{itemKey:'door',reportId:'75',orderId:'101'}]}})
       }
       if(url.endsWith('/me'))return success({statusCode:200,data:{id:owner,binding:'approved',grants:[{role:'inspector'}]}})

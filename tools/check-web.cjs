@@ -11,6 +11,17 @@ module.exports=async function checkWeb(url,password,run,apply){
       page.on('pageerror',e=>errors.push(e.message))
       page.on('console',m=>{if(m.type()==='warning')errors.push(m.text().slice(0,100))})
       await page.clock.setFixedTime(new Date('2026-12-22T01:00:00Z'))
+      if(width===1440){
+        const id='b'.repeat(32)
+        await page.route('**/api/admin/v1/me',route=>route.fulfill({
+          status:200,headers:{'X-Trace-Id':id},contentType:'application/json',body:'{"trace-private-invalid":'
+        }),{times:1})
+        await Promise.all([
+          page.waitForEvent('console',m=>m.text()==='[CampusGuard] HTTP 200 traceId='+id),
+          page.goto(url+'/admin/index.html')
+        ])
+        await page.getByText('服务返回的数据无法解析，请重试').waitFor()
+      }
       const [initial,diagnostic]=await Promise.all([
         page.waitForResponse(r=>r.url().endsWith('/api/admin/v1/me')&&r.status()===401),
         page.waitForEvent('console',m=>m.text().startsWith('[CampusGuard] HTTP 401 traceId=')),

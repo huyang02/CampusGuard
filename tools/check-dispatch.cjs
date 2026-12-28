@@ -12,7 +12,7 @@ function simulate(){
   window.sent=[]
   window.role='admin'
   wx.chooseMedia=o=>o.success({tempFiles:[{tempFilePath:'/assets/after.svg',size:100}]})
-  wx.uploadFile=o=>o.success({statusCode:200,data:JSON.stringify({fileId:'11'})})
+  wx.uploadFile=o=>o.success({statusCode:200,data:JSON.stringify({status:'ready',fileId:'11',expiresAt:'2099-01-01T00:00:00Z'})})
   wx.setStorageSync('campus:wechat:remembered',true)
   wx.login=o=>o.success({code:'mock'})
   wx.request=o=>{
@@ -38,13 +38,15 @@ function simulate(){
     if(route==='/assignees')return page(people)
     if(o.method==='POST'){
       sent.push({route,...o.data})
+      const changed=()=>ok({id:order.id,version:order.version,status:order.status,eventId:String(sent.length)})
       if(route.endsWith('/merge')||route.endsWith('/void')){
         const merge=route.endsWith('/merge')
         order.status='void'
         order.actions=[]
         order.events.unshift({id:'9',at:new Date().toISOString(),actor:'周宁',action:merge?'merge':'void',
           reason:o.data.reason,sourceCode:order.code,targetCode:merge?'CG-R-43':undefined})
-        return ok({})
+        order.version++
+        return changed()
       }
       if(sent.length===1)return o.fail()
       if(sent.length===3)return o.success({statusCode:409,data:{message:'工单已变更，请刷新后重新核对'}})
@@ -54,14 +56,14 @@ function simulate(){
         order.status='review'
         order.actions=['review']
         order.version++
-        return ok({})
+        return ok({orderId:order.id,version:order.version,roundId:String(roundNo),roundNo})
       }
       if(route==='/rounds/'+order.rounds[0]?.id+'/review'){
         Object.assign(order.rounds[0],o.data.review,{reviewedAt:new Date().toISOString()})
         order.status=o.data.review.decision==='return'?'assigned':'closed'
         order.actions=order.status==='assigned'?['transfer']:[]
         order.version++
-        return ok({})
+        return changed()
       }
       const {assigneeId,reason,dueAt,priority}=o.data
       const assigneeName=people.find(p=>p.id===assigneeId).name
@@ -69,7 +71,7 @@ function simulate(){
         reason,actor:'周宁',oldAssigneeName:order.assigneeName,assigneeName})
       Object.assign(order,{assigneeId,assigneeName,status:'assigned',version:order.version+1,actions:['transfer']})
       if(dueAt)Object.assign(order,{dueAt,priority})
-      return ok({id:order.id,version:order.version,status:order.status})
+      return changed()
     }
     throw new Error(route)
   }

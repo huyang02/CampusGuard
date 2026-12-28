@@ -73,7 +73,8 @@ function submissionItems(items){
 }
 function save(page,point){
   const key=storageKey(page,point)
-  if(!key||!point.editable)return
+  if(!key||!point.editable||point.draftReadFailed)return
+  const cacheKey=point.id+':'+point.version
   try{
     const items=point.items.map(i=>({
       key:i.key,name:i.name||i.key,note:i.note,verdict:i.verdict,
@@ -95,12 +96,15 @@ function save(page,point){
     const before=changed?[]:pendingFiles(previous)
     const after=pendingFiles({items})
     wx.setStorageSync(key,{summary:summary(page,point),version:point.version,provisional:!!point.provisional,items,attempt:unchanged?attempt:null})
+    page.unsavedChecks?.delete(cacheKey)
     // Commit metadata first, so a storage error never invalidates the previous draft.
     for(const id of before)if(!after.has(id))release(id)
     point.draftHint=items.some(i=>i.interrupted)?'有照片仅在本次打开期间可用，请在退出前重试上传':
       after.size?'草稿已存到本机 · '+after.size+' 张照片待上传':'草稿已存到本机 · 照片暂存 24 小时'
     return true
   }catch(e){
+    if(!page.unsavedChecks)page.unsavedChecks=new Set()
+    page.unsavedChecks.add(cacheKey)
     warn('draft.save',e)
     point.draftHint=unavailable
   }
@@ -134,6 +138,7 @@ function clear(page,point){
 function retire(page,point,data){
   const source=storageKey(page,point)
   const oldKey=point.id+':'+data.version
+  page.unsavedChecks?.delete(oldKey)
   delete page.checks?.[oldKey]
   delete page.attempts?.[oldKey]
   if(!Number.isSafeInteger(data.summary?.saved)){
@@ -184,9 +189,16 @@ function archive(page,row){
 function restore(page,point){
   const key=storageKey(page,point)
   if(!key)return
+  const cacheKey=point.id+':'+point.version
+  const cached=page.checks[cacheKey]
+  if(!cached)page.unsavedChecks?.delete(cacheKey)
+  const unsaved=page.unsavedChecks?.has(cacheKey)
   try{
     const data=wx.getStorageSync(key)
-    if(!data)return
+    if(!data){
+      if(unsaved)point.draftHint=unavailable
+      return
+    }
     if(data.version>point.version){
       point.draftHint='本机已有更新版本，请重新打开班次'
       return
@@ -200,13 +212,14 @@ function restore(page,point){
       point.provisional=true
     }
     if(!point.editable)return
-    const cacheKey=point.id+':'+point.version
-    if(page.checks[cacheKey]){
+    if(!Array.isArray(data.items)||data.items.length!==point.items.length||
+        !data.items.every((i,n)=>i.key===point.items[n].key))throw Error('Invalid draft items')
+    if(cached){
+      if(unsaved){point.draftHint=unavailable;return}
       const count=pendingFiles(data).size
       point.draftHint=count?'草稿已存到本机 · '+count+' 张照片待上传':'本机草稿 · 照片暂存 24 小时'
       return
     }
-    if(data.items.length!==point.items.length||!data.items.every((i,n)=>i.key===point.items[n].key))return
     let missing=false,pending=0
     const restored=point.items.map((definition,idx)=>{
       const i=data.items[idx]
@@ -233,7 +246,9 @@ function restore(page,point){
     point.draftHint=missing?'已恢复本机草稿，请检查照片':pending?'已恢复本机草稿 · '+pending+' 张照片待上传':'已恢复本机草稿'
   }catch(e){
     warn('draft.restore',e)
-    point.draftHint='无法读取本机草稿，请检查填写内容'
+    // Never promote a blank form to the authoritative cache after a failed read.
+    point.draftReadFailed=!cached&&!!(point.editable||point.actions?.includes('verify'))
+    point.draftHint=cached?unavailable:'暂时无法读取本机草稿，原稿已保留。'
   }
 }
 function retryArchives(page){

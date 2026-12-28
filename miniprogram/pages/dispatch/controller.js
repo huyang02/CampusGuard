@@ -362,7 +362,7 @@ module.exports=()=>({
     try{
       const draft=this.data.operation==='submit'&&this.formKey,attempt=this.pending.requestId
       if(draft)evidence.save(this)
-      await request(route,this.session,{...data,requestId:attempt})
+      await request(route,this.session,{...data,requestId:attempt},detail)
       if(draft)evidence.clear(draft,attempt)
       if(this.gone)return
       if(this.data.embedded)this.triggerEvent?.('changed')

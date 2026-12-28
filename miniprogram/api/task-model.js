@@ -36,6 +36,7 @@ function preparePoint(p,page){
   const cache=page.checks
   p.editable=(p.actions||[]).includes('fill')
   drafts.restore(page,p)
+  if(p.draftReadFailed)p.editable=false
   if(['inspected','blocked'].includes(p.status))drafts.clearForm(drafts.blockKey(page,p.id))
   const editable=p.editable
   const key=p.id+':'+p.version
@@ -61,8 +62,9 @@ function preparePoint(p,page){
     return {...item,editable,photos:[],note:'',verdict:'',error:''}
   })
   if(editable)cache[key]=items
-  const operation=(p.actions||[]).find(a=>['block','transfer','makeup'].includes(a))||''
-  const point={...p,operation,editable,items,label:labels[p.status],canScan:(p.actions||[]).includes('verify')}
+  const actions=p.draftReadFailed?[]:(p.actions||[])
+  const operation=actions.find(a=>['block','transfer','makeup'].includes(a))||''
+  const point={...p,operation,editable,items,label:labels[p.status],canScan:actions.includes('verify')}
   if(editable)updateChecks(point)
   return point
 }
