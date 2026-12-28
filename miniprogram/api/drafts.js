@@ -296,7 +296,17 @@ function list(page){
     return {rows:rows.sort((a,b)=>b.saved-a.saved),error}
   }catch(e){warn('draft.list',e);return {rows:[],error:'无法读取本机草稿，请检查存储空间后重试'}}
 }
-const formUnavailable='无法保存本机草稿，请在离开前提交'
+// Only the state key changes during typing. Labels are shared by the three forms.
+const formTips={
+  saving:{text:'正在保存本机草稿…'},
+  saved:{text:'草稿已存到本机',resume:true},
+  restored:{text:'已恢复本机草稿',resume:true},
+  temporary:{text:'有照片仅在本页可用，请重试上传'},
+  missing:{text:'部分照片已过期或丢失，请补拍'},
+  failed:{text:'无法保存本机草稿，请在离开前提交'},
+  readFailed:{text:'无法读取本机草稿，请重新打开后再试'},
+  clearFailed:{text:'草稿清理失败，请重试'}
+}
 function releaseAttachments(old,next=[]){
   for(const p of old?.photos||[])if(p.localId&&!next.some(n=>n.localId===p.localId))release(p.localId)
 }
@@ -317,28 +327,29 @@ function saveForm(id,fields,photos,pending){
     const old=wx.getStorageSync(id)
     wx.setStorageSync(id,{...fields,photos:stored,interrupted:stored.length<photos.length,pending:pending||null})
     releaseAttachments(old,stored)
-    return stored.length<photos.length?'有照片仅在本页可用，请重试上传':'草稿已存到本机'
-  }catch(e){warn('form.save',e);return formUnavailable}
+    return stored.length<photos.length?'temporary':'saved'
+  }catch(e){warn('form.save',e);return 'failed'}
 }
 function readForm(id,version){
   try{
     const old=wx.getStorageSync(id)
     if(!old)return
     if(version!==undefined&&old.version!==version){clearForm(id);return}
-    const photos=[]
+    const photos=[],now=Date.now()
     for(const p of old.photos){
       if(p.fileId){
-        if(Date.parse(p.expiresAt)<=Date.now())continue
+        if(!(Date.parse(p.expiresAt)>now))continue
         photos.push({...p,requestId:'uploaded-'+p.fileId})
       }else{
         const local=restoreFile(p,photos.length)
         if(local)photos.push({...local,failed:true})
       }
     }
-    return {...old,photos,formHint:photos.length<old.photos.length?'部分照片已过期或丢失，请补拍':'已恢复本机草稿'}
-  }catch(e){warn('form.read',e);return {error:formUnavailable}}
+    const missing=old.interrupted||photos.length<old.photos.length
+    return {...old,photos,formState:missing?'missing':'restored'}
+  }catch(e){warn('form.read',e);return {formState:'readFailed'}}
 }
 function blockKey(page,id){
   return page.draftOwner&&page.draftOwner+':block:'+id
 }
-module.exports={archive,retryArchives,summary,submissionItems,save,clear,restore,list,keep,copy,release,restoreFile,blockKey,clearForm,readForm,saveForm,formUnavailable}
+module.exports={archive,retryArchives,summary,submissionItems,save,clear,restore,list,keep,copy,release,restoreFile,blockKey,clearForm,readForm,saveForm,formTips}

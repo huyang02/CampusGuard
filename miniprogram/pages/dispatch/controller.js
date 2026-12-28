@@ -42,7 +42,7 @@ module.exports=()=>({
     return navigation.backPage.call(this)
   },
   finishListFade,
-  data:{cue:null,noticeConfirmed:false,sheetClosing:false,sheetDrag:false,sheetOffset:0,queryOpen:false,queryLabel:'',queryError:'',criteria:emptyQuery(),queryDraft:emptyQuery(),formHint:'',embedded:false,direct:false,fading:false,filtered:false,opening:false,retiring:'',targets:[],targetId:'',photos:[],uploading:false,managed:false,filter:'',filters:[],loading:true,writing:false,rows:[],page:0,total:0,
+  data:{cue:null,noticeConfirmed:false,sheetClosing:false,sheetDrag:false,sheetOffset:0,queryOpen:false,queryLabel:'',queryError:'',criteria:emptyQuery(),queryDraft:emptyQuery(),formTips:evidence.formTips,formState:'',embedded:false,direct:false,fading:false,filtered:false,opening:false,retiring:'',targets:[],targetId:'',photos:[],uploading:false,managed:false,filter:'',filters:[],loading:true,writing:false,rows:[],page:0,total:0,
     mapView:false,mapPoint:null,orderMap:null,
     detail:null,operation:'',people:[],assigneeId:'',priority:'regular',date:'',clock:'',today:'',
     reason:'',error:'',notice:'',conflictReason:'',previewing:'',selecting:false,editing:false},

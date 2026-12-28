@@ -307,8 +307,8 @@
               </view>
               <textarea value="{{changeForm.reason}}" bindinput="editReason" disabled="{{submitting}}" maxlength="500" placeholder="{{changeForm.action==='block'?'例如，防火门上锁，无法进入':'请说明调度原因'}}"></textarea>
               <view wx:if="{{changeForm.action==='block'}}">
-                <view wx:if="{{changeForm.hint}}" class="form-save">
-                  <text>{{changeForm.hint}}</text>
+                <view wx:if="{{changeForm.formState}}" class="form-save">
+                  <text>{{formTips[changeForm.formState].text}}</text>
                   <button bindtap="discardBlock" disabled="{{submitting || changeForm.uploading}}">放弃草稿</button>
                 </view>
                 <view wx:for="{{changeForm.photos}}" wx:key="requestId" class="check-photo">
@@ -322,7 +322,7 @@
               </view>
               <view wx:if="{{changeForm.error}}" class="hint check-error">{{changeForm.error}}</view>
               <button class="primary" bindtap="confirmChange" disabled="{{submitting || changeForm.loading || changeForm.uploading}}" loading="{{submitting}}">{{changeForm.title}}</button>
-              <button bindtap="cancelChange" disabled="{{submitting || changeForm.uploading}}">{{changeForm.hint?'收起':'取消'}}</button>
+              <button bindtap="cancelChange" disabled="{{submitting || changeForm.uploading}}">{{changeForm.formState?'收起':'取消'}}</button>
             </view>
             <view wx:if="{{!changeForm}}">
               <button wx:if="{{item.canScan}}" class="primary" bindtap="scanLive" data-id="{{item.id}}" loading="{{scanning}}" disabled="{{busy || scanning}}">扫码核验点位</button>

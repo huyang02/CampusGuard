@@ -892,8 +892,8 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
               </div>
               <textarea value="{{changeForm.reason}}" bindinput="editReason" disabled="{{submitting}}" maxlength="500" placeholder="{{changeForm.action==='block'?'例如，防火门上锁，无法进入':'请说明调度原因'}}"></textarea>
               <div data-if="{{changeForm.action==='block'}}">
-                <div data-if="{{changeForm.hint}}" class="form-save">
-                  <span>{{changeForm.hint}}</span>
+                <div data-if="{{changeForm.formState}}" class="form-save">
+                  <span>{{formTips[changeForm.formState].text}}</span>
                   <button data-tap="discardBlock" disabled="{{submitting || changeForm.uploading}}">放弃草稿</button>
                 </div>
                 <div data-for="{{changeForm.photos}}" wx:key="requestId" class="check-photo">
@@ -907,7 +907,7 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
               </div>
               <div data-if="{{changeForm.error}}" class="hint check-error">{{changeForm.error}}</div>
               <button class="primary" data-tap="confirmChange" disabled="{{submitting || changeForm.loading || changeForm.uploading}}" loading="{{submitting}}">{{changeForm.title}}</button>
-              <button data-tap="cancelChange" disabled="{{submitting || changeForm.uploading}}">{{changeForm.hint?'收起':'取消'}}</button>
+              <button data-tap="cancelChange" disabled="{{submitting || changeForm.uploading}}">{{changeForm.formState?'收起':'取消'}}</button>
             </div>
             <div data-if="{{!changeForm}}">
               <button data-if="{{item.canScan}}" class="primary" data-tap="scanLive" data-id="{{item.id}}" loading="{{scanning}}" disabled="{{busy || scanning}}">扫码核验点位</button>
@@ -1516,8 +1516,8 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
     <div class="panel">
       <div class="intake-heading">现场记录</div>
       <textarea maxlength="500" bindinput="input" value="{{note}}" disabled="{{writing}}" placeholder="描述隐患位置和现场情况"></textarea>
-      <div data-if="{{formHint}}" class="form-save">
-        <span>{{formHint}}</span>
+      <div data-if="{{formState}}" class="form-save">
+        <span>{{formTips[formState].text}}</span>
         <button data-tap="discardForm" disabled="{{writing || uploading}}">放弃草稿</button>
       </div>
       <div data-for="{{photos}}" wx:key="requestId" class="check-photo">
@@ -1753,11 +1753,11 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
       <textarea data-field="reason" bindinput="input" value="{{reason}}" maxlength="500" disabled="{{writing}}"
         placeholder="{{operation==='submit'?'说明处理措施和整改结果':'退回时请说明需补充的内容'}}"></textarea>
       <div data-if="{{operation==='submit'}}">
-      <div data-if="{{formHint}}" class="form-save">
-        <span>{{formHint}}</span>
+      <div data-if="{{formState}}" class="form-save">
+        <span>{{formTips[formState].text}}</span>
         <button data-tap="discardForm" disabled="{{writing || uploading}}">放弃草稿</button>
       </div>
-      <div data-if="{{formHint==='草稿已存到本机' || formHint==='已恢复本机草稿'}}" class="hint">继续填写时，在本机打开「我的 → 我的工单 → 待整改」，选择这张工单。</div>
+      <div data-if="{{formState && formTips[formState].resume}}" class="hint">继续填写时，在本机打开「我的 → 我的工单 → 待整改」，选择这张工单。</div>
       <div data-for="{{photos}}" wx:key="requestId" class="check-photo">
         <img data-if="{{item.path}}" src="{{item.path}}" mode="aspectFill" data-id="{{item.requestId}}" data-tap="previewLocal">
         <button data-else data-id="{{item.fileId}}" data-tap="preview">查看照片</button>
@@ -3130,7 +3130,17 @@ function list(page){
     return {rows:rows.sort((a,b)=>b.saved-a.saved),error}
   }catch(e){warn('draft.list',e);return {rows:[],error:'无法读取本机草稿，请检查存储空间后重试'}}
 }
-const formUnavailable='无法保存本机草稿，请在离开前提交'
+// Only the state key changes during typing. Labels are shared by the three forms.
+const formTips={
+  saving:{text:'正在保存本机草稿…'},
+  saved:{text:'草稿已存到本机',resume:true},
+  restored:{text:'已恢复本机草稿',resume:true},
+  temporary:{text:'有照片仅在本页可用，请重试上传'},
+  missing:{text:'部分照片已过期或丢失，请补拍'},
+  failed:{text:'无法保存本机草稿，请在离开前提交'},
+  readFailed:{text:'无法读取本机草稿，请重新打开后再试'},
+  clearFailed:{text:'草稿清理失败，请重试'}
+}
 function releaseAttachments(old,next=[]){
   for(const p of old?.photos||[])if(p.localId&&!next.some(n=>n.localId===p.localId))release(p.localId)
 }
@@ -3151,31 +3161,32 @@ function saveForm(id,fields,photos,pending){
     const old=wx.getStorageSync(id)
     wx.setStorageSync(id,{...fields,photos:stored,interrupted:stored.length<photos.length,pending:pending||null})
     releaseAttachments(old,stored)
-    return stored.length<photos.length?'有照片仅在本页可用，请重试上传':'草稿已存到本机'
-  }catch(e){warn('form.save',e);return formUnavailable}
+    return stored.length<photos.length?'temporary':'saved'
+  }catch(e){warn('form.save',e);return 'failed'}
 }
 function readForm(id,version){
   try{
     const old=wx.getStorageSync(id)
     if(!old)return
     if(version!==undefined&&old.version!==version){clearForm(id);return}
-    const photos=[]
+    const photos=[],now=Date.now()
     for(const p of old.photos){
       if(p.fileId){
-        if(Date.parse(p.expiresAt)<=Date.now())continue
+        if(!(Date.parse(p.expiresAt)>now))continue
         photos.push({...p,requestId:'uploaded-'+p.fileId})
       }else{
         const local=restoreFile(p,photos.length)
         if(local)photos.push({...local,failed:true})
       }
     }
-    return {...old,photos,formHint:photos.length<old.photos.length?'部分照片已过期或丢失，请补拍':'已恢复本机草稿'}
-  }catch(e){warn('form.read',e);return {error:formUnavailable}}
+    const missing=old.interrupted||photos.length<old.photos.length
+    return {...old,photos,formState:missing?'missing':'restored'}
+  }catch(e){warn('form.read',e);return {formState:'readFailed'}}
 }
 function blockKey(page,id){
   return page.draftOwner&&page.draftOwner+':block:'+id
 }
-module.exports={archive,retryArchives,summary,submissionItems,save,clear,restore,list,keep,copy,release,restoreFile,blockKey,clearForm,readForm,saveForm,formUnavailable}
+module.exports={archive,retryArchives,summary,submissionItems,save,clear,restore,list,keep,copy,release,restoreFile,blockKey,clearForm,readForm,saveForm,formTips}
 
 return module.exports})({});
 modules["./point-changes"]=(function(module){const choosePhoto=require('./choose-photo')
@@ -3189,8 +3200,8 @@ function persist(page,form){
   const point=page.data.detail.points.find(p=>p.id===form.id)
   if(!point)return
   const unchanged=requestId&&payload===JSON.stringify({version,reason:reason.trim(),fileIds:form.photos.map(p=>p.fileId)})
-  form.hint=drafts.saveForm(key,{reason,version,summary:drafts.summary(page,point)},form.photos,unchanged?{requestId,payload}:null)
-  return form.hint!==drafts.formUnavailable
+  form.formState=drafts.saveForm(key,{reason,version,summary:drafts.summary(page,point)},form.photos,unchanged?{requestId,payload}:null)
+  return form.formState!=='failed'
 }
 const titles={block:'登记无法进入',transfer:'交接点位',makeup:'安排补巡'}
 
@@ -3216,8 +3227,8 @@ module.exports=(request,upload)=>({
       form.version=point.version
       const key=drafts.blockKey(this,point.id)
       const saved=key&&drafts.readForm(key,point.version)
-      if(saved?.error)form.hint=saved.error
-      else if(saved)Object.assign(form,{reason:saved.reason,photos:saved.photos,hint:saved.formHint,
+      if(saved?.formState==='readFailed')form.formState=saved.formState
+      else if(saved)Object.assign(form,{reason:saved.reason,photos:saved.photos,formState:saved.formState,
         ...(saved.pending?{requestId:saved.pending.requestId,payload:saved.pending.payload}:{})})
     }
     this.setData({changeForm:form})
@@ -3571,7 +3582,8 @@ module.exports=(clearAccount,initialData)=>({
 })
 
 return module.exports})({});
-modules["./account"]=(function(module){const {site,place}=require('./campus')
+modules["./account"]=(function(module){const drafts=require('./drafts')
+const {site,place}=require('./campus')
 const dashboard=require('./dashboard')
 const transport=require('./transport')
 const security=require('./security')
@@ -3580,6 +3592,7 @@ const names={admin:'区域管理员',inspector:'巡检员',worker:'整改员',st
 // Reuse the launch defaults so sign-out clears every live view in one render.
 function initialData(){
   return {
+    formTips:drafts.formTips,
     reminders:null,recovering:false,campusAdmin:false,maskedPersonNo:'',security:null,help:null,cue:null,noticeTask:null,noticeSummary:null,noticeId:'',personal:null,avatar:'',initial:'',avatarHint:'',campusName:site.name,campusShort:site.campus,messageThrough:null,studentSession:false,studentForm:false,changingPassword:false,passwordHint:'',mapOpen:false,mapChoices:[],routeMapFailed:false,fixPoint:null,fixHint:'',
     signedOut:false,signingOut:false,logoutHint:'',activeRole:'',roleLabel:'',roleOptions:[],
     workKind:'',workScope:'',workTarget:'',workNested:false,fading:false,messageWriting:false,
@@ -5317,21 +5330,22 @@ function save(page){
   if(!id||page.gone||!page.session)return
   const {photos,compose,note,category,pointId,reason,detail}=page.data
   const fields=compose?{note,category,pointId}:{reason,version:detail.version}
-  const formHint=files.saveForm(id,fields,photos,page.pending)
-  page.setData({formHint})
-  return formHint!==files.formUnavailable
+  const formState=files.saveForm(id,fields,photos,page.pending)
+  page.setData({formState})
+  return formState!=='failed'
 }
 function restore(page,id,locations){
   page.formKey=id
   page.pending=null
-  page.setData({formHint:''})
-  if(!id)return
-  const old=files.readForm(id,locations?undefined:page.data.detail.version)
-  if(!old)return
-  if(old.error)return page.setData({formHint:old.error})
+  const old=id&&files.readForm(id,locations?undefined:page.data.detail.version)
+  if(!old||old.formState==='readFailed'){
+    const formState=old?.formState||''
+    if(page.data.formState!==formState)page.setData({formState})
+    return
+  }
   const fields=locations?{note:old.note,category:old.category,pointId:locations.some(p=>p.id===old.pointId)?old.pointId:''}:{reason:old.reason}
   page.pending=old.pending
-  page.setData({...fields,photos:old.photos,formHint:old.formHint})
+  page.setData({...fields,photos:old.photos,formState:old.formState})
 }
 function previewLocal(e){
   const photo=this.data.photos.find(p=>p.requestId===e.currentTarget.dataset.id)
@@ -5342,12 +5356,13 @@ function discardForm(){
   if(!id||this.data.writing||this.data.uploading)return
   wx.showModal({title:'放弃草稿？',content:'将清空本次填写的内容和照片。',confirmText:'放弃',success:r=>{
     if(!r.confirm||this.gone||this.formKey!==id||this.data.writing||this.data.uploading)return
-    if(!clear(id))return this.setData({formHint:'草稿清理失败，请重试'})
+    if(!clear(id))return this.setData({formState:'clearFailed'})
     this.pending=null
-    this.setData({photos:[],formHint:'',error:'',...(this.data.compose?{note:'',category:'',pointId:''}:{reason:''})})
+    this.setData({photos:[],formState:'',error:'',...(this.data.compose?{note:'',category:'',pointId:''}:{reason:''})})
   }})
 }
 module.exports={
+  formTips:files.formTips,
   save,restore,clear,discardForm,previewLocal,
   async photo(e){
     if(!this.session||this.data.uploading||this.data.writing)return
@@ -5763,7 +5778,7 @@ module.exports=()=>({
   ...feedback.methods,
   ...navigation,
   finishListFade,
-  data:{cue:null,noticeConfirmed:false,formHint:'',embedded:false,direct:false,fading:false,filtered:false,opening:false,
+  data:{cue:null,noticeConfirmed:false,formTips:evidence.formTips,formState:'',embedded:false,direct:false,fading:false,filtered:false,opening:false,
     inbox:false,compose:false,student:false,waiting:true,shownWaiting:true,loading:true,writing:false,
     error:'',notice:'',rows:[],detail:null,total:0,page:0,locations:[],pointId:'',
     kinds:Object.entries(kinds).map(([id,name])=>({id,name})),category:'',note:'',photos:[],
@@ -5961,7 +5976,7 @@ module.exports=()=>({
       const notice=compose?'已收到上报 #'+result.id:action==='accept'?'已创建工单 '+result.code:
         action==='link'?'已关联工单':action==='withdraw'?'已撤回上报':'已标记为未受理'
       feedback.success(this,notice)
-      this.setData({writing:false,noticeConfirmed:true,notice,...(compose?{formHint:'',note:'',category:'',pointId:'',photos:[]}:{} )})
+      this.setData({writing:false,noticeConfirmed:true,notice,...(compose?{formState:'',note:'',category:'',pointId:'',photos:[]}:{} )})
       await this.list()
     }catch(err){
       if(this.gone)return
@@ -6019,7 +6034,7 @@ module.exports=()=>({
     return navigation.backPage.call(this)
   },
   finishListFade,
-  data:{cue:null,noticeConfirmed:false,sheetClosing:false,sheetDrag:false,sheetOffset:0,queryOpen:false,queryLabel:'',queryError:'',criteria:emptyQuery(),queryDraft:emptyQuery(),formHint:'',embedded:false,direct:false,fading:false,filtered:false,opening:false,retiring:'',targets:[],targetId:'',photos:[],uploading:false,managed:false,filter:'',filters:[],loading:true,writing:false,rows:[],page:0,total:0,
+  data:{cue:null,noticeConfirmed:false,sheetClosing:false,sheetDrag:false,sheetOffset:0,queryOpen:false,queryLabel:'',queryError:'',criteria:emptyQuery(),queryDraft:emptyQuery(),formTips:evidence.formTips,formState:'',embedded:false,direct:false,fading:false,filtered:false,opening:false,retiring:'',targets:[],targetId:'',photos:[],uploading:false,managed:false,filter:'',filters:[],loading:true,writing:false,rows:[],page:0,total:0,
     mapView:false,mapPoint:null,orderMap:null,
     detail:null,operation:'',people:[],assigneeId:'',priority:'regular',date:'',clock:'',today:'',
     reason:'',error:'',notice:'',conflictReason:'',previewing:'',selecting:false,editing:false},

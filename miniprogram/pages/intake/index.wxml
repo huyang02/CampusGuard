@@ -52,8 +52,8 @@
     <view class="panel">
       <view class="intake-heading">现场记录</view>
       <textarea maxlength="500" bindinput="input" value="{{note}}" disabled="{{writing}}" placeholder="描述隐患位置和现场情况"></textarea>
-      <view wx:if="{{formHint}}" class="form-save">
-        <text>{{formHint}}</text>
+      <view wx:if="{{formState}}" class="form-save">
+        <text>{{formTips[formState].text}}</text>
         <button bindtap="discardForm" disabled="{{writing || uploading}}">放弃草稿</button>
       </view>
       <view wx:for="{{photos}}" wx:key="requestId" class="check-photo">

@@ -9,21 +9,22 @@ function save(page){
   if(!id||page.gone||!page.session)return
   const {photos,compose,note,category,pointId,reason,detail}=page.data
   const fields=compose?{note,category,pointId}:{reason,version:detail.version}
-  const formHint=files.saveForm(id,fields,photos,page.pending)
-  page.setData({formHint})
-  return formHint!==files.formUnavailable
+  const formState=files.saveForm(id,fields,photos,page.pending)
+  page.setData({formState})
+  return formState!=='failed'
 }
 function restore(page,id,locations){
   page.formKey=id
   page.pending=null
-  page.setData({formHint:''})
-  if(!id)return
-  const old=files.readForm(id,locations?undefined:page.data.detail.version)
-  if(!old)return
-  if(old.error)return page.setData({formHint:old.error})
+  const old=id&&files.readForm(id,locations?undefined:page.data.detail.version)
+  if(!old||old.formState==='readFailed'){
+    const formState=old?.formState||''
+    if(page.data.formState!==formState)page.setData({formState})
+    return
+  }
   const fields=locations?{note:old.note,category:old.category,pointId:locations.some(p=>p.id===old.pointId)?old.pointId:''}:{reason:old.reason}
   page.pending=old.pending
-  page.setData({...fields,photos:old.photos,formHint:old.formHint})
+  page.setData({...fields,photos:old.photos,formState:old.formState})
 }
 function previewLocal(e){
   const photo=this.data.photos.find(p=>p.requestId===e.currentTarget.dataset.id)
@@ -34,12 +35,13 @@ function discardForm(){
   if(!id||this.data.writing||this.data.uploading)return
   wx.showModal({title:'放弃草稿？',content:'将清空本次填写的内容和照片。',confirmText:'放弃',success:r=>{
     if(!r.confirm||this.gone||this.formKey!==id||this.data.writing||this.data.uploading)return
-    if(!clear(id))return this.setData({formHint:'草稿清理失败，请重试'})
+    if(!clear(id))return this.setData({formState:'clearFailed'})
     this.pending=null
-    this.setData({photos:[],formHint:'',error:'',...(this.data.compose?{note:'',category:'',pointId:''}:{reason:''})})
+    this.setData({photos:[],formState:'',error:'',...(this.data.compose?{note:'',category:'',pointId:''}:{reason:''})})
   }})
 }
 module.exports={
+  formTips:files.formTips,
   save,restore,clear,discardForm,previewLocal,
   async photo(e){
     if(!this.session||this.data.uploading||this.data.writing)return

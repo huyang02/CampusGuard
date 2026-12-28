@@ -105,12 +105,71 @@ test('整改换版本不复用照片，取消放弃仍保留，确认后释放�
     assert.equal(storage.size,confirm?0:1)
   }
 })
+
+test('上报、整改和无法进入登记共用明确状态，照片缺失时仅恢复可用内容',async()=>{
+  const {storage}=setup()
+  const valid={fileId:'11',expiresAt:'2099-01-01T00:00:00Z'}
+  const first=open(7,1)
+  first.data.reason='已检查'
+  first.data.photos=[valid,{path:'temporary'}]
+  assert.equal(evidence.save(first),true)
+  assert.equal(first.data.formState,'temporary')
+  assert.equal(storage.get(first.formKey).interrupted,true)
+  const restored=open(7,1)
+  assert.equal(restored.data.reason,'已检查')
+  assert.deepEqual(restored.data.photos.map(p=>p.fileId),['11'])
+  assert.equal(restored.data.formState,'missing')
+  const report=open(7)
+  report.data.photos=[valid,{fileId:'12',expiresAt:'2001-01-01T00:00:00Z'},{fileId:'13',expiresAt:'invalid'}]
+  evidence.save(report)
+  const next=open(7)
+  assert.equal(next.data.formState,'missing')
+  assert.equal(next.data.photos.length,1)
+  const block=blockPage(7)
+  storage.set(block.draftOwner+':block:72',{version:1,reason:'上锁',photos:[],interrupted:true})
+  await block.beginChange()
+  assert.equal(block.data.changeForm.formState,'missing')
+  assert.equal(block.data.changeForm.reason,'上锁')
+  assert.deepEqual(Object.keys(evidence.formTips).filter(key=>evidence.formTips[key].resume),['saved','restored'])
+})
+
+test('草稿重开一次更新，读取及清理故障保留原稿，清理成功重置状态',()=>{
+  const {storage}=setup()
+  const page=open(3,1)
+  page.data.reason='楼道已清理'
+  evidence.save(page)
+  assert.equal(page.data.formState,'saved')
+  const original=storage.get(page.formKey)
+  const read=wx.getStorageSync,remove=wx.removeStorageSync
+  wx.getStorageSync=()=>{throw Error('read')}
+  const next=open(3,1)
+  assert.equal(next.data.formState,'readFailed')
+  assert.deepEqual(storage.get(page.formKey),original)
+  wx.getStorageSync=read
+  const calls=[]
+  next.setData=patch=>{calls.push(patch);Object.assign(next.data,patch)}
+  evidence.restore(next,page.formKey)
+  assert.equal(next.data.formState,'restored')
+  assert.equal(calls.length,1)
+  wx.showModal=o=>o.success({confirm:true})
+  wx.removeStorageSync=()=>{throw Error('remove')}
+  evidence.discardForm.call(next)
+  assert.equal(next.data.formState,'clearFailed')
+  assert.equal(next.data.reason,'楼道已清理')
+  assert.deepEqual(storage.get(page.formKey),original)
+  wx.removeStorageSync=remove
+  evidence.discardForm.call(next)
+  assert.equal(next.data.formState,'')
+  assert.equal(storage.size,0)
+})
+
 test('保存失败给出提示且不遗留无主文件',async()=>{
   const {files}=setup()
   const page=open(3)
   wx.setStorageSync=()=>{throw Error('full')}
   await evidence.photo.call(page,tap({}))
-  assert.match(page.data.formHint,/无法保存/)
+  assert.equal(page.data.formState,'failed')
+  assert.match(evidence.formTips[page.data.formState].text,/无法保存/)
   assert.equal(files.size,0)
 })
 

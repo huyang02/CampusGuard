@@ -24,7 +24,7 @@ module.exports=()=>({
   ...feedback.methods,
   ...navigation,
   finishListFade,
-  data:{cue:null,noticeConfirmed:false,formHint:'',embedded:false,direct:false,fading:false,filtered:false,opening:false,
+  data:{cue:null,noticeConfirmed:false,formTips:evidence.formTips,formState:'',embedded:false,direct:false,fading:false,filtered:false,opening:false,
     inbox:false,compose:false,student:false,waiting:true,shownWaiting:true,loading:true,writing:false,
     error:'',notice:'',rows:[],detail:null,total:0,page:0,locations:[],pointId:'',
     kinds:Object.entries(kinds).map(([id,name])=>({id,name})),category:'',note:'',photos:[],
@@ -222,7 +222,7 @@ module.exports=()=>({
       const notice=compose?'已收到上报 #'+result.id:action==='accept'?'已创建工单 '+result.code:
         action==='link'?'已关联工单':action==='withdraw'?'已撤回上报':'已标记为未受理'
       feedback.success(this,notice)
-      this.setData({writing:false,noticeConfirmed:true,notice,...(compose?{formHint:'',note:'',category:'',pointId:'',photos:[]}:{} )})
+      this.setData({writing:false,noticeConfirmed:true,notice,...(compose?{formState:'',note:'',category:'',pointId:'',photos:[]}:{} )})
       await this.list()
     }catch(err){
       if(this.gone)return

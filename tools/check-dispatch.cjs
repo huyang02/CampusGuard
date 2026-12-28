@@ -249,6 +249,14 @@ async function run(){
         assert.match(await p.evaluate(()=>window.lastQuery),/status=assigned/)
         await tap('open')
         await wait('已恢复本机草稿')
+        await wait('继续填写时，在本机打开「我的 → 我的工单 → 待整改」，选择这张工单。')
+        // Editing the label must not control the resume instructions.
+        await p.evaluate(()=>{
+          const panel=current.p.selectComponent('.work-panel'),tips=panel.data.formTips
+          panel.setData({formTips:{...tips,restored:{...tips.restored,text:'资料已恢复'}}})
+        })
+        await wait('资料已恢复')
+        await wait('继续填写时，在本机打开「我的 → 我的工单 → 待整改」，选择这张工单。')
         await wait('已上传')
         assert.equal(await p.locator('.check-photo:visible').count(),1)
         assert.equal(await p.locator('textarea:visible').inputValue(),'已清理楼道')

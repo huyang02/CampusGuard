@@ -9,8 +9,8 @@ function persist(page,form){
   const point=page.data.detail.points.find(p=>p.id===form.id)
   if(!point)return
   const unchanged=requestId&&payload===JSON.stringify({version,reason:reason.trim(),fileIds:form.photos.map(p=>p.fileId)})
-  form.hint=drafts.saveForm(key,{reason,version,summary:drafts.summary(page,point)},form.photos,unchanged?{requestId,payload}:null)
-  return form.hint!==drafts.formUnavailable
+  form.formState=drafts.saveForm(key,{reason,version,summary:drafts.summary(page,point)},form.photos,unchanged?{requestId,payload}:null)
+  return form.formState!=='failed'
 }
 const titles={block:'登记无法进入',transfer:'交接点位',makeup:'安排补巡'}
 
@@ -36,8 +36,8 @@ module.exports=(request,upload)=>({
       form.version=point.version
       const key=drafts.blockKey(this,point.id)
       const saved=key&&drafts.readForm(key,point.version)
-      if(saved?.error)form.hint=saved.error
-      else if(saved)Object.assign(form,{reason:saved.reason,photos:saved.photos,hint:saved.formHint,
+      if(saved?.formState==='readFailed')form.formState=saved.formState
+      else if(saved)Object.assign(form,{reason:saved.reason,photos:saved.photos,formState:saved.formState,
         ...(saved.pending?{requestId:saved.pending.requestId,payload:saved.pending.payload}:{})})
     }
     this.setData({changeForm:form})
