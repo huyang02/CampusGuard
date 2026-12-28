@@ -4539,6 +4539,26 @@ const {issue,updateChecks,presentRecord,preparePoint,labels,decorate}=require('.
 const account=require('./account')
 const personal=require('./personal')
 const dashboard=require('./dashboard')
+
+// Re-resolve both indices after asynchronous work. A refresh may reorder the stops.
+function renderEvidence(page,point,item){
+  const i=page.data.detail?.points.indexOf(point)
+  const j=point.items.indexOf(item)
+  if(page.unloaded||i==null||i<0||j<0)return
+  const path='detail.points['+i+']'
+  const entry=path+'.items['+j+']'
+  page.setData({
+    [entry+'.photos']:item.photos,
+    [entry+'.uploading']:!!item.uploading,
+    [entry+'.error']:item.error||'',
+    [entry+'.validation']:item.validation||'',
+    [path+'.pendingSync']:!!point.pendingSync,
+    [path+'.missing']:point.missing??0,
+    [path+'.submitError']:point.submitError||'',
+    [path+'.draftHint']:point.draftHint||''
+  })
+}
+
 module.exports={
   initialData:account.initialData,
   ...account.actions,
@@ -4734,10 +4754,11 @@ module.exports={
     const {idx,photoid,remove}=e.currentTarget.dataset
     const item=point?.items[Number(idx)]
     if(!item?.editable||this.data.scanning||item.verdict!=='abnormal'||item.uploading)return
-    point.pendingSync=false
     let photo=item.photos.find(p=>p.requestId===photoid)
+    if((photoid||remove)&&!photo)return
+    if(!remove&&(!this.session||(!photo&&item.photos.length>=6)))return
+    point.pendingSync=false
     item.validation=''
-    if(photoid&&!photo)return
     if(remove){
       const original=item.photos
       item.photos=item.photos.filter(p=>p!==photo)
@@ -4746,28 +4767,29 @@ module.exports={
         item.error='移除失败，请检查本机存储后重试'
       }
       updateChecks(point)
-      this.setData({detail})
+      renderEvidence(this,point,item)
       return
     }
     const token=this.session
     const seq=this.seq
     item.uploading=true
     item.error=''
-    this.setData({detail})
-    try{
-      if(!photo){
-        if(item.photos.length>=6||!token)return
-        const file=await choosePhoto(true)
-        if(!file||seq!==this.seq||this.session!==token)return
-        photo={path:file.tempFilePath,idx,requestId:'photo-'+Date.now()+'-'+Math.random(),error:''}
-        item.photos.push(photo)
-        const kept=await drafts.keep(this,point,photo)
-        if(this.unloaded||this.session!==token||this.seq!==seq)return
-        if(!kept)drafts.save(this,point)
-      }
+    if(photo){
       photo.error=''
       photo.retryOnConnect=false
-      this.setData({detail})
+    }
+    renderEvidence(this,point,item)
+    try{
+      if(!photo){
+        const file=await choosePhoto(true)
+        if(!file||this.unloaded||seq!==this.seq||this.session!==token||this.data.detail!==detail)return
+        photo={path:file.tempFilePath,idx,requestId:'photo-'+Date.now()+'-'+Math.random(),error:'',retryOnConnect:false}
+        item.photos.push(photo)
+        const kept=await drafts.keep(this,point,photo)
+        if(this.unloaded||this.session!==token||this.seq!==seq||this.data.detail!==detail)return
+        if(!kept)drafts.save(this,point)
+        renderEvidence(this,point,item)
+      }
       const result=await upload(token,photo)
       if(this.unloaded||this.session!==token)return
       Object.assign(photo,result)
@@ -4781,7 +4803,7 @@ module.exports={
         photo.error=photo.localId&&photo.retryOnConnect?'待上传':err.message
       }
       else item.error=err.message
-      if([401,403].includes(err.statusCode)&&seq===this.seq){
+      if([401,403].includes(err.statusCode)&&seq===this.seq&&token===this.session&&!this.unloaded){
         this.session=null
         this.checks={}
         this.attempts={}
@@ -4789,14 +4811,13 @@ module.exports={
       }
     }finally{
       item.uploading=false
-      if(this.session===token&&this.data.detail?.id===detail.id&&
-        this.checks?.[point.id+':'+point.version]?.includes(item))drafts.save(this,point)
-      if(this.data.detail&&token===this.session){
-        const current=this.data.detail
-        const active=current.points.find(p=>p.items.includes(item))
+      const current=this.data.detail
+      if(current&&current.id===detail.id&&token===this.session){
+        const active=current.points.find(p=>p.id===point.id&&p.version===point.version&&p.items.includes(item))
+        if(this.checks?.[point.id+':'+point.version]?.includes(item))drafts.save(this,active||point)
         if(active){
           updateChecks(active)
-          this.setData({detail:current})
+          renderEvidence(this,active,item)
         }
       }
     }

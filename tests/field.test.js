@@ -142,6 +142,59 @@ function offline(t){
   const snap=()=>page.evidence({currentTarget:{dataset:{idx:0}}})
   return {...state,files,fs,snap}
 }
+test('照片重试只更新当前检查项，班次扩大后页面更新量保持不变',async t=>{
+  const {preparePoint}=require('../miniprogram/api/task-model')
+  async function measure(count,itemCount){
+    const {page}=fixture(t)
+    const points=Array.from({length:count},(_,i)=>preparePoint({
+      id:String(i+1),status:i?'pending':'verified',name:'演示点位'+i,version:1,actions:i?['verify']:['fill'],
+      items:Array.from({length:itemCount},(_,k)=>({key:'item'+k,name:'检查项'+k,standard:'记录现场情况',minAbnormalPhotos:1}))
+    },page))
+    page.data={detail:{id:'888',points},expanded:'1'}
+    const item=points[0].items[0]
+    Object.assign(item,{verdict:'abnormal',note:'测试',photos:[{path:'mock',requestId:'demo',error:'待上传'}]})
+    const patches=[]
+    page.setData=patch=>patches.push(structuredClone(patch))
+    wx.uploadFile=o=>o.success({statusCode:200,data:JSON.stringify({fileId:'9',status:'ready',expiresAt:'2099-01-01T00:00:00Z'})})
+    await page.evidence({currentTarget:{dataset:{idx:0,photoid:'demo'}}})
+    const bytes=patches.reduce((n,p)=>n+Buffer.byteLength(JSON.stringify(p)),0)
+    t.diagnostic(count+' points × '+itemCount+' items: '+bytes+' bytes')
+    assert.equal(patches.length,2)
+    const path='detail.points[0].items[0]'
+    assert.equal(patches[0][path+'.uploading'],true)
+    assert.equal(patches[1][path+'.uploading'],false)
+    assert.equal(patches[1][path+'.photos'][0].fileId,'9')
+    assert.ok(patches.every(p=>Object.keys(p).every(k=>k.startsWith('detail.points[0].'))))
+    return bytes
+  }
+  // The displayed count of missing answers can itself gain a digit.
+  for(const items of [2,20])assert.equal(await measure(1,items),await measure(100,items))
+})
+test('上传期间点位重排时按最新下标回填，切换班次或账号后忽略迟到结果',async t=>{
+  for(const mode of ['reorder','task','session']){
+    const {page,p,snap}=offline(t)
+    const patches=[]
+    page.setData=patch=>patches.push(structuredClone(patch))
+    const started=new Promise(resolve=>{wx.uploadFile=resolve})
+    const pending=snap()
+    const upload=await started
+    patches.length=0
+    if(mode==='session')page.session='other'
+    if(mode==='task')page.data.detail={id:'2',points:[]}
+    if(mode==='reorder')page.data.detail.points.unshift({id:'other',items:[]})
+    if(mode==='session')upload.success({statusCode:403,data:'{}'})
+    else upload.success({statusCode:200,data:JSON.stringify({fileId:'9',status:'ready',expiresAt:'2099-01-01T00:00:00Z'})})
+    await pending
+    if(mode==='reorder'){
+      assert.equal(patches.length,1)
+      assert.equal(patches[0]['detail.points[1].items[0].photos'][0].fileId,'9')
+      assert.equal(p.items[0].uploading,false)
+    }else{
+      assert.deepEqual(patches,[])
+      assert.equal(page.session,mode==='session'?'other':'mock')
+    }
+  }
+})
 test('未传照片跨重启恢复，切换账号不可见，续传保持请求号并释放文件',async t=>{
   const {page,p,storage,files,snap}=offline(t)
   await snap()
