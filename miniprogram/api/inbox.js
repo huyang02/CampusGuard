@@ -20,7 +20,21 @@ function summarize(type,row){
       '上报时间 '+time(row.createdAt)}
 }
 const searchDefaults={keyword:'',type:'',from:'',to:'',readOnly:false}
-const empty={noticeSummary:null,noticeId:'',noticeTask:null,searchOpen:false,inboxSearch:searchDefaults,inboxCriteria:searchDefaults,searchActive:false,messages:[],messageThrough:null,messagePage:0,messageMore:false,messageError:'',messageBusy:false,messageWriting:false,fading:false}
+const empty={noticeSummary:null,noticeId:'',noticeTask:null,searchOpen:false,inboxSearch:searchDefaults,inboxCriteria:searchDefaults,searchActive:false,messages:[],messageThrough:null,messagePage:0,messageMore:false,messageError:'',messageBusy:false,messageWriting:false,fading:false,shownUnreadOnly:false}
+
+// Share only outstanding GETs in the current inbox. Never reuse a response after a write or refresh.
+function read(page,request,path){
+  const token=page.session
+  if(page.inboxReads?.token!==token)page.inboxReads={token,pending:new Map()}
+  const {pending}=page.inboxReads
+  if(pending.has(path))return pending.get(path)
+  const result=Promise.resolve(request(path,token)).finally(()=>{
+    pending.delete(path)
+    if(!pending.size&&page.inboxReads?.pending===pending)page.inboxReads=null
+  })
+  pending.set(path,result)
+  return result
+}
 
 module.exports=request=>({
   openInbox({reset=false}={}){
@@ -29,6 +43,7 @@ module.exports=request=>({
       if(!reset)return
       this.finishListFade()
     }
+    this.inboxReads=this.previousSearch=null
     wx.pageScrollTo?.({scrollTop:0,duration:0})
     this.setData({...empty,liveTab:2,workKind:'',workNested:false,inboxOpen:true,unreadOnly:false})
     return this.loadInbox()
@@ -37,6 +52,7 @@ module.exports=request=>({
   closeInbox(next={}){
     if(this.data.messageWriting)return
     this.messageSeq++
+    this.inboxReads=this.previousSearch=null
     this.finishListFade()
     this.setData({...empty,liveTab:0,inboxOpen:false,...next})
     this.readAttempt=null
@@ -62,24 +78,27 @@ module.exports=request=>({
     if(value.from&&value.to&&value.from>value.to)return this.setData({messageError:'开始日期不能晚于结束日期'})
     value.keyword=value.keyword.trim()
     const searchActive=Object.values(value).some(Boolean)
+    this.previousSearch={inboxCriteria:this.data.inboxCriteria,searchActive:this.data.searchActive}
     this.setData({inboxCriteria:value,inboxSearch:value,searchActive,searchOpen:false})
     return this.loadInbox(false,false)
   },
   moreInbox(){return this.loadInbox(1)},
   previousInbox(){return this.loadInbox(-1)},
   refreshInbox(){return this.loadInbox()},
-  inboxFailure(err){
+  inboxFailure(err,restore={}){
     if([401,403].includes(err.statusCode)){
       if(this.data.studentSession)return this.expireStudent()
       this.session=null
+      this.inboxReads=this.previousSearch=null
       this.readAttempt=null
       this.setData({...empty,liveTab:0,inboxOpen:false,binding:'',liveName:'',tasks:[],detail:null,unreadCount:0,liveError:'登录或权限已变化，请重新登录'})
-    }else this.setData({messageError:err.message,messageBusy:false,messageWriting:false})
+    }else this.setData({...restore,messageError:err.message,messageBusy:false,messageWriting:false})
   },
   async loadInbox(delta=0,filter){
     const {messageBusy,messagePage,messageThrough}=this.data
     const switching=filter!==undefined
-    if((messageBusy&&!switching)||!this.session||!this.data.inboxOpen)return
+    if((messageBusy&&!switching)||this.data.messageWriting||!this.session||!this.data.inboxOpen)return
+    if(!switching)this.inboxReads=null
     const unreadOnly=switching?filter:this.data.unreadOnly
     const page=delta?Math.max(1,messagePage+delta):1
     const criteria=this.data.inboxCriteria||searchDefaults
@@ -91,22 +110,28 @@ module.exports=request=>({
     const fade=switching?fadeOut(this):null
     this.setData({messageBusy:true,unreadOnly,...(switching?{fading:true}:{messageError:''})})
     try{
-      const result=await request('/notices?size=20&page='+page+readFilter+params,token)
+      const result=await read(this,request,'/notices?size=20&page='+page+readFilter+params)
       if(fade)await fade
       if(!visible())return
       const rows=result.items.map(n=>({...n,title:place(n.title),label:labels[n.targetType]||'站内消息',time:time(n.createdAt)}))
+      this.previousSearch=this.inboxReads=null
       if(delta)wx.pageScrollTo?.({scrollTop:0,duration:0})
       this.setData({noticeId:'',noticeSummary:null,messages:rows,messageThrough:page===1?rows[0]?.createdAt||null:messageThrough,shownUnreadOnly:unreadOnly,fading:false,messageError:'',messagePage:page,unreadCount:result.unreadCount,
         messageBusy:false,messageMore:result.items.length>0&&page*20<result.total})
     }catch(err){
       if(fade)await fade
       if(!visible())return
-      if(switching)this.setData({messages:[],fading:false,messageMore:false})
-      this.inboxFailure(err)
+      const restore={fading:false,unreadOnly:this.data.shownUnreadOnly}
+      if(this.previousSearch)Object.assign(restore,this.previousSearch,{searchOpen:true})
+      this.previousSearch=this.inboxReads=null
+      // A failed refresh invalidates the outstanding summary but keeps the old rows.
+      if(this.data.noticeId&&!this.data.noticeSummary)restore.noticeId=''
+      this.inboxFailure(err,restore)
     }
   },
   async markMessages(selection){
     const token=this.session
+    this.inboxReads=null
     const payload=JSON.stringify(selection)
     if(this.readAttempt?.payload!==payload)this.readAttempt={payload,requestId:'notice-'+Date.now()+'-'+Math.random()}
     this.setData({messageBusy:true,messageWriting:true,messageError:''})
@@ -128,14 +153,19 @@ module.exports=request=>({
   },
   async visitMessage(e){
     if(this.data.messageBusy||!this.session)return
-    const item=this.data.messages.find(n=>n.id===e.currentTarget.dataset.id)
-    if(!item)return
-    const closing=this.data.noticeId===item.id
+    const {messages,noticeId,unreadOnly}=this.data
+    const index=messages.findIndex(n=>n.id===e.currentTarget.dataset.id)
+    if(index<0)return
+    const item=messages[index]
+    const closing=noticeId===item.id
     if(!item.read&&!await this.markMessages({ids:[item.id]}))return
-    const messages=this.data.messages.map(n=>n.id===item.id?{...n,read:true}:n)
-    this.setData({noticeSummary:null,noticeId:closing?'':item.id,
-      messages:messages.filter(n=>!this.data.unreadOnly||!n.read||(!closing&&n.id===item.id)),
-      unreadCount:Math.max(0,this.data.unreadCount-(item.read?0:1))})
+    const patch={noticeSummary:null,noticeId:closing?'':item.id}
+    if(!item.read)patch.unreadCount=Math.max(0,this.data.unreadCount-1)
+    if(unreadOnly&&messages.some(n=>n.read)){
+      // The previous expanded, now read, row must leave the unread list.
+      patch.messages=messages.filter(n=>!n.read).map(n=>n===item?{...n,read:true}:n)
+    }else if(!item.read)patch['messages['+index+'].read']=true
+    this.setData(patch)
     if(closing)return this.data.unreadOnly?this.loadInbox():undefined
     const path={task:'/tasks/',report:'/reports/',order:'/orders/'}[item.targetType]
     if(!path)return this.setData({noticeSummary:{error:'暂无关联记录'}})
@@ -144,7 +174,7 @@ module.exports=request=>({
     const current=()=>this.summaryAttempt===attempt&&this.session===token&&seq===this.messageSeq&&this.data.noticeId===item.id
     try{
       const scope=item.targetType==='task'&&item.scope==='managed'?'?scope=managed':''
-      const row=await request(path+item.targetId+scope,token)
+      const row=await read(this,request,path+item.targetId+scope)
       if(current())this.setData({noticeSummary:summarize(item.targetType,row)})
     }catch(err){
       if(!current())return

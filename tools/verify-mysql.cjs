@@ -1512,13 +1512,21 @@ async function testIntakePage(url,photo){
     assert.equal(manager.data.detail.status,'void',manager.data.error)
     console.log('PASS mobile HTTP merge -> two sources -> void')
     code='W1'
-    const home={...require('../miniprogram/api/live'),...require('../miniprogram/pages/home/navigation'),data:{},setData(d){Object.assign(this.data,d)}}
+    const home={...require('../miniprogram/api/live'),...require('../miniprogram/pages/home/navigation'),data:{},
+      setData(patch){
+        for(const [key,value] of Object.entries(patch)){
+          const row=/^messages\[(\d+)\]\.read$/.exec(key)
+          if(row)this.data.messages[row[1]].read=value
+          else this.data[key]=value
+        }
+      }}
     await home.startLive()
     await home.openInbox()
     assert.ok(home.data.unreadCount>0,home.data.messageError)
     const old=home.data.messages.find(n=>n.targetType==='order'&&n.targetId===found.id)
     assert.ok(old)
     await home.visitMessage(event({id:old.id}))
+    assert.equal(home.data.messages.find(n=>n.id===old.id).read,true)
     assert.equal(home.data.inboxOpen,true)
     assert.equal(home.data.workKind,'')
     assert.equal(home.data.noticeId,old.id)

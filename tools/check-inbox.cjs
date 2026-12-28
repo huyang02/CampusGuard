@@ -34,6 +34,7 @@ function simulate(){
       return ok({items})
     }
     if(route==='/notices'){
+      if(window.failList){window.failList=false;return o.fail()}
       const q=new URL(o.url).searchParams
       const items=messages.filter(n=>(!q.has('unread')||n.read===(q.get('unread')==='false'))&&
         (!q.get('keyword')||n.title.includes(q.get('keyword')))&&(!q.get('type')||n.targetType===q.get('type')))
@@ -123,6 +124,11 @@ async function run(){
       await tap('editSearch','[data-field=readOnly]')
       await p.waitForTimeout(380)
       await p.screenshot({path:'.vendor/history-'+width+'.png'})
+      await p.evaluate(()=>window.failList=true)
+      await tap('searchInbox',':not([data-reset])')
+      await wait('无法连接服务器，请检查网络后重试')
+      assert.equal(await p.locator('.search-panel input:visible').inputValue(),'转派')
+      assert.equal(await p.locator('.message:visible').count(),3)
       await tap('searchInbox',':not([data-reset])')
       await wait('清除筛选 · 查看全部消息')
       await p.waitForFunction(()=>!current.p.data.messageBusy)
@@ -157,6 +163,7 @@ async function run(){
       await tap('visitMessage','[data-id="1"]')
       await wait('查看隐患工单 ›')
       await wait('CG-41 · 照明故障 · 待整改')
+      assert.equal(await results.locator('.unread-pin:visible').count(),1)
       assert.equal(await p.locator('.dispatch:visible').count(),0)
       await tap('followMessage','[data-id="1"]')
       await wait('工单详情')
