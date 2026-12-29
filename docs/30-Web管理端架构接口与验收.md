@@ -99,6 +99,7 @@ W1、W2 已启用 campus:task:read、campus:plan:read 和下表的计划写入�
 | campus:people:create | 新建待绑定档案并设置初始普通岗位，另需人员查询 | 重复编号、楼层、管理岗、越界和撤权 |
 | campus:people:transfer | 两名管理员分别覆盖原楼栋、接收楼栋，另需人员查询 | 自接收、跨区代办、接收前撤权或新增待办 |
 | campus:people:disable | 预览和确认停用普通档案，另需人员查询 | 撤权、越界、仍有待办、管理员及 Web 映射档案 |
+| campus:people:appoint | 叠加人员查询和调整授权，允许任免已审核人员为楼栋或楼层管理员 | 无任免权限、本人、Web 账号、校区管理员、越界、预览后撤权及旧会话 |
 | campus:binding:review / campus:people:grant | 审核申请、维护岗位辖区分别授权 | 审核人尝试自行提权或授予超出自身管理范围的辖区 |
 | campus:point:read | 目录、点位和停用影响 | 跨区查看影响或标签 |
 | campus:area:edit / campus:point:edit | 在管理辖区新增下级区域、更名，点位建档、标定及启停 | 楼层下添加区域、失效版本、未完成事项阻断 |

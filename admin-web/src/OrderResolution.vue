@@ -8,7 +8,7 @@ import {category,phases,time,type OrderDetail,type Stage} from './orders'
 
 type Candidate={id:string;version:number;code:string;originalNote?:string;status:Stage;createdAt:string}
 const props=defineProps<{item:OrderDetail;mode:'merge'|'void';canView:boolean}>()
-const emit=defineEmits<{close:[];reload:[];expired:[message:string];saved:[message:string];view:[file:string,order:string]}>()
+const emit=defineEmits<{close:[];reload:[];expired:[message:string];saved:[message:string];view:[order:string,files:string[],index:number,title:string]}>()
 const merge=props.mode==='merge'
 const label=merge?'合并':'作废'
 const path='/orders/'+props.item.id
@@ -80,7 +80,7 @@ onUnmounted(()=>life.abort())
         <small>上报 #{{s.id}} · {{time(s.createdAt)}}</small>
         <b>{{s.note}}</b>
         <div v-if="canView" class="files">
-          <ElButton v-for="(id,i) in s.fileIds" :key="id" :icon="Picture" @click="emit('view',id,item.id)">照片 {{i+1}}</ElButton>
+          <ElButton v-for="(id,i) in s.fileIds" :key="id" :icon="Picture" @click="emit('view',item.id,s.fileIds,i,'原工单 · 上报 #'+s.id)">照片 {{i+1}}</ElButton>
         </div>
       </article>
       <p v-if="!item.sources.length">当前工单没有关联上报</p>
@@ -98,7 +98,7 @@ onUnmounted(()=>life.abort())
           <small>上报 #{{s.id}} · {{time(s.createdAt)}}</small>
           <b>{{s.note}}</b>
           <div v-if="canView" class="files">
-            <ElButton v-for="(id,i) in s.fileIds" :key="id" :icon="Picture" @click="emit('view',id,target!.id)">照片 {{i+1}}</ElButton>
+            <ElButton v-for="(id,i) in s.fileIds" :key="id" :icon="Picture" @click="emit('view',target!.id,s.fileIds,i,'目标工单 · 上报 #'+s.id)">照片 {{i+1}}</ElButton>
           </div>
         </article>
       </template>

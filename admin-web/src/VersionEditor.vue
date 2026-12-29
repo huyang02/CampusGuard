@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import {computed,onUnmounted,ref,watch,shallowRef} from 'vue'
+import {computed,nextTick,onMounted,onUnmounted,ref,watch,shallowRef} from 'vue'
 import {ElButton,ElSelectV2} from 'element-plus'
 import 'element-plus/es/components/select-v2/style/css'
-import {all,mutation,problem,within,type Place,type Stop,type Route} from './planning'
+import {editorKeys,all,mutation,problem,within,type Place,type Stop,type Route} from './planning'
 import {areaName,placeName,standardName,entries,changes,type Library,type Labels,type Reference,type Mode,type Line,type Revision,type Definition,type Check} from './standards'
 
 const props=defineProps<{lib:Library;labels:Labels;mode:Mode;base?:Route|Definition;source?:Line|Revision}>()
@@ -10,6 +10,13 @@ const emit=defineEmits<{saved:[id:string,message:string];close:[];expired:[messa
 const areaId=ref(props.base?.areaId||props.lib.areas[0]?.id||'')
 const name=ref(props.base?.name||''),reason=ref('')
 const items=ref<Check[]>([]),points=ref<Stop[]>([])
+const rowKey=editorKeys()
+const editor=ref<HTMLFormElement>()
+async function showStart(){
+  await nextTick()
+  editor.value?.querySelector<HTMLElement>('h2')?.focus({preventScroll:true})
+  editor.value?.scrollIntoView({block:'start'})
+}
 const saving=ref(false),preview=ref(false),error=ref('')
 const send=mutation(),life=new AbortController()
 type Option={value:string;label:string}
@@ -73,7 +80,7 @@ const next=computed(()=>entries(choices.value,props.mode==='check'?
 const diff=computed(()=>{
   const list=changes(entries(props.labels,props.source),next.value)
   if(props.mode==='route'&&props.base&&name.value!==props.base.name)
-    list.unshift('路线名称 · '+props.base.name+' → '+name.value)
+    list.unshift({kind:'修改',text:'路线名称 · '+props.base.name+' → '+name.value})
   return list
 })
 function cancel(){
@@ -102,7 +109,7 @@ async function submit(){
   if(saving.value||reading.value||readError.value)return
   error.value=verify()
   if(error.value)return
-  if(!preview.value){preview.value=true;return}
+  if(!preview.value){preview.value=true;await showStart();return}
   const base=props.base
   const version=base?.version||0
   const target={areaId:areaId.value,name:name.value}
@@ -122,13 +129,14 @@ async function submit(){
   }catch(e){if(!life.signal.aborted)error.value=problem(e,m=>emit('expired',m))}
   finally{saving.value=false}
 }
+onMounted(()=>{window.scrollTo(0,0)})
 onUnmounted(()=>{loading?.abort();life.abort()})
 </script>
 
 <template>
-<form class="version-editor panel" @submit.prevent="submit">
+<form ref="editor" class="version-editor panel" :class="{extended:rows.length>2}" @submit.prevent="submit">
   <div class="bar">
-    <h2>{{action[mode]}}<span v-if="base"> · {{base.name}}</span></h2>
+    <h2 tabindex="-1">{{action[mode]}}<span v-if="base"> · {{base.name}}</span></h2>
     <ElButton :disabled="saving" @click="cancel()&&emit('close')">放弃编辑</ElButton>
   </div>
   <template v-if="preview">
@@ -138,7 +146,7 @@ onUnmounted(()=>{loading?.abort();life.abort()})
     <template v-else>
       <p>请核对以下顺序及要求。发布后已保存的计划和历史班次保持不变。</p>
       <ol><li v-for="r in next" :key="r.key"><b>{{r.title}}</b><p>{{r.text}}</p></li></ol>
-      <div v-if="source" class="difference"><b>与当前版本相比</b><p v-for="(line,i) in diff" :key="i">{{line}}</p></div>
+      <div v-if="source" class="difference"><b>与当前版本相比</b><p v-for="(line,i) in diff" :key="i"><span :data-kind="line.kind">{{line.kind}}</span>{{line.text}}</p></div>
     </template>
   </template>
   <template v-else>
@@ -155,12 +163,12 @@ onUnmounted(()=>{loading?.abort();life.abort()})
       <p v-if="reading" role="status">正在读取可选点位和标准版本…</p>
       <p v-if="readError" role="alert" class="error">{{readError}} <ElButton text @click="candidates">重试读取</ElButton></p>
       <p v-else-if="mode==='route'&&!reading&&(!places.length||!versions.length)" class="error">当前区域缺少{{!places.length?'启用点位':'已发布的标准版本'}}，请切换区域或补齐后重试。</p>
-      <section v-for="(_,i) in rows" :key="i" class="edit-row">
+      <section v-for="(row,i) in rows" :key="rowKey(row)" class="edit-row">
         <div class="actions">
           <b>第 {{i+1}} {{mode==='check'?'项':'站'}}</b>
           <ElButton text :disabled="!i" @click="move(i,-1)">上移</ElButton>
           <ElButton text :disabled="i===rows.length-1" @click="move(i,1)">下移</ElButton>
-          <ElButton text :disabled="rows.length===1" @click="rows.splice(i,1)">移除</ElButton>
+          <ElButton class="remove" text :disabled="rows.length===1" @click="rows.splice(i,1)">移除</ElButton>
         </div>
         <div v-if="mode==='check'" class="fields">
           <label>检查项编号<input v-model.trim="items[i].key" required maxlength="128"/></label>
@@ -188,13 +196,14 @@ onUnmounted(()=>{loading?.abort();life.abort()})
           </label>
         </div>
       </section>
-      <ElButton :disabled="rows.length>=100" @click="add">{{mode==='check'?'添加检查项':'添加站点'}}</ElButton>
+      <ElButton class="add-row" :disabled="rows.length>=100" @click="add">{{mode==='check'?'添加检查项':'添加站点'}}</ElButton>
     </template>
   </template>
   <p v-if="error" class="error" role="alert">{{error}}</p>
   <div class="actions confirm">
-    <ElButton v-if="preview" :disabled="saving" @click="preview=false;error=''">返回修改</ElButton>
-    <ElButton native-type="submit" type="primary" :loading="saving" :disabled="reading||!!readError">{{preview?'确认'+action[mode]:'核对内容'}}</ElButton>
+    <span v-if="mode==='check'||mode==='route'">共 {{rows.length}} {{mode==='check'?'项':'站'}}</span>
+    <ElButton v-if="preview" :disabled="saving" @click="preview=false;error='';showStart()">返回修改</ElButton>
+    <ElButton native-type="submit" :type="preview&&mode==='retire'?'danger':'primary'" :loading="saving" :disabled="reading||!!readError">{{preview?'确认'+action[mode]:'核对内容'}}</ElButton>
   </div>
 </form>
 </template>

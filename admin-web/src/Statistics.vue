@@ -3,6 +3,8 @@ import {computed,nextTick,onMounted,onUnmounted,ref,shallowRef} from 'vue'
 import {ElButton,ElIcon} from 'element-plus'
 import {ArrowRight,ArrowLeft,Refresh,Location,Calendar,Document,Download} from '@element-plus/icons-vue'
 import {api,request,response,HttpError,type Area,type Page,type User} from './api'
+import PeriodTabs from './PeriodTabs.vue'
+import MetricGauge from './MetricGauge.vue'
 import './statistics.css'
 
 const props=defineProps<{user:User}>()
@@ -16,9 +18,12 @@ type Metric=keyof typeof labels
 type Snapshot=Record<Metric,number>&{asOf:string}
 type Row={entity:'task'|'taskPoint'|'order';id:string;label:string;taskId?:string}
 const groups=[
-  {name:'巡检',keys:['dueTasks','completedTasks','onTimeTasks','missedPoints','outstandingPoints']},
-  {name:'工单',keys:['validOrders','closedOrders','overdueOrders','unassignedOrders']}
+  {base:'dueTasks',unit:'班',icon:Calendar,parts:[{key:'completedTasks',ink:'#067c69'},{key:'onTimeTasks',ink:'#436ec8'}]},
+  {base:'missedPoints',unit:'处',icon:Location,parts:[{key:'outstandingPoints',ink:'#c07124'}]},
+  {base:'validOrders',unit:'单',icon:Document,parts:[{key:'closedOrders',ink:'#7956b8'},{key:'overdueOrders',ink:'#b74b37'},{key:'unassignedOrders',ink:'#c07124'}]}
 ] as const
+const showShare=ref(false)
+const share=(n:number,d:number)=>d?(100*n/d).toFixed(1)+'%':'—'
 const rates=[
   {name:'任务完成率',key:'completedTasks',base:'dueTasks',color:'#08796d'},
   {name:'按期完成率',key:'onTimeTasks',base:'dueTasks',color:'#3568b7'},
@@ -48,14 +53,14 @@ const scope=computed(()=>options.value.find(x=>x.id===area.value)?.title)
 const snapshot=shallowRef<Snapshot>(),metric=ref<Metric>('dueTasks'),rows=shallowRef<Row[]>([])
 const summary=computed(()=>rates.map(item=>{
   const n=snapshot.value?.[item.key]??0,d=snapshot.value?.[item.base]??0
-  return {...item,n,d,percent:d?(100*n/d).toFixed(1)+'%':'—',ticks:d?Math.round(48*n/d):0}
+  return {...item,n,d,percent:share(n,d)}
 }))
 const page=ref(1),size=6
 const pages=computed(()=>Math.max(1,Math.ceil((snapshot.value?.[metric.value]||0)/size)))
 const busy=ref(false),error=ref(''),changed=ref(false)
 const canExport=props.user.permissions.includes('campus:statistics:export')
 const exporting=ref(false),exportError=ref(''),downloaded=ref('')
-const list=ref<HTMLElement>(),records=ref<HTMLElement>()
+const alertBox=ref<HTMLElement>(),list=ref<HTMLElement>(),records=ref<HTMLElement>()
 // Changing the reporting range invalidates both the detail and the download.
 // Paging within the same snapshot must not interrupt its export.
 let scopeRead=new AbortController(),reading:AbortController|undefined
@@ -72,6 +77,9 @@ function stale(message:string){
   cancel()
   changed.value=true
   error.value=message
+  void nextTick(()=>{
+    if(changed.value)alertBox.value?.scrollIntoView({block:'nearest'})
+  })
 }
 function failure(e:unknown){
   if(e instanceof HttpError&&[401,403].includes(e.status)){
@@ -82,8 +90,7 @@ function failure(e:unknown){
   }else error.value=e instanceof HttpError?e.message:'暂时无法读取统计，请重试'
 }
 function range(){return new URLSearchParams({from:from.value,to:to.value,areaId:area.value})}
-function preset(days:number){
-  const start=day(days),end=day(1)
+function preset(start:string,end:string){
   if(from.value===start&&to.value===end&&!error.value)return
   from.value=start
   to.value=end
@@ -217,53 +224,75 @@ onMounted(overview)
   </div>
   <p v-if="exportError" class="error stat-message" role="alert">{{exportError}}</p>
   <p v-else-if="downloaded" class="stat-message" role="status">{{downloaded}}</p>
-  <div class="panel stat-filters">
+  <div class="stat-filters">
     <label><ElIcon><Location/></ElIcon><select v-model="area" aria-label="统计辖区" @change="overview">
       <option v-for="x in options" :key="x.id" :value="x.id">{{x.title}}</option>
     </select></label>
-    <div class="periods">
-      <button v-for="n in [1,7,30]" :key="n" :aria-pressed="from===day(n)&&to===day(1)" @click="preset(n)">{{n===1?'今日':'近 '+n+' 天'}}</button>
-    </div>
+    <PeriodTabs :from="from" :to="to" @choose="preset"/>
     <div class="dates">
       <input v-model.lazy="from" aria-label="统计开始日" type="date" @change="overview"/>至
       <input v-model.lazy="to" aria-label="统计结束日" type="date" @change="overview"/>
     </div>
   </div>
   <template v-if="snapshot">
-    <div class="stat-rates" v-memo="[snapshot]">
-      <button v-for="item in summary" :key="item.key" class="panel" :style="{'--ink':item.color}" @click="detail(item.key,1,true)">
-        <span>{{item.name}}<strong>{{item.percent}}</strong>
+    <div class="stat-rates">
+      <button v-for="item in summary" :key="item.key" class="panel" :style="{'--ink':item.color}"
+        :aria-pressed="metric===item.key" :disabled="changed" @click="detail(item.key,1,true)">
+        <span class="rate-copy">
+          <span class="rate-label">{{item.name}}<ElIcon aria-hidden="true"><ArrowRight/></ElIcon></span>
+          <strong>{{item.percent}}</strong>
           <small>{{item.d?item.n+' / '+item.d+' '+(item.base==='dueTasks'?'班':'单'):'暂无'+labels[item.base]}}</small>
         </span>
-        <svg aria-hidden="true" viewBox="-50 -50 100 100">
-          <path v-for="i in 48" :key="i" :transform="'rotate('+7.5*(i-1)+')'" d="M0 -46v10" :class="{lit:i<=item.ticks}" :style="{'--i':i}"/>
-        </svg>
+        <MetricGauge :metric="item.key" :numerator="item.n" :denominator="item.d"/>
       </button>
     </div>
     <div class="stat-body">
-      <section ref="list" class="panel stat-list">
-        <div v-for="group in groups" :key="group.name">
-          <h2>{{group.name}}</h2>
-          <button v-for="k in group.keys" :key="k" :aria-pressed="metric===k" :data-stat="k" @click="detail(k,1,true)">
-            {{labels[k]}}<b>{{snapshot[k]}}</b><ElIcon><ArrowRight/></ElIcon>
-          </button>
+      <section class="panel distribution" aria-label="指标分布">
+        <div class="stat-caption">
+          <h2>指标分布</h2>
+          <div class="share-switch" role="group" aria-label="分项显示方式">
+            <button :aria-pressed="!showShare" @click="showShare=false">数量</button>
+            <button :aria-pressed="showShare" @click="showShare=true">占比</button>
+          </div>
         </div>
+        <div ref="list" class="stat-list">
+          <div v-for="g in groups" :key="g.base" class="metric-group">
+            <button class="group-base" :data-stat="g.base" :disabled="changed" :aria-pressed="metric===g.base" @click="detail(g.base,1,true)">
+              <ElIcon aria-hidden="true"><component :is="g.icon"/></ElIcon>
+              {{labels[g.base]}}<b>{{snapshot[g.base]}} {{g.unit}}</b><ElIcon aria-hidden="true"><ArrowRight/></ElIcon>
+            </button>
+            <button v-for="item in g.parts" :key="item.key" :data-stat="item.key" :disabled="changed" :aria-pressed="metric===item.key"
+              class="metric-part" :style="{'--ink':item.ink}" @click="detail(item.key,1,true)">
+              <span>{{labels[item.key]}}</span>
+              <span aria-hidden="true" class="track"><i :style="{transform:'scaleX('+(snapshot[g.base]?snapshot[item.key]/snapshot[g.base]:0)+')'}"/></span>
+              <b>{{showShare?share(snapshot[item.key],snapshot[g.base]):snapshot[item.key]}}</b>
+              <ElIcon aria-hidden="true"><ArrowRight/></ElIcon>
+            </button>
+          </div>
+        </div>
+        <p class="metric-note">各分项按本组总数计算，按期完成的班次也计入已完成班次。</p>
       </section>
-      <section ref="records" tabindex="-1" class="panel stat-detail" :aria-busy="busy">
+      <section ref="records" tabindex="-1" class="panel stat-detail" aria-label="指标明细" :aria-busy="busy">
         <div class="stat-caption">
           <div><h2>{{labels[metric]}}<span>{{snapshot[metric]}} 条</span></h2>
             <p>{{scope}} · {{from}}{{from!==to?' 至 '+to:''}}</p></div>
           <ElButton class="stat-back" text @click="returnToMetrics">返回指标</ElButton>
         </div>
         <p class="definition">{{notes[metric]}}</p>
-        <div v-if="error" role="alert" class="notice"><p class="error">{{error}}</p>
-          <ElButton text @click="changed?overview():detail(metric,page)">{{changed?'重新统计':'重试'}}</ElButton>
+        <div v-if="error" ref="alertBox" role="alert" class="notice"><p class="error">{{error}}</p>
+          <ElButton :type="changed?'primary':'default'" @click="changed?overview():detail(metric,page)">{{changed?'重新统计':'重试'}}</ElButton>
         </div>
-        <div v-else-if="busy" class="notice">正在核对明细…</div>
-        <div v-else-if="!rows.length" class="notice">当前范围内没有「{{labels[metric]}}」记录</div>
+        <div v-else-if="busy" role="status" class="stat-loading">
+          <p>正在核对明细…</p>
+          <span v-for="n in 3" :key="n" aria-hidden="true"/>
+        </div>
+        <div v-else-if="!rows.length" class="notice stat-empty">
+          <ElIcon aria-hidden="true"><Document/></ElIcon>
+          <p>当前范围内没有「{{labels[metric]}}」记录</p>
+        </div>
         <template v-else>
           <div :key="metric+page" class="stat-rows">
-            <article v-for="row in rows" :key="row.id">
+            <article v-for="(row,index) in rows" :key="row.id" :style="{'--row':index}">
               <ElIcon><Location v-if="row.taskId"/><Document v-else-if="row.entity==='order'"/><Calendar v-else/></ElIcon>
               <div><b>{{row.label}}</b><small>{{entity[row.entity]}} #{{row.id}}<template v-if="row.taskId"> · 所属班次 #{{row.taskId}}</template></small></div>
             </article>
@@ -278,6 +307,6 @@ onMounted(overview)
     </div>
   </template>
   <div v-else-if="error" role="alert" class="notice panel"><p class="error">{{error}}</p><ElButton text @click="overview">重试</ElButton></div>
-  <div v-else class="notice panel">正在汇总统计…</div>
+  <div v-else class="stat-loading panel" role="status"><p>正在汇总统计…</p><span v-for="n in 3" :key="n" aria-hidden="true"/></div>
 </main>
 </template>

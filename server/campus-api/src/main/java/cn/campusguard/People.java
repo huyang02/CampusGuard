@@ -17,7 +17,7 @@ class People {
                   @NotNull @Pattern(regexp="[1-9][0-9]{0,18}") String areaId,
                   @NotEmpty @Size(max=3) List<@NotNull @Pattern(regexp=ORDINARY) String> roles,
                   @NotBlank @Size(max=80) String requestId,@NotBlank @Size(max=500) String reason) {}
-    record Grant(@NotNull @Pattern(regexp=ORDINARY) String role,
+    record Grant(@NotNull @Pattern(regexp=ORDINARY+"|admin") String role,
                  @NotNull @Pattern(regexp="[1-9][0-9]{0,18}") String areaId) {}
     record Change(@NotNull @PositiveOrZero Integer version,
                   @NotEmpty @Size(max=100) List<@NotNull @Valid Grant> grants,
@@ -45,7 +45,8 @@ class People {
         u.sys_user_id IS NULL AND NOT EXISTS(
           SELECT 1 FROM ci_account_role r LEFT JOIN ci_account_area g ON g.account_role_id=r.id
           LEFT JOIN managed m ON m.id=g.area_id
-          WHERE r.user_id=u.id AND (r.role_code='admin' OR m.id IS NULL))
+          WHERE r.user_id=u.id AND (m.id IS NULL OR (r.role_code='admin' AND
+            (?=0 OR EXISTS (SELECT 1 FROM ci_area a WHERE a.id=g.area_id AND a.kind='campus')))))
         """;
     static String masked(String value) {
         return value.startsWith("wx:")||value.startsWith("web:")||value.length()<5?"****":"****"+value.substring(value.length()-4);
@@ -62,10 +63,15 @@ class People {
     }
 
     Person detail(long actor,long id) {
-        return detail(actor,id,false);
+        return detail(actor,id,false,false);
     }
 
-    private Person detail(long actor,long id,boolean allowDisabledReplay) {
+    // Transfer and disable always use the ordinary scope, even for an appointing operator.
+    Person grantDetail(long actor,long id,boolean appoint) {
+        return detail(actor,id,false,appoint);
+    }
+
+    private Person detail(long actor,long id,boolean allowDisabledReplay,boolean appoint) {
         var grants=sql.query(PointCatalog.SCOPE+"""
             SELECT r.role_code,g.area_id FROM ci_account_role r JOIN ci_account_area g ON g.account_role_id=r.id
             JOIN managed m ON m.id=g.area_id WHERE r.user_id=? ORDER BY r.role_code,g.area_id
@@ -77,7 +83,7 @@ class People {
             """+FULL+VISIBLE+" AND u.id=?",(rs,n)->new Person(rs.getString(1),rs.getString(2),masked(rs.getString(3)),
             rs.getString(4),rs.getInt(5),rs.getString(6),actor!=id&&rs.getBoolean(7)
                 &&(Set.of("approved","unbound").contains(rs.getString(4))
-                    ||allowDisabledReplay&&"disabled".equals(rs.getString(4))),grants),actor,id);
+                    ||allowDisabledReplay&&"disabled".equals(rs.getString(4))),grants),actor,appoint?1:0,id);
         if(people.isEmpty())throw denied();
         return people.get(0);
     }
@@ -110,8 +116,8 @@ class People {
         if(!person.editable())throw denied();
         if(person.version()!=version)throw stale();
         if(new HashSet<>(desired).size()!=desired.size())throw invalid("岗位和辖区不能重复");
-        if(!person.loginRole().isEmpty()&&desired.stream().anyMatch(g->!person.loginRole().equals(g.role())))
-            throw invalid("独立学号账号只能保留原登录岗位");
+        if(!person.loginRole().isEmpty()&&desired.stream().map(Grant::role).distinct().count()>1)
+            throw invalid("学号账号只能选择一个岗位，可配置多个辖区");
         var added=desired.stream().filter(g->!person.grants().contains(g)).toList();
         var removed=person.grants().stream().filter(g->!desired.contains(g)).toList();
         if(added.isEmpty()&&removed.isEmpty())throw invalid("没有授权变更");
@@ -144,7 +150,7 @@ class People {
     Object disable(long actor,long id,PlanningInputs.Stop input,boolean save) throws Exception {
         if(id==actor)throw denied();
         if(save&&sql.queryForList("SELECT id FROM ci_account WHERE id=? FOR UPDATE",Long.class,id).isEmpty())throw denied();
-        var current=detail(actor,id,save);
+        var current=detail(actor,id,save,false);
         if(!current.editable())throw denied();
         String op="disablePerson/"+id;
         String payload=json.writeValueAsString(input);
@@ -202,13 +208,22 @@ class People {
         return result;
     }
 
-    Object change(long actor,long id,Change input,boolean save) throws Exception {
+    Object change(long actor,long id,Change input,boolean save,boolean appoint) throws Exception {
         if(id==actor)throw denied();
         if(save&&sql.queryForList("SELECT id FROM ci_account WHERE id=? FOR UPDATE",Long.class,id).isEmpty())throw denied();
-        var current=detail(actor,id);
+        var current=grantDetail(actor,id,appoint);
         if(!current.editable())throw denied();
-        var allowed=new HashSet<>(sql.queryForList(PointCatalog.SCOPE+" SELECT CAST(id AS CHAR) FROM managed",String.class,actor));
-        if(input.grants().stream().anyMatch(g->!allowed.contains(g.areaId())))throw denied();
+        var allowed=new HashMap<String,String>();
+        sql.query(PointCatalog.SCOPE+" SELECT a.id,a.kind FROM ci_area a JOIN managed m ON a.id=m.id",
+            rs->{allowed.put(rs.getString(1),rs.getString(2));},actor);
+        for(Grant grant:input.grants()){
+            String kind=allowed.get(grant.areaId());
+            if(kind==null)throw denied();
+            if(!grant.role().equals("admin"))continue;
+            if(!appoint)throw denied();
+            if(!current.binding().equals("approved"))throw invalid("请先完成身份绑定，再任命区域管理员");
+            if(!Set.of("building","floor").contains(kind))throw invalid("区域管理员仅可授权楼栋或楼层");
+        }
         String op="grantPerson/"+id;
         String payload=json.writeValueAsString(input);
         if(save){
@@ -224,6 +239,18 @@ class People {
         Impact impact=inspect(current,input.version(),input.grants());
         if(!save)return impact;
         requireHandedOver(impact);
+        String nextRole=input.grants().get(0).role();
+        boolean switchLogin=!current.loginRole().isEmpty()&&!current.loginRole().equals(nextRole);
+        if(switchLogin&&sql.update("""
+            UPDATE ci_campus_password SET login_role=?,version=version+1 WHERE user_id=? AND login_role=?
+            """,nextRole,id,current.loginRole())!=1)throw stale();
+        if(switchLogin||java.util.stream.Stream.concat(impact.added().stream(),impact.removed().stream())
+                .anyMatch(g->g.role().equals("admin"))){
+            sql.update("""
+                UPDATE ci_login_event SET end_reason='expired',ended_at=LEAST(UTC_TIMESTAMP(3),expires_at)
+                WHERE active_user=?
+                """,id);
+        }
         return replace(actor,current,impact,input.grants(),op,input.requestId(),payload,input.reason(),"updated");
     }
 

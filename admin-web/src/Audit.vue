@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import {computed,nextTick,onMounted,onUnmounted,ref,shallowRef} from 'vue'
 import {ElButton,ElIcon} from 'element-plus'
-import {ArrowLeft,ArrowRight,Calendar,Document,Location,Search,User,Lock} from '@element-plus/icons-vue'
+import {ArrowLeft,ArrowRight,ArrowUp,ArrowDown,Calendar,Document,Location,Search,User,Lock,Clock,Tickets,MessageBox} from '@element-plus/icons-vue'
 import {HttpError,request,type Page} from './api'
+import PeriodTabs from './PeriodTabs.vue'
 import './audit.css'
 
 const emit=defineEmits<{expired:[message:string]}>()
@@ -38,7 +39,7 @@ function state(e:Entry,value?:string){
   return Object.hasOwn(states,value)?states[value]:'已记录'
 }
 const icon=(k:Kind)=>k==='task'||k==='plan'?Calendar:k==='binding'||k==='person'?User:
-  k==='point'||k==='area'||k==='route'?Location:Document
+  k==='point'||k==='area'||k==='route'?Location:k==='order'?Tickets:k==='report'?MessageBox:Document
 const stamp=(at:string)=>new Date(Date.parse(at)+28800000).toISOString().slice(0,19).replace('T',' ')
 const subject=(e:Entry)=>kinds[e.kind]+' '+(e.code||'#'+e.objectId)
 const actor=(e:Entry)=>e.actorId?'账号 #'+e.actorId:'系统自动'
@@ -49,6 +50,7 @@ const entries=shallowRef<DisplayEntry[]>([]),chosen=shallowRef<DisplayEntry>()
 const retry=shallowRef<()=>void>()
 const asOf=ref(''),page=ref(1),size=8,total=ref(0)
 const cutoffLabel=computed(()=>asOf.value?stamp(asOf.value):'')
+const position=computed(()=>chosen.value?entries.value.indexOf(chosen.value):-1)
 const pages=computed(()=>Math.ceil(total.value/size))
 const busy=ref(false),error=ref(''),details=ref<HTMLElement>(),list=ref<HTMLElement>()
 const previous=shallowRef<{filter:Filters;asOf:string;page:number;id:string}>()
@@ -58,6 +60,10 @@ function search(reset=false){
   previous.value=undefined
   if(reset)form.value={...defaults}
   void load({...form.value,number:form.value.number.trim()},1)
+}
+function preset(from:string,to:string){
+  form.value={...form.value,from,to}
+  search()
 }
 function related(entry:Entry){
   if(busy.value)return
@@ -76,6 +82,15 @@ function select(entry:DisplayEntry){
   if(window.matchMedia('(max-width: 850px)').matches){
     details.value?.focus({preventScroll:true})
     details.value?.scrollIntoView({block:'start'})
+  }
+}
+async function navigate(index:number,focus=false){
+  const entry=entries.value[index]
+  if(!entry||busy.value)return
+  chosen.value=entry
+  if(focus){
+    await nextTick()
+    if(chosen.value===entry)focusRow()
   }
 }
 function focusRow(){
@@ -137,10 +152,13 @@ onMounted(()=>search())
 <template>
 <main class="shell audit">
   <div class="titlebar">
-    <div><h1>操作记录</h1><p>已提交的业务变更 · 北京时间</p></div>
-    <span class="audit-lock"><ElIcon><Lock/></ElIcon>只读</span>
+    <div>
+      <div class="audit-title"><h1>操作记录</h1><span class="audit-lock"><ElIcon aria-hidden="true"><Lock/></ElIcon>只读</span></div>
+      <p>已提交的业务变更 · 北京时间</p>
+    </div>
+    <PeriodTabs :from="form.from" :to="form.to" @choose="preset"/>
   </div>
-  <form class="panel audit-filter" @submit.prevent="search()">
+  <form class="audit-filter" @submit.prevent="search()">
     <label>对象类型<select v-model="form.kind">
       <option value="">全部对象</option>
       <option v-for="(label,k) in kinds" :key="k" :value="k">{{label}}</option>
@@ -154,22 +172,25 @@ onMounted(()=>search())
       <ElButton native-type="submit" type="primary" :icon="Search" :loading="busy">查询</ElButton></div>
   </form>
   <div class="audit-grid">
-    <section ref="list" class="panel audit-list" :aria-busy="busy">
+    <section ref="list" class="panel audit-list" aria-label="操作列表" :aria-busy="busy">
       <div class="bar">
         <h2>{{applied.kind?kinds[applied.kind]:'全部操作'}}{{applied.number?' · '+applied.number:''}}
           <span v-if="!busy&&!error">{{total}} 条</span></h2>
         <ElButton v-if="previous" text :icon="ArrowLeft" :disabled="busy" @click="restore">返回原列表</ElButton>
-        <small v-else-if="asOf&&!error">截至 {{cutoffLabel}}</small>
+        <small v-else-if="asOf&&!error"><ElIcon aria-hidden="true"><Clock/></ElIcon>截至 {{cutoffLabel}}</small>
       </div>
       <div v-if="error" class="notice" role="alert"><p class="error">{{error}}</p>
         <ElButton v-if="retry" text @click="retry()">重试</ElButton></div>
       <div v-if="busy&&!entries.length" class="notice">正在读取记录…</div>
       <div v-else-if="!error&&!entries.length" class="notice">当前条件下没有可查看的操作记录</div>
       <template v-if="entries.length">
-        <button v-for="e in entries" :key="e.id" v-memo="[e,chosen?.id===e.id]" class="audit-row" :aria-pressed="chosen?.id===e.id" @click="select(e)">
-          <ElIcon class="audit-icon"><component :is="icon(e.kind)"/></ElIcon>
+        <button v-for="(e,index) in entries" :key="e.id" v-memo="[e,chosen?.id===e.id]" class="audit-row"
+          :data-kind="e.kind" :aria-pressed="chosen?.id===e.id" @click="select(e)"
+          @keydown.up.prevent="navigate(index-1,true)" @keydown.down.prevent="navigate(index+1,true)"
+          @keydown.home.prevent="navigate(0,true)" @keydown.end.prevent="navigate(entries.length-1,true)">
+          <ElIcon class="audit-icon" aria-hidden="true"><component :is="icon(e.kind)"/></ElIcon>
           <span class="audit-what"><b>{{action(e)}}</b><small>{{subject(e)}}</small></span>
-          <span class="audit-who">{{actor(e)}}</span>
+          <span class="audit-who" :class="{automatic:!e.actorId}">{{actor(e)}}</span>
           <time :datetime="e.at">{{e.stamp.slice(0,10)}}<small>{{e.stamp.slice(11)}}</small></time>
           <ElIcon><ArrowRight/></ElIcon>
         </button>
@@ -181,11 +202,22 @@ onMounted(()=>search())
       </template>
     </section>
     <section v-if="chosen" ref="details" class="panel audit-detail" tabindex="-1">
-      <div class="audit-heading"><h2>记录详情</h2><ElButton class="audit-back" text @click="focusRow">返回选中行</ElButton></div>
+      <div class="audit-heading">
+        <h2>记录详情</h2>
+        <div class="audit-step" role="group" aria-label="本页记录">
+          <span>{{position+1}} / {{entries.length}}</span>
+          <ElButton :icon="ArrowUp" aria-label="上一条记录" :disabled="busy||position<=0" @click="navigate(position-1)"/>
+          <ElButton :icon="ArrowDown" aria-label="下一条记录" :disabled="busy||position+1>=entries.length" @click="navigate(position+1)"/>
+        </div>
+      </div>
+      <ElButton class="audit-back" text @click="focusRow">返回选中行</ElButton>
       <div :key="chosen.id" class="audit-info">
-        <div class="audit-result">
+        <div class="audit-result" :data-kind="chosen.kind">
           <b>{{action(chosen)}}</b>
-          <div><template v-if="chosen.before">{{state(chosen,chosen.before)}}<ElIcon><ArrowRight/></ElIcon></template>{{state(chosen,chosen.after)}}</div>
+          <div class="state-change">
+            <template v-if="chosen.before"><span>{{state(chosen,chosen.before)}}</span><ElIcon><ArrowRight/></ElIcon></template>
+            <strong>{{state(chosen,chosen.after)}}</strong>
+          </div>
         </div>
         <dl>
           <dt>操作对象</dt><dd>{{subject(chosen)}}</dd>
@@ -195,7 +227,7 @@ onMounted(()=>search())
           <dt>操作时间</dt><dd>{{chosen.stamp}}</dd>
           <dt>记录编号</dt><dd>{{chosen.id}}</dd>
         </dl>
-        <ElButton v-if="!previous" :disabled="busy" @click="related(chosen)">查看该对象的全部记录<ElIcon><ArrowRight/></ElIcon></ElButton>
+        <ElButton v-if="!previous" type="primary" :disabled="busy" @click="related(chosen)">查看该对象的全部记录<ElIcon><ArrowRight/></ElIcon></ElButton>
         <ElButton v-else :disabled="busy" @click="restore">返回原查询</ElButton>
       </div>
     </section>

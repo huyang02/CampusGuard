@@ -1,0 +1,40 @@
+/* Shared queues and filters for intake and dispatch. */
+.intake,.dispatch{--teal:#086553;--mint:#e3f3ed}
+:is(.intake,.dispatch) .titlebar{overflow-wrap:anywhere;flex-wrap:wrap;margin-bottom:24px}
+:is(.intake,.dispatch) .titlebar .scope{margin:3px 0 0;font-size:13px}
+:is(.intake,.dispatch) .titlebar .scope .el-icon{flex-shrink:0}
+:is(.intake,.dispatch) :is(.titlebar,.filters,.order-filters) .el-button{height:37px;border-radius:11px}
+:is(.intake .filters,.dispatch .order-filters) .el-input{height:37px}
+:is(.intake .filters,.dispatch .order-filters) .el-input__wrapper{border-radius:11px}
+:is(.intake,.dispatch) nav{display:flex;align-items:center;gap:2px;padding:4px;width:fit-content;max-width:100%;border-radius:14px;background:#e7e9ed;flex-wrap:wrap}
+:is(.intake,.dispatch) nav button{border-radius:10px;padding:7px 13px;color:#535d6b;font-size:14px;font-weight:500}
+:is(.intake,.dispatch) nav button:hover:not(:disabled){background:#ffffff80}
+:is(.intake,.dispatch) nav button[aria-pressed=true]{background:#fff;color:#192126;font-weight:600;box-shadow:0 1px 4px #23334016}
+.intake .queue,.dispatch .order-list{
+  overflow:auto;max-height:clamp(390px,calc(100dvh - 265px),980px);scrollbar-width:thin;
+  scrollbar-color:#d6dee1 transparent;scroll-padding-block:70px
+}
+:is(.intake .queue,.dispatch .order-list)>.bar{position:sticky;z-index:1;top:0;background:white;border-bottom:1px solid var(--line);padding:16px 20px}
+:is(.intake .queue,.dispatch .order-list)>.bar h2{font-size:16px}
+:is(.intake .queue,.dispatch .order-list)>.bar span{font-size:13px}
+:is(.intake .queue,.dispatch .order-list)>.bar:last-child{bottom:0;top:auto;border-top:1px solid var(--line);border-bottom:0;padding:12px 16px;color:var(--sub);font-size:13px}
+:is(.intake .queue,.dispatch .order-list)>button:hover{background:#f7f9fa}
+:is(.intake .queue,.dispatch .order-list)>button[aria-pressed=true]{box-shadow:inset 3px 0 var(--teal);background:#edf7f3}
+:is(.intake .queue,.dispatch .order-list)>button:focus-visible{outline-offset:-4px}
+.intake .case-state,.dispatch .stage{display:inline-flex;width:fit-content;white-space:nowrap;align-items:center;gap:6px;padding:4px 10px;background:#eef0f4;color:#535c6c;font-size:12px;font-weight:550;border-radius:16px}
+.intake .case-state::before,.dispatch .stage::before{content:"";background:currentColor;width:5px;height:5px;border-radius:50%}
+.intake .case-state.pending,.dispatch .stage.unassigned{color:#97450c;background:#fff1e4}
+.intake .case-state.linked{color:var(--teal);background:var(--mint)}
+.intake .case-state.invalid{color:#a53b23;background:#fff0e9}
+.intake .queue-back,.dispatch .queue-back{display:none}
+.intake .original,.dispatch .order-card{scroll-margin-top:14px}
+:is(.intake,.dispatch) .commit .el-button,.dispatch .dispatch-action{height:40px;border-radius:12px;flex:1;margin:0}
+:is(.intake,.dispatch) :is(.commit,.dispatch-action).is-disabled,
+:is(.intake,.dispatch) .commit .el-button--primary:disabled{color:#64717e;background:#e9edf0;border-color:transparent}
+:is(.intake,.dispatch) :is(textarea,select,input:not(.el-input__inner,[type=checkbox])):focus-visible{outline:none;box-shadow:0 0 0 3px var(--mint);border-color:var(--teal)}
+@media(max-width:620px){
+  :is(.intake,.dispatch) .titlebar{margin-bottom:16px}
+  :is(.intake,.dispatch) .titlebar h1{font-size:23px}
+  :is(.intake .queue,.dispatch .order-list)>.bar{padding:12px 14px}
+  :is(.intake .queue,.dispatch .order-list)>.bar:last-child{padding:9px 12px}
+}

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed,onMounted,onUnmounted,ref,shallowRef} from 'vue'
-import {ElButton,ElInput} from 'element-plus'
-import {Refresh,Search,Plus} from '@element-plus/icons-vue'
+import {ElButton,ElInput,ElIcon} from 'element-plus'
+import {Refresh,Search,Plus,Location} from '@element-plus/icons-vue'
 import {HttpError,type Area,type User} from './api'
 import {all,problem,type Route} from './planning'
 import {areaNames,areaName,placeName,standardName,entries,changes,type Definition,type Labels,type HistoryPage,type Revision,type Line,type Library,type Mode} from './standards'
@@ -28,7 +28,7 @@ const rows=computed(()=>entries(labels.value,current.value))
 const diff=computed(()=>{
   const changeset=changes(entries(labels.value,previous.value),rows.value)
   const old=previous.value,now=current.value
-  if(old&&now&&'name' in old&&'name' in now&&old.name!==now.name)changeset.unshift('路线名称 · '+old.name+' → '+now.name)
+  if(old&&now&&'name' in old&&'name' in now&&old.name!==now.name)changeset.unshift({kind:'修改',text:'路线名称 · '+old.name+' → '+now.name})
   return changeset
 })
 const list=computed(()=>{
@@ -136,7 +136,7 @@ onUnmounted(()=>controller.abort())
 <template>
 <main class="shell standards">
   <div class="titlebar">
-    <div><h1>标准与路线</h1><p>{{user.grants.map(g=>g.areaName).join('、')}}</p></div>
+    <div><h1>标准与路线</h1><p v-if="user.grants.length" class="scope"><ElIcon aria-hidden="true"><Location/></ElIcon>{{user.grants.map(g=>g.areaName).join('、')}}</p></div>
     <div v-if="!mode" class="actions">
       <ElButton :icon="Refresh" :disabled="busy" @click="notice='';load(selected?.id,true)">刷新</ElButton>
       <ElButton v-if="canPublish" type="primary" :icon="Plus" :disabled="busy||!lib.areas.length"
@@ -148,13 +148,13 @@ onUnmounted(()=>controller.abort())
     :source="mode==='check'||mode==='route'&&routeEdit?history[0]:undefined"
     @close="mode=undefined" @saved="saved" @expired="m=>emit('expired',m)"/>
   <template v-else>
-    <div class="bar panel">
-      <nav>
+    <div class="bar library-tools">
+      <nav aria-label="标准与路线目录">
         <button :aria-pressed="!routes" @click="tab(false)">检查标准</button>
         <button :aria-pressed="routes" @click="tab(true)">巡检路线</button>
       </nav>
       <form class="actions" @submit.prevent="filter">
-        <ElInput v-model="search" :disabled="loadingList||!lib.areas.length" placeholder="名称或所属区域" :prefix-icon="Search" clearable @clear="search='';filter()"/>
+        <ElInput v-model="search" :disabled="loadingList||!lib.areas.length" aria-label="名称或所属区域" placeholder="名称或所属区域" :prefix-icon="Search" clearable @clear="search='';filter()"/>
         <ElButton native-type="submit" :disabled="loadingList||!lib.areas.length">查询</ElButton>
       </form>
     </div>
@@ -175,9 +175,11 @@ onUnmounted(()=>controller.abort())
       <section class="panel version-info">
         <p v-if="busy">正在读取版本…</p>
         <template v-else-if="selected">
-          <small>{{areaName(lib,selected.areaId)}} · {{state(selected)}}</small>
-          <h2>{{selected.name}}</h2>
-          <div v-if="current" class="actions">
+          <div class="version-heading">
+            <div><h2>{{selected.name}}</h2><small>{{areaName(lib,selected.areaId)}} · #{{selected.id}}</small></div>
+            <span class="badge" :class="{completed:['已启用','已发布'].includes(state(selected))}">{{state(selected)}}</span>
+          </div>
+          <div v-if="current" class="actions revisions">
             <label>查看版本<select v-model="choice" @change="compare=0">
               <option v-for="v in history" :key="v.id" :value="v.revision">第 {{v.revision}} 版{{history[0]===v?'（最新）':''}}</option>
             </select></label>
@@ -189,7 +191,7 @@ onUnmounted(()=>controller.abort())
           <div v-if="previous" class="difference">
             <b>第 {{compare}} 版 → 第 {{choice}} 版</b>
             <p v-if="!diff.length">内容相同</p>
-            <p v-for="(line,i) in diff" :key="i">{{line}}</p>
+            <p v-for="(line,i) in diff" :key="i"><span :data-kind="line.kind">{{line.kind}}</span>{{line.text}}</p>
           </div>
           <template v-if="current">
             <h3>{{'name' in current?current.name+' · '+rows.length+' 站':'检查项 · '+rows.length+' 项'}}</h3>
@@ -200,7 +202,7 @@ onUnmounted(()=>controller.abort())
           <p v-else-if="current&&current!==history[0]">历史版本只读，切换到最新版可继续编辑。</p>
           <div v-else class="actions">
             <ElButton v-if="canPublish" type="primary" @click="edit(routes?'route':'check',routes)">{{current?'基于当前版修改':'编写首版'}}</ElButton>
-            <ElButton v-if="route&&can('route:retire')" @click="edit('retire')">停用路线</ElButton>
+            <ElButton v-if="route&&can('route:retire')" type="danger" text @click="edit('retire')">停用路线</ElButton>
           </div>
         </template>
         <p v-else>选择记录后查看版本和内容。</p>

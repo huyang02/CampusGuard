@@ -26,9 +26,16 @@ for(const file of front){
   function link(node){
     if(!node||!ts.isStringLiteral(node)||!node.text.startsWith('.'))return
     const base=path.join(path.dirname(file),node.text)
+    if(base.endsWith('.svg?inline')){
+      const asset=base.slice(0,-'?inline'.length)
+      if(!fs.existsSync(asset)||!fs.statSync(asset).isFile())fail(node,'missing inline SVG')
+      return
+    }
     if(/\.(css|json)$/.test(base))return
     const target=[base,base+'.ts',base+'.js'].find(p=>front.includes(p))
     if(target)links.push(target)
+    // Only the temporary phone tunnel generates this file. A clean checkout has none.
+    else if(file===path.join('miniprogram','api','transport.js')&&node.text==='./phone-local')return
     else fail(node,'missing local module')
   }
   function visit(node){

@@ -58,7 +58,7 @@ watch(selection,current=>{
         <span class="hours">{{t.hours}}</span>
         <b>{{place(t)}}</b>
         <span class="team">{{t.assigneeNames?.join('、')||'查看详情'}}</span>
-        <span class="shift-state"><i/>{{labels[tone(t)]}}<strong v-if="t.status!=='cancelled'">{{t.checked}}/{{t.total}}</strong></span>
+        <span class="shift-state"><i/>{{labels[tone(t)]}}<strong v-if="t.status!=='cancelled'">{{t.total?t.checked+'/'+t.total:'—'}}</strong></span>
         <span :class="day.slots[i].length>1?'shift-number':'sr'">班次 #{{t.id}}</span>
       </button>
       <button v-if="day.slots[i].length>2&&!expanded.includes(day.date)" class="more" @click="showDay(day.date)">另有 {{day.slots[i].length-2}} 班</button>
@@ -74,26 +74,27 @@ watch(selection,current=>{
 .day+.day{border-left:1px solid #edf0f3}
 .date{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:13px 0 10px;position:relative;color:var(--sub);font-size:12px}
 .date b{display:grid;place-items:center;font-size:16px;border-radius:50%;width:32px;height:32px;color:#191b21}
+.today{background:linear-gradient(#f3f8f7,transparent 154px)}
 .today .date b{background:#20252d;color:white}
-.day-empty{position:absolute;top:calc(100% + 18px);color:#858b96}
+.day-empty{position:absolute;top:calc(100% + 18px);color:#687383}
 .slot{display:flex;flex-direction:column;gap:6px;padding:7px 0;min-height:115px}
 .slot+.slot{border-top:1px dashed #e7e9ef}
 .shift,.more{cursor:pointer;font:inherit;line-height:1.42;border:0;width:100%;border-radius:12px}
-.shift{display:flex;position:relative;flex-direction:column;text-align:left;padding:10px 9px;gap:3px;min-height:104px;
-  font-size:12px;background:#f2f4f7;color:#525d6e;transition:box-shadow .18s,transform .18s;overflow-wrap:anywhere}
+.shift{display:flex;position:relative;flex-direction:column;text-align:left;padding:11px 10px;gap:4px;min-height:110px;
+  font-size:12px;background:#f5f6f8;color:#525d6e;transition:box-shadow .18s,transform .18s;overflow-wrap:anywhere}
 .shift.in_progress{color:#2259ac;background:#e6efff}
 .shift.completed{color:#126b53;background:#e9f6ef}
 .shift.late{color:#97450c;background:#fff1e4}
 .shift.cancelled{color:#69717f;background:#f6f7f8}
 .cancelled .hours{text-decoration:line-through}
 .shift b{font-size:14px;color:#1c232c;font-weight:600}
-.hours{font-variant-numeric:tabular-nums}
+.hours{font-variant-numeric:tabular-nums;font-weight:550}
 .team,.shift b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .shift-state{margin-top:auto;padding-top:4px;font-weight:600;display:flex;gap:4px;align-items:center;flex-wrap:wrap}
 .shift-state i{width:6px;height:6px;background:currentColor;border-radius:50%}
 .shift-state strong{margin-left:auto;font-weight:600}
-.shift:hover{box-shadow:inset 0 0 0 1px currentColor}
-.shift.selected{box-shadow:inset 0 0 0 2px currentColor}
+.shift:hover{box-shadow:inset 0 0 0 1px currentColor;transform:translateY(-1px)}
+.shift.selected{box-shadow:inset 0 0 0 2px currentColor,0 3px 7px #1c304011}
 .shift:active{transform:scale(.98)}
 .shift:focus-visible,.more:focus-visible{outline:3px solid #3875cf;outline-offset:2px}
 .more{padding:7px 2px;background:#fff;color:#2259ac;font-size:13px}
@@ -108,6 +109,7 @@ watch(selection,current=>{
   .date{grid-column:1/-1;flex-direction:row;justify-content:start;padding:0;gap:8px}
   .date b{order:-1}
   .day-empty{position:static;margin-left:auto}
+  .today{background:none}
   .slot{display:contents}
   .shift{padding:11px 12px}
 }

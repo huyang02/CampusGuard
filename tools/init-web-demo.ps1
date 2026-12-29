@@ -118,6 +118,7 @@ if ($ProfileName -eq 'planner') {
 }
 if ($ProfileName -eq 'people') {
   Invoke-CampusWebSql (Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\sql\22_people_grants.sql') -Raw -Encoding UTF8)
+  Invoke-CampusWebSql (Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\sql\30_login_role_grant.sql') -Raw -Encoding UTF8)
 }
 if ($ProfileName -eq 'catalog') {
   Invoke-CampusWebSql (Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\sql\23_catalog_grants.sql') -Raw -Encoding UTF8)

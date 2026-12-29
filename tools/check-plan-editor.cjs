@@ -25,7 +25,7 @@ async function check(browser){
     if(url.pathname.startsWith('/admin/'))return route.fulfill({path:path.join(__dirname,'../admin-web/dist',url.pathname.slice(7))})
     const key=url.pathname.replace('/api/admin/v1/',''),params=url.searchParams
     const ok=json=>route.fulfill({json})
-    if(key==='me')return ok({name:'排班测试',id:'1',permissions:['task:read','plan:read','plan:create','plan:publish'].map(p=>'campus:'+p),grants:[]})
+    if(key==='me')return ok({name:'排班测试',id:'1',permissions:['task:read','plan:read','plan:create','plan:publish','plan:pause'].map(p=>'campus:'+p),grants:[]})
     calls.push(key)
     const lists={areas:[{id:'2',name:'A 区'},{id:'3',name:'B 区'}],plans:[plan],points,templates,routes,tasks:[],
       assignees:params.get('areaId')==='2'?inspectors:[{id:'102',name:'巡检员102'}]}
@@ -54,10 +54,24 @@ async function check(browser){
     window.parses=0
     Date.parse=value=>{if(String(value).includes('T'))window.parses++;return parse(value)}
   })
+  async function layout(name){
+    for(const width of [320,390,768,1024,1440]){
+      await page.setViewportSize({width,height:900})
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),name+' overflow at '+width)
+      if(width===1440||width===390)await page.screenshot({path:'.vendor/'+name+'-'+width+'.png',fullPage:true,animations:'disabled'})
+    }
+  }
   await click('核对发布')
   await page.getByRole('button',{name:'确认发布'}).waitFor()
   const parses=await page.evaluate(()=>window.parses)
   assert.match(await page.locator('.publish .error').innerText(),/重叠班次 #301、#302，/)
+  await layout('publish-review')
+  await page.locator('.publish-days summary').click()
+  assert.equal(await page.locator('.publish-days time:visible').count(),31)
+  await click('返回修改')
+  assert.equal(await page.getByRole('button',{name:'确认发布'}).count(),0)
+  await click('核对发布')
+  await page.getByRole('button',{name:'确认发布'}).waitFor()
   await page.getByLabel('发布截止日').fill('2032-01-15')
   await page.getByRole('button',{name:'核对发布'}).waitFor()
   assert.equal(await page.getByRole('button',{name:'确认发布'}).count(),0)
@@ -99,6 +113,36 @@ async function check(browser){
   assert.match(await page.locator('.editor ol li').innerText(),/点位2 /)
   await page.selectOption('#plan-route','')
   assert.equal(await page.inputValue('[aria-label="巡检点位"]'),'17')
+  await click('添加点位')
+  const stops=page.locator('.editor .stop')
+  const ids=()=>stops.locator('[aria-label="巡检点位"]').evaluateAll(nodes=>nodes.map(n=>n.value))
+  await stops.last().getByLabel('巡检点位').selectOption('23')
+  await stops.first().getByRole('button',{name:'下移'}).click()
+  assert.deepEqual(await ids(),['23','17'])
+  await layout('plan-manual')
+  await stops.last().getByRole('button',{name:'上移'}).click()
+  assert.deepEqual(await ids(),['17','23'])
+  const drafts=[]
+  await page.route('**/csrf',r=>r.fulfill({json:{token:'fixture'}}))
+  await page.route('**/plans/5/draft?*',r=>{
+    drafts.push(r.request().postDataJSON())
+    return r.abort()
+  })
+  for(let i=0;i<2;i++){
+    await click('保存修改')
+    await page.getByRole('alert').filter({hasText:'结果尚未确认'}).waitFor()
+    assert.deepEqual(await ids(),['17','23'])
+  }
+  assert.deepEqual(drafts[0].points.map(t=>[t.pointId,t.seq]),[['17',1],['23',2]])
+  assert.ok(drafts[0].requestId)
+  assert.deepEqual(drafts[1],drafts[0])
+  page.once('dialog',d=>d.dismiss())
+  await click('巡检班次')
+  assert.deepEqual(await ids(),['17','23'])
+  page.once('dialog',d=>d.dismiss())
+  await click('放弃编辑')
+  assert.deepEqual(await ids(),['17','23'])
+  page.once('dialog',d=>d.accept())
   await click('放弃编辑')
   assert.match(await page.locator('.plan-info').innerText(),/点位201/)
   await click('新建计划')
@@ -119,7 +163,39 @@ async function check(browser){
   await page.selectOption('#plan-route','')
   assert.equal(await page.inputValue('[aria-label="巡检点位"]'),'')
   assert.equal(await page.inputValue('#plan-owner'),'')
+  page.once('dialog',d=>d.accept())
   await click('放弃编辑')
+  for(const [status,title] of [['active','暂停计划'],['paused','恢复计划']]){
+    await page.route('**/plans/5?*',r=>r.fulfill({json:{plan:{...plan,status},ownerName:'巡检员101',pointNames:{201:'点位201'}}}),{times:1})
+    await click('刷新')
+    await click(title)
+    const reason=page.getByLabel(title+'原因')
+    await reason.fill('保留编辑')
+    const unload=page.waitForEvent('dialog')
+    await page.evaluate(()=>setTimeout(()=>location.reload(),0))
+    const dialog=await unload
+    await dialog.dismiss()
+    assert.equal(dialog.type(),'beforeunload')
+    assert.equal(await reason.inputValue(),'保留编辑')
+    const dialogs=[]
+    const stay=async d=>{dialogs.push(d.message());await d.dismiss()}
+    page.on('dialog',stay)
+    await click('新建计划')
+    await click('返回班次')
+    await click('巡检班次')
+    await click('退出登录')
+    await click('刷新')
+    await page.getByLabel('计划区域').selectOption('3')
+    assert.equal(await page.getByLabel('计划区域').inputValue(),'')
+    assert.equal(await reason.inputValue(),'保留编辑')
+    assert.equal(dialogs.length,6)
+    assert.ok(dialogs.every(text=>text.includes(title+'原因')))
+    page.off('dialog',stay)
+    page.once('dialog',d=>d.accept())
+    await click('刷新')
+    await ready('.plan-info h2')
+    assert.equal(await reason.count(),0)
+  }
   await page.route('**/plans/5?*',r=>r.fulfill({status:403,json:{message:'已撤权'}}),{times:1})
   await click('刷新')
   await ready('#username')

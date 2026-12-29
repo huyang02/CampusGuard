@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import {ref,shallowRef,onMounted,onUnmounted,nextTick} from 'vue'
 import {ElButton,ElIcon,ElInput} from 'element-plus'
-import {Refresh,Search,Close,Picture,Location,Files,ArrowRight} from '@element-plus/icons-vue'
+import {Refresh,Search,Picture,Location,Files,ArrowRight} from '@element-plus/icons-vue'
 import {request,HttpError,type User,type Page} from './api'
 import {phases,events,priority,category,time,type Stage,type Order,type OrderDetail} from './orders'
 import {useOrderPhoto,type OrderPhoto} from './orderPhoto'
 import OrderResolution from './OrderResolution.vue'
 import OrderReview from './OrderReview.vue'
 import OrderEditor from './OrderEditor.vue'
+import EvidenceViewer from './EvidenceViewer.vue'
+import './case-desk.css'
 import './dispatch.css'
 
 const props=defineProps<{user:User}>()
@@ -23,21 +25,28 @@ async function leaveReview(){
 }
 const editor=ref<InstanceType<typeof OrderEditor>>(),editing=ref(false)
 const items=shallowRef<Order[]>([]),detail=shallowRef<OrderDetail>(),size=8
+const list=ref<HTMLElement>(),card=ref<HTMLElement>()
+async function openOrder(id:string){
+  await select(id)
+  if(!matchMedia('(max-width:870px)').matches||id!==detail.value?.id)return
+  await nextTick()
+  card.value?.focus({preventScroll:true})
+  card.value?.scrollIntoView({block:'start'})
+}
+function backToList(){list.value?.querySelector<HTMLElement>('button[aria-pressed=true]')?.focus()}
 const busy=ref(false),page=ref(1),total=ref(0),error=ref(''),receipt=ref('')
 const pending=ref(''),retry=shallowRef<()=>void>(),dateError=ref(false)
 const defaults={keyword:'',from:'',to:'',overdue:false}
 const applied=ref({...defaults}),form=ref({...defaults}),status=ref<Stage|''>('')
-const viewer=ref<HTMLDialogElement>()
 const {photo,failed,clear:clearPhoto,show,broken}=useOrderPhoto(expired)
-let target:{order:string;file:string}|undefined
+const target=shallowRef<{order:string;files:string[];index:number;title:string;visible?:OrderPhoto}>()
 const tab=ref<'source'|'round'|'event'>('source')
 let ctrl=new AbortController()
 function cancel(){return (!editor.value||editor.value.cancel())&&(!review.value||review.value.cancel())&&(!resolution.value||resolution.value.cancel())}
 defineExpose({cancel})
 function reset(){
   clearPhoto()
-  target=undefined
-  viewer.value?.close()
+  target.value=undefined
   ctrl.abort()
   ctrl=new AbortController()
   reviewing.value=false
@@ -57,18 +66,21 @@ function expired(message:string){
   total.value=0
   emit('expired',message)
 }
-function view(file:string,order=detail.value?.id,visible?:OrderPhoto){
-  if(!canView||!order||!detail.value)return
-  target={order,file}
-  if(!viewer.value?.open)viewer.value?.showModal()
-  void show(order,file,visible)
+function view(order:string,files:string[],index:number,title:string,visible?:OrderPhoto){
+  if(!canView||!detail.value||!files[index])return
+  target.value={order,files,index,title,visible}
+  void show(order,files[index],visible)
+}
+function switchPhoto(index:number){
+  const group=target.value
+  if(group)view(group.order,group.files,index,group.title,group.visible)
 }
 function retryPhoto(){
-  if(target)view(target.file,target.order)
+  const group=target.value
+  if(group)void show(group.order,group.files[group.index])
 }
 function closePhoto(){
-  if(viewer.value?.open)return
-  target=undefined
+  target.value=undefined
   clearPhoto()
 }
 function fail(e:unknown,again:()=>void){
@@ -137,6 +149,7 @@ async function load(stage=status.value,n=page.value,filters=applied.value,id='',
     applied.value=criteria
     form.value={...criteria}
     page.value=n
+    if(!id&&list.value)list.value.scrollTop=0
     items.value=data.items
     total.value=data.total
     const match=items.value.find(i=>i.id===id)
@@ -169,15 +182,15 @@ onUnmounted(reset)
 <template>
 <main class="shell dispatch">
   <OrderReview v-if="reviewing&&detail" ref="review" :item="detail" @expired="expired" @close="leaveReview"
-    @saved="reread" @reload="reread()" @view="p=>view(p.file,p.order,p)"/>
+    @saved="reread" @reload="reread()" @view="view"/>
   <OrderResolution v-else-if="resolving&&detail" ref="resolution" :item="detail" :mode="resolving" :can-view="canView"
     @expired="expired" @close="resolving=undefined" @reload="reread()" @saved="reread" @view="view"/>
   <template v-else>
   <div class="titlebar">
-    <div><h1>工单管理</h1><p>{{user.grants.map(g=>g.areaName).join('、')}}</p></div>
+    <div><h1>工单管理</h1><p v-if="user.grants.length" class="scope"><ElIcon aria-hidden="true"><Location/></ElIcon>{{user.grants.map(g=>g.areaName).join('、')}}</p></div>
     <ElButton :icon="Refresh" :disabled="busy" @click="load(status,page,applied,detail?.id)">刷新</ElButton>
   </div>
-  <div class="panel order-filters">
+  <div class="order-filters">
     <nav aria-label="工单状态">
       <button :aria-pressed="!status" @click="filter('')">全部</button>
       <button v-for="(text,key) in phases" :key="key" :aria-pressed="status===key" @click="filter(key)">{{text}}</button>
@@ -201,14 +214,14 @@ onUnmounted(reset)
     <ElButton v-if="!busy" text @click="load('',1,defaults)">清除筛选</ElButton>
   </section>
   <div v-else class="order-grid">
-    <section class="panel order-list">
+    <section class="panel order-list" ref="list" aria-label="辖区工单">
       <div class="bar"><h2>辖区工单</h2><span>共 {{total}} 条</span></div>
       <button v-for="o in items" :key="o.id" :disabled="busy" :aria-pressed="(pending||detail?.id)===o.id"
-        @click="select(o.id)">
+        @click="openOrder(o.id)">
         <span class="summary">
           <small>{{o.code}} · {{category(o.category)}}</small>
           <b>{{o.originalNote||o.pointName}}</b>
-          <p>{{o.pointName}}</p>
+          <p v-if="o.originalNote&&o.originalNote!==o.pointName">{{o.pointName}}</p>
         </span>
         <span class="assignment"><b>{{o.assigneeName||'未指派'}}</b><small :class="{late:o.overdue}">{{o.overdue?'已逾期 · ':''}}{{o.dueAt?time(o.dueAt):'待定期限'}}</small></span>
         <span class="stage" :class="o.status">{{phases[o.status]}}</span>
@@ -219,7 +232,8 @@ onUnmounted(reset)
         <ElButton :disabled="busy||page*size>=total" @click="load(status,page+1)">下一页</ElButton>
       </div>
     </section>
-    <section v-if="detail" class="panel order-card" :key="detail.id">
+    <section v-if="detail" class="panel order-card" ref="card" tabindex="-1" aria-label="工单资料" :key="detail.id">
+      <ElButton class="queue-back" text @click="backToList">返回工单列表</ElButton>
       <div class="pair"><small>{{detail.code}}</small><strong class="stage" :class="detail.status">{{phases[detail.status]}}</strong></div>
       <h2>{{category(detail.category)}}</h2>
       <p><ElIcon><Location/></ElIcon> {{detail.pointName}}</p>
@@ -241,14 +255,17 @@ onUnmounted(reset)
         <button :aria-pressed="tab==='round'" @click="tab='round'">整改轮次 {{detail.rounds.length}}</button>
         <button :aria-pressed="tab==='event'" @click="tab='event'">处理记录</button>
       </nav>
-      <div class="history" :key="tab">
+      <div class="history" :class="{timeline:tab==='event'}" :key="tab">
         <template v-if="tab==='event'">
-          <article v-for="e in detail.events" :key="e.id">
-            <b>{{events[e.action]||e.action}} · {{e.actor}}</b>
+          <article v-for="e in detail.events" :key="e.id" :data-action="e.action">
+            <div class="event-meta">
+              <b>{{events[e.action]||e.action}} · {{e.actor}}</b>
+              <time :datetime="e.at">{{time(e.at)}}</time>
+            </div>
             <p v-if="e.assigneeName">{{e.oldAssigneeName?e.oldAssigneeName+' → ':''}}{{e.assigneeName}}</p>
             <p v-if="e.action==='merge'&&e.targetCode">{{e.targetCode===detail.code?'并入来源 '+e.sourceCode:'合并至 '+e.targetCode}}</p>
             <p v-else-if="e.sourceCode||e.targetCode">{{e.sourceCode||e.targetCode}}</p>
-            <p v-if="e.reason">{{e.reason}}</p><small>{{time(e.at)}}</small>
+            <p class="event-note" v-if="e.reason">{{e.reason}}</p>
           </article>
           <p v-if="!detail.events.length">暂无处理记录</p>
         </template>
@@ -262,11 +279,11 @@ onUnmounted(reset)
             </template>
             <template v-else><b>上报 #{{r.id}}</b><small>{{time(r.createdAt)}} 提交</small></template>
             <p>{{r.note}}</p>
-            <div v-if="canView" class="files">
-              <ElButton v-for="(f,i) in r.fileIds" :key="f" :icon="Picture" @click="view(f)">照片 {{i+1}}</ElButton>
+            <div v-if="canView&&r.fileIds.length" class="files">
+              <ElButton v-for="(f,i) in r.fileIds" :key="f" :icon="Picture" @click="view(detail.id,r.fileIds,i,'roundNo' in r?'第 '+r.roundNo+' 轮整改':'上报 #'+r.id)">照片 {{i+1}}</ElButton>
             </div>
             <small v-else-if="r.fileIds.length">当前账号无照片查看权限</small>
-            <div v-if="'roundNo' in r" class="review-result">
+            <div v-if="'roundNo' in r" class="review-result" :data-decision="r.decision">
               <b>{{r.decision==='approve'?'复查通过':r.decision==='return'?'退回整改':'待复查'}}</b>
               <p v-if="r.reason">{{r.reason}}</p><small v-if="r.reviewedAt">{{time(r.reviewedAt)}}</small>
             </div>
@@ -277,11 +294,8 @@ onUnmounted(reset)
     <div v-else class="panel empty">{{busy||pending?'正在核对工单…':'暂时无法读取工单，请重试'}}</div>
   </div>
   </template>
-  <dialog ref="viewer" aria-label="工单照片" @click.self="viewer?.close()" @close="closePhoto">
-    <ElButton circle aria-label="关闭照片" :icon="Close" @click="viewer?.close()"/>
-    <img v-if="photo" :src="photo.url" @error="broken" alt="工单证据"/>
-    <div v-else-if="failed">照片暂时不可用 <ElButton @click="retryPhoto">重新加载</ElButton></div>
-    <div v-else>正在读取照片…</div>
-  </dialog>
+  <EvidenceViewer v-if="target" :title="target.title" close-label="关闭照片" alt="工单证据"
+    :index="target.index" :count="target.files.length" :src="photo?.url" :failed="failed"
+    @change="switchPhoto" @close="closePhoto" @broken="broken" @retry="retryPhoto"/>
 </main>
 </template>

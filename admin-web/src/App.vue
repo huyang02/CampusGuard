@@ -1,39 +1,67 @@
 <script setup lang="ts">
-import {ref,onMounted,onUnmounted,defineAsyncComponent} from 'vue'
+import {ref,onMounted,onUnmounted,defineAsyncComponent,h,type Component} from 'vue'
 import { ElButton,ElInput,ElIcon,ElConfigProvider } from 'element-plus'
 import 'element-plus/es/components/button/style/css'
 import 'element-plus/es/components/input/style/css'
 import 'element-plus/es/components/icon/style/css'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
-import {CircleCheckFilled, User as Person, Lock, SwitchButton} from '@element-plus/icons-vue'
-import {api,HttpError,type User} from './api'
-const Standards=defineAsyncComponent(()=>import('./Standards.vue'))
-import Catalog from './Catalog.vue'
-const People=defineAsyncComponent(()=>import('./People.vue'))
-import Plans from './Plans.vue'
-import type {Task} from './api'
+import {User as Person, Lock, SwitchButton, Right, Calendar, MapLocation, Collection, MessageBox, Tickets, DataAnalysis, Clock} from '@element-plus/icons-vue'
+import {api,HttpError,type User,type Task} from './api'
+import People from './People.vue'
 import Schedule from './Schedule.vue'
+import CampusScene from './CampusScene.vue'
+import shield from '../../miniprogram/assets/campus-guard-black.svg?inline'
+import './access.css'
 
-const Audit=defineAsyncComponent(()=>import('./Audit.vue'))
-const Statistics=defineAsyncComponent(()=>import('./Statistics.vue'))
-const Dispatch=defineAsyncComponent(()=>import('./Dispatch.vue'))
-const Intake=defineAsyncComponent(()=>import('./Intake.vue'))
+// An open tab may still refer to a page chunk from the previous deployment.
+function sectionView<T extends Component>(loader:()=>Promise<{default:T}>){
+  return defineAsyncComponent<T>({
+    loader,delay:160,timeout:15000,
+    loadingComponent:()=>h('main',{class:'shell section-state',role:'status'},'正在打开页面…'),
+    errorComponent:()=>h('main',{class:'shell panel section-state',role:'alert'},[
+      h('h2','页面加载失败'),
+      h('p','请检查网络，或刷新以加载最新版本。'),
+      h('button',{onClick:()=>window.location.reload()},'刷新页面')
+    ])
+  })
+}
+const Catalog=sectionView(()=>import('./Catalog.vue'))
+const Standards=sectionView(()=>import('./Standards.vue'))
+const Plans=sectionView(()=>import('./Plans.vue'))
+const Audit=sectionView(()=>import('./Audit.vue'))
+const Statistics=sectionView(()=>import('./Statistics.vue'))
+const Dispatch=sectionView(()=>import('./Dispatch.vue'))
+const Intake=sectionView(()=>import('./Intake.vue'))
 const user=ref<User>()
 type Section='tasks'|'people'|'catalog'|'standards'|'intake'|'orders'|'statistics'|'audit'
+const sectionIcons:Record<Section,Component>={tasks:Calendar,people:Person,catalog:MapLocation,standards:Collection,intake:MessageBox,orders:Tickets,statistics:DataAnalysis,audit:Clock}
+const sections:{key:Section;right:string;label:string}[]=[
+  {key:'tasks',right:'task',label:'巡检班次'},
+  {key:'people',right:'people',label:'人员与授权'},
+  {key:'catalog',right:'point',label:'区域与点位'},
+  {key:'standards',right:'standard',label:'标准与路线'},
+  {key:'intake',right:'report',label:'上报受理'},
+  {key:'orders',right:'order',label:'工单管理'},
+  {key:'statistics',right:'statistics',label:'统计概览'},
+  {key:'audit',right:'audit',label:'操作记录'}
+]
 const section=ref<Section>('tasks')
+const planPage=ref<InstanceType<typeof Plans>>()
+const schedule=ref<InstanceType<typeof Schedule>>()
 const personnel=ref<InstanceType<typeof People>>()
 const dispatch=ref<InstanceType<typeof Dispatch>>()
 const intake=ref<InstanceType<typeof Intake>>()
 const standards=ref<InstanceType<typeof Standards>>()
 const resources=ref<InstanceType<typeof Catalog>>()
+function canLeave(){
+  return [schedule,planPage,personnel,dispatch,intake,standards,resources].every(page=>!page.value||page.value.cancel())
+}
 function switchSection(next:Section){
-  if(personnel.value&&!personnel.value.cancel())return
-  if(dispatch.value&&!dispatch.value.cancel())return
-  if(intake.value&&!intake.value.cancel())return
-  if(standards.value&&!standards.value.cancel())return
-  if(resources.value&&!resources.value.cancel())return
+  if(next===section.value&&!planning.value)return
+  if(!canLeave())return
   showTasks()
   section.value=next
+  window.scrollTo(0,0)
 }
 const planning=ref(false)
 const target=ref<Task>()
@@ -58,6 +86,7 @@ function invalidate(msg:string){
 
 async function authenticate(action:'resume'|'login'|'logout'){
   if(authentication)return
+  if(action==='logout'&&!canLeave())return
   authentication=new AbortController()
   const {signal}=authentication
   loading.value=true
@@ -81,9 +110,7 @@ async function authenticate(action:'resume'|'login'|'logout'){
     if(signal.aborted)return
     const rights=current.permissions
     user.value=current
-    section.value=rights.includes('campus:task:read')?'tasks':rights.includes('campus:people:read')?'people':
-      rights.includes('campus:point:read')?'catalog':rights.includes('campus:standard:read')?'standards':
-      rights.includes('campus:report:read')?'intake':rights.includes('campus:order:read')?'orders':rights.includes('campus:statistics:read')?'statistics':'audit'
+    section.value=sections.find(item=>rights.includes('campus:'+item.right+':read'))?.key??'tasks'
   } catch(e){
     if(signal.aborted)return
     if(action==='logout'){
@@ -114,18 +141,20 @@ onMounted(()=>authenticate('resume'))
 
 <template>
 <ElConfigProvider :locale="zhCn">
-  <header>
-    <div class="brand"><ElIcon><CircleCheckFilled/></ElIcon>校安巡检<span>管理端</span></div>
-    <div v-if="user" class="account">
-      <ElButton v-if="section!=='tasks' && user.permissions.includes('campus:task:read')" text @click="switchSection('tasks')">返回班次</ElButton>
-      <ElButton v-if="section!=='people' && user.permissions.includes('campus:people:read')" text @click="switchSection('people')">人员与授权</ElButton>
-      <ElButton v-if="section!=='catalog' && user.permissions.includes('campus:point:read')" text @click="switchSection('catalog')">区域与点位</ElButton>
-      <ElButton v-if="section!=='standards' && user.permissions.includes('campus:standard:read')" text @click="switchSection('standards')">标准与路线</ElButton>
-      <ElButton v-if="section!=='intake' && user.permissions.includes('campus:report:read')" text @click="switchSection('intake')">上报受理</ElButton>
-      <ElButton v-if="section!=='orders' && user.permissions.includes('campus:order:read')" text @click="switchSection('orders')">工单管理</ElButton>
-      <ElButton v-if="section!=='statistics' && user.permissions.includes('campus:statistics:read')" text @click="switchSection('statistics')">统计概览</ElButton>
-      <ElButton v-if="section!=='audit' && user.permissions.includes('campus:audit:read')" text @click="switchSection('audit')">操作记录</ElButton>
-      <b>{{user.name}}</b>
+  <header v-if="user" class="workspace-header">
+    <div class="brand"><img :src="shield" alt="">校安巡检</div>
+    <nav aria-label="管理模块">
+      <template v-for="item in sections" :key="item.key">
+        <button v-if="user.permissions.includes('campus:'+item.right+':read')"
+          :aria-current="item.key===section?'page':undefined"
+          :aria-label="item.key==='tasks'&&section!=='tasks'?'返回班次':undefined"
+          @click="switchSection(item.key)">
+          <ElIcon aria-hidden="true"><component :is="sectionIcons[item.key]"/></ElIcon>{{item.label}}
+        </button>
+      </template>
+    </nav>
+    <div class="account">
+      <b :title="user.name">{{user.name}}</b>
       <ElButton :icon="SwitchButton" text @click="authenticate('logout')">退出登录</ElButton>
     </div>
   </header>
@@ -136,22 +165,29 @@ onMounted(()=>authenticate('resume'))
   <Standards ref="standards" v-else-if="user && section==='standards'" :user="user" @expired="invalidate"/>
   <Catalog ref="resources" v-else-if="user && section==='catalog'" :user="user" @expired="invalidate"/>
   <People ref="personnel" v-else-if="user && section==='people'" :user="user" @expired="invalidate"/>
-  <Plans v-else-if="user && planning" :user="user" @view="showTasks" @expired="invalidate"/>
-  <Schedule v-else-if="user" :user="user" :target="target" @plans="planning=true" @expired="invalidate"/>
+  <Plans ref="planPage" v-else-if="user && planning" :user="user" @view="showTasks" @expired="invalidate"/>
+  <Schedule ref="schedule" v-else-if="user" :user="user" :target="target" @plans="planning=true" @expired="invalidate"/>
   <main v-else class="login">
-    <form class="panel" @submit.prevent="!loading && authenticate(retry?'logout':'login')">
-      <div class="caption">CampusGuard</div>
-      <h1>管理端登录</h1>
-      <p>使用已关联校园身份的后台账号</p>
-      <template v-if="!retry">
-        <label for="username">后台账号</label>
-        <ElInput id="username" v-model="username" :prefix-icon="Person" size="large" autocomplete="username" maxlength="30" required/>
-        <label for="password">密码</label>
-        <ElInput id="password" v-model="password" :prefix-icon="Lock" size="large" type="password" show-password autocomplete="current-password" required/>
-      </template>
-      <p v-if="message" class="error" role="alert">{{message}}</p>
-      <ElButton type="primary" native-type="submit" size="large" :loading="loading">{{retry?'重试退出':'登录'}}</ElButton>
-    </form>
+    <div class="login-frame">
+      <div class="login-art">
+        <div class="login-wordmark"><img :src="shield" alt="">校安巡检<span lang="en">CampusGuard</span></div>
+        <CampusScene/>
+      </div>
+      <form :aria-busy="loading" @submit.prevent="!loading && authenticate(retry?'logout':'login')">
+        <h1>管理端登录</h1>
+        <p class="login-sub">使用已关联校园身份的后台账号</p>
+        <template v-if="!retry">
+          <label for="username">后台账号</label>
+          <ElInput id="username" v-model="username" :prefix-icon="Person" size="large" autocomplete="username" placeholder="请输入账号" maxlength="30" required/>
+          <label for="password">密码</label>
+          <ElInput id="password" v-model="password" :prefix-icon="Lock" size="large" type="password" show-password autocomplete="current-password" placeholder="请输入密码" required/>
+        </template>
+        <div class="login-message" aria-live="polite"><p v-if="message" role="alert">{{message}}</p></div>
+        <ElButton type="primary" native-type="submit" size="large" :loading="loading">
+          {{retry?'重试退出':loading?'正在验证…':'登录'}}<ElIcon v-if="!loading" aria-hidden="true"><Right/></ElIcon>
+        </ElButton>
+      </form>
+    </div>
   </main>
 </ElConfigProvider>
 </template>

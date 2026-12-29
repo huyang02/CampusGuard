@@ -88,3 +88,13 @@ export function problem(e:unknown,expired:(msg:string)=>void){
   if(e instanceof HttpError && (e.status===401||e.status===403))expired(e.message)
   return e instanceof Error && e.name==='Error'?e.message:'无法读取排班数据，请刷新重试'
 }
+
+// Keep the same input controls attached to each item when its position changes.
+export function editorKeys(){
+  const keys=new WeakMap<object,number>()
+  let id=0
+  return (item:object)=>{
+    if(!keys.has(item))keys.set(item,++id)
+    return keys.get(item)!
+  }
+}

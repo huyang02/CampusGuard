@@ -34,11 +34,16 @@ class AdminPeople {
     }
 
     private long actor(Identity who,HttpSession session,String action,boolean write) {
+        rights(who,session,action,write);
+        return who.account();
+    }
+
+    private List<String> rights(Identity who,HttpSession session,String action,boolean write) {
         if(write)catalog.lock(who.account());
         var rights=admin.me(who,session).permissions();
         if(!rights.contains("campus:people:read")||!rights.contains("campus:"+action))
             throw new Problem(403,"PERMISSION_REQUIRED","没有这项人员管理权限");
-        return who.account();
+        return rights;
     }
 
     @GetMapping("/people")
@@ -79,8 +84,10 @@ class AdminPeople {
     @GetMapping("/people/{id}")
     public Object detail(@AuthenticationPrincipal Identity who,HttpSession session,@PathVariable long id,
             @RequestParam(defaultValue="false") boolean withAreas) {
-        long user=actor(who,session,"people:read",false);
-        var person=people.detail(user,id);
+        var permissions=rights(who,session,"people:read",false);
+        long user=who.account();
+        var person=people.grantDetail(user,id,permissions.contains("campus:people:grant")
+            &&permissions.contains("campus:people:appoint"));
         if(!withAreas)return person;
         return new Profile(person,labels(user,person.grants().stream().map(People.Grant::areaId).distinct().toList()));
     }
@@ -88,14 +95,16 @@ class AdminPeople {
     @PostMapping("/people/{id}/preview")
     public Object preview(@AuthenticationPrincipal Identity who,HttpSession session,@PathVariable long id,
                           @Valid @RequestBody People.Change input) throws Exception {
-        return people.change(actor(who,session,"people:grant",false),id,input,false);
+        var permissions=rights(who,session,"people:grant",false);
+        return people.change(who.account(),id,input,false,permissions.contains("campus:people:appoint"));
     }
 
     @PostMapping("/people/{id}/grants")
     @Transactional(isolation=Isolation.READ_COMMITTED,rollbackFor=Exception.class)
     public Object grants(@AuthenticationPrincipal Identity who,HttpSession session,@PathVariable long id,
                          @Valid @RequestBody People.Change input) throws Exception {
-        return people.change(actor(who,session,"people:grant",true),id,input,true);
+        var permissions=rights(who,session,"people:grant",true);
+        return people.change(who.account(),id,input,true,permissions.contains("campus:people:appoint"));
     }
 
     @PostMapping("/people/{id}/disable-preview")

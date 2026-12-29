@@ -6,9 +6,64 @@
 
 本轮小程序和 Web 性能检查以 `main` 的 `a8da0e0` 为基线。开发者工具改写的 `miniprogram/project.config.json` 和 `design/01a586dfaecacaba7985277a671f37f5.png` 是本地配置与参考图，保留在工作区，提交时排除。
 
+### 12 月 29 日　交付验收
+
+- 基于 `19d95bd` 汇总后台各模块、排班离开确认、学号换岗和区域管理员任免。本节更新下方各阶段的待联调记录。构建、权限升级、复测命令与验收边界见[交付验收记录](docs/34-交付验收记录.md)。
+- 运行 `node tools/verify-mysql.cjs --campus --web --contract --web-browser --joint --slow-upload`，隔离 MySQL 全流程通过。Chrome 在 1440、1024、390 宽实际写入测试库，后台与移动端闭环、弱网重传、撤权、日志和 74 + 71 项契约通过。164 项 Node 回归通过。源码检查支持缺少本地手机隧道文件的干净副本。
+- 微信登录和消息为模拟服务，未重做真机与实体打印验收。交付到新环境前核对目标数据库授权、域名、微信配置和备份恢复。本轮未修改开发库业务记录。
+
+### 12 月 29 日　Web 排班输入保护与整体回归
+
+- 小程序已推送至 `19d95bd`。本轮继续本地 Web 工作区。[取消、暂停与恢复](admin-web/README.md#取消班次暂停与恢复计划)填写原因后，切换、刷新、返回、主动退出会先确认。取消离开保留筛选、选择和输入。提交中拦截切换，响应丢失后保留原因并复用请求号。会话失效仍直接清除页面。源码检查已识别并核实 Vite 内联 SVG 文件。
+- Web 构建、源码检查、Maven clean package 和 10 组浏览器模拟通过。check-week-layout 覆盖七种宽度，并在桌面测试切换、延迟提交、断网重试。check-plan-editor 覆盖暂停和恢复，Chrome 原生刷新提示点取消后原输入仍在。隔离库 `node tools/verify-mysql.cjs --campus --web --contract` 通过，管理端 74 项、移动端 71 项契约。未运行带 --web-browser 的全模块真实写入。
+- 备份至 %LOCALAPPDATA%/CampusGuard/backups/web-guard-20261229-174528，已重启本机 8080，21 个静态文件逐字节一致。排班测试员在 1440、390 宽实测保留暂停原因、返回与退出，未提交业务变更。旧标签页刷新生效。本轮后台未推送。下一步可复核其他编辑页的刷新保护。
+
 ### 12 月 29 日　小程序提交复核
 
 - 基于 `f056c26`，本次仅提交小程序界面、交互预览、文档及回归。重建预览后 164 项 Node 测试通过，工单流程通过 320、375、430 三档宽度。暂存版本使用空的 phone-local.js 代替本机联调配置，源码检查通过。微信端仍需复核设置弹窗点击、键盘避让与列表滚动。
+
+### 12 月 29 日　Web 统计概览与操作记录界面
+
+- [视觉规范](docs/29-Web管理端视觉与动效规范.md#统计概览实装)与 [管理端回归](admin-web/README.md#回归)已更新。两页共用快捷日期。统计用三张 SVG 比率卡联动九项计数和明细，组内可切换数量与占比。空分母显示「—」，数据变化时锁定旧指标和导出并定位到重新统计。操作记录支持键盘选中、详情前后切换、状态对照和返回原查询。沿用原接口、权限和统计口径，无新依赖。
+- 管理端构建、Maven 打包、check-statistics-audit 及上一轮十组管理端浏览器脚本通过。模拟数据验证 320、390、760、850、1024、1440 六种宽度、导出冲突、空分母、撤权与失败恢复。预览见 .vendor/insights-overview-1440.png、insights-statistics-390.png 和 insights-audit-1440.png。
+- 原运行包备份至 %LOCALAPPDATA%/CampusGuard/backups/web-insights-20261229-155714。已更新本机 8080，21 个静态文件与构建逐字节匹配。admin 实测四种宽度、比率联动、窄屏返回、记录键盘选择和退出。未写业务数据，未在开发库执行 Excel 导出，未重跑隔离库全流程，未推送。下一步可做管理端整体视觉验收与隔离库联调。
+
+### 12 月 29 日　Web 上报受理与工单管理
+
+- [视觉规范](docs/29-Web管理端视觉与动效规范.md#上报受理实装)和 [管理端说明](admin-web/README.md)已更新。两页统一了筛选与列表选中样式。窄屏选中后可从详情返回原行。处理记录按接口顺序展示事件、操作人、时间和原因。派单可选 2、24、72 小时后或手动指定北京时间，转派继续保留期限和优先级。
+- EvidenceViewer 共用于上报、工单、复查和合并材料。大图可用按钮或左右键在同一组内切换。复查重新核验权限和内容版本，工单按需读图并释放链接。接口和数据库无变化。
+- 管理端构建与 Maven 打包通过。check-web-intake、check-web-dispatch、check-week-layout、check-plan-editor、check-standards、check-catalog、check-web-access、check-web-session、check-people 和离线样稿 check-web-review 通过。模拟照片覆盖翻页、丢弃迟到响应、撤权、失败重试和链接释放。截图在 .vendor/intake-queue-1440.png、dispatch-events-1440.png、dispatch-events-390.png。未重跑隔离数据库写入全流程。
+- 原运行包备份至 %LOCALAPPDATA%/CampusGuard/backups/web-cases-20261229-154218。本机 8080 已更新，19 个静态文件与构建逐字节匹配。用 admin 检查上报详情、工单时间线、四种窗口宽度、窄屏返回与退出。未提交实际业务操作，未推送。下一轮可统一统计概览与操作记录的筛选和明细。
+
+### 12 月 29 日　Web 巡检计划、检查标准与路线
+
+- [计划与标准实装](docs/29-Web管理端视觉与动效规范.md#巡检计划实装)和 [管理端说明](admin-web/README.md)已更新。计划编辑分区，手选点位支持上下调序。顶部班次入口可从计划返回，切换模块或放弃已改计划先确认。发布前可展开开始日并核对重叠班次。检查项与路线版本对比区分新增、移除、修改和调序。接口和库表不变。
+- Web 构建、Maven 打包以及 check-plan-editor、check-standards、check-catalog、check-week-layout、check-web-access、check-web-session、check-people 全通过。模拟覆盖跨夜、未保存提醒、站点与检查项排序、草稿响应丢失后同请求编号重试、版本核对及返回修改。模拟截图在 .vendor 下的 plan-manual-1440.png、publish-review-1440.png、standards-large-1440.png 和 standards-compare.png。本轮未重新运行隔离库全流程。
+- 备份 %LOCALAPPDATA%/CampusGuard/backups/web-plans-20261229-153202，已更新本机 8080，17 个静态文件与构建一致。实际 admin 登录验证计划离开与返回、标准目录和路线编辑，均未保存或发布，已退出。未推送。下一轮可继续优化上报受理与工单调度的列表、证据和操作区。
+
+### 12 月 29 日　Web 巡检班次与区域点位
+
+- [视觉规范](docs/29-Web管理端视觉与动效规范.md#巡检班次实装)和 [管理端说明](admin-web/README.md)已更新。周历、列表和班次详情统一状态与进度展示。点位页改为按需加载，新增本地目录搜索，匹配楼层保留上级。窄屏点击点位可聚焦详情并返回原行。未改 API、库表及权限。
+- Web 构建与 Maven 打包通过。check-week-layout 在 320 至 1440 的七种宽度通过。check-catalog 用 1001 个模拟点位核对目录搜索、分页、返回焦点、换码、打印样式和版本校验。check-web-access、check-web-session、check-people 均通过。模拟截图见 .vendor/web-week-fixture-1440.png、catalog-list-1440.png、catalog-label-print.png。未连接物理打印机，未重跑隔离库全流程。
+- 旧包已备份至 %LOCALAPPDATA%/CampusGuard/backups/web-week-20261229-152054。本机 8080 已更新，17 个静态文件逐字节匹配，用 admin 验证班次视图切换、区域搜索、390 宽点位返回、人员页切换和退出。未写入真实巡检或点位数据。未推送，旧标签页需刷新。下一轮可继续检查计划编辑和标准与路线。
+
+### 12 月 29 日　Web 导航、人员档案与授权编辑
+
+- [人员与授权实装](docs/29-Web管理端视觉与动效规范.md#人员与授权实装)更新导航图标与窄屏布局，名单内独立滚动与固定分页。档案、编辑、预览分开呈现。选择管理员时显示范围说明，变更预览区分新增、移除与失效。接口、岗位规则与数据库保持原样。
+- Web 构建、Maven 打包、check-web-access、check-web-session、check-people 通过。模拟名单检查了第十行选择、跨辖区任命预览、查询区对齐、授权行间距和 1440、1024、390、320 宽布局。可在 .vendor 下查看 people-profile、people-editor、appoint-preview 三组模拟截图。此次未重跑隔离数据库全流程。
+- 运行包备份在 %LOCALAPPDATA%/CampusGuard/backups/web-people-20261229-151130。已重启本机 8080，15 个静态文件逐字节匹配。admin 登录后从班次、点位、工单切入人员页共 4 次，列表和详情均返回 200，选中姓名与档案一致，已退出。未对实际人员保存授权。未推送。已打开的标签页需刷新。下一轮可继续统一班次与点位工作区。
+
+### 12 月 29 日　Web 登录页与导航
+
+- [登录与导航](docs/29-Web管理端视觉与动效规范.md#管理端登录与模块导航)使用原创 SVG 校园示意图、黑色盾牌和响应式表单。人员与授权随入口加载，导航保留当前模块位置，其他异步页增加加载和失败提示。
+- 原环境用 admin 重新登录后未复现用户反馈的无响应。已在隔离预览模拟模块下载失败和人员接口中断，验证刷新提示、人员列表重试与切回人员页。check-web-access（1440、1024、390、320）、check-web-session、check-people、Web 构建和 Maven 打包通过。
+- 原运行包备份在 %LOCALAPPDATA%/CampusGuard/backups/web-access-20261229-150046。已更新本机 8080，真实 admin 浏览器登录后从班次、点位、工单切回人员页共 4 次，列表和详情均为 200，退出成功。未改变权限和业务数据。旧标签页需刷新。若复发，记录原页面、账号类型、地址和网络失败状态，勿记录令牌。未推送。
+
+### 12 月 29 日　学号换岗与区域管理员任免
+
+- [操作说明](admin-web/README.md#区域管理员任免)。Web admin 可调整区域管理员，campus-people 只改普通岗位。学号账号单岗多辖区，换岗更新凭据版本。学号换岗或管理权限变化会结束原移动会话。校区管理员、自身、Web 账号和跨辖区档案受保护。
+- Web 与后端构建、check-people、隔离库 `node tools/verify-mysql.cjs --campus --web --contract` 通过，覆盖换岗、升降级、撤权、旧会话、重试和审计，管理端 74 项及移动端 71 项响应契约通过。
+- 本机已备份至 %LOCALAPPDATA%/CampusGuard/backups/appoint-20261229-142853，应用 SQL 30、31 并重启。用两个 Web 账号登录核对授权与预览，未保存真实变更，前后人员岗位辖区一致。更新前打开的后台需刷新并重新登录。未推送。
 
 ### 12 月 29 日　小程序登录界面
 

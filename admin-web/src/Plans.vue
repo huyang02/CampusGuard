@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed,onMounted,onUnmounted,ref,shallowRef,watch} from 'vue'
-import {ElButton} from 'element-plus'
+import {ElButton,ElIcon} from 'element-plus'
+import {Calendar,Refresh,Plus,ArrowLeft} from '@element-plus/icons-vue'
 import {api,request,type Area,type User,type Task} from './api'
 import PlanEditor from './PlanEditor.vue'
 import StopAction from './StopAction.vue'
@@ -19,6 +20,10 @@ const routeName=ref('')
 const owner=ref(''),area=ref(''),from=ref(''),to=ref('')
 const error=ref(''),notice=ref('')
 const busy=ref(false),editing=ref<'new'|'edit'>(),working=ref(false)
+const editor=ref<InstanceType<typeof PlanEditor>>()
+const stop=ref<InstanceType<typeof StopAction>>()
+function cancel(){return !working.value&&(!editor.value||editor.value.cancel())&&(!stop.value||stop.value.cancel())}
+defineExpose({cancel})
 const preparing=ref<'new'|'edit'>()
 const preview=ref<Slot[]>(),receipt=ref<Task[]>([])
 const life=new AbortController()
@@ -81,7 +86,7 @@ async function load(id?:string){
   }finally{busy.value=false}
 }
 async function openEditor(mode:'new'|'edit'){
-  if(working.value||busy.value)return
+  if(busy.value||!cancel())return
   preparing.value=mode
   working.value=true
   preview.value=undefined
@@ -109,6 +114,17 @@ function choose(id?:string){
   receipt.value=[]
   notice.value=''
   void select(id)
+}
+function filterArea(event:Event){
+  const field=event.target as HTMLSelectElement
+  if(!cancel()){field.value=area.value;return}
+  area.value=field.value
+  choose(visible.value[0]?.id)
+}
+function refresh(){
+  if(!cancel())return
+  notice.value=''
+  void load(selected.value?.id)
 }
 function created(id:string){
   if(editing.value==='new')area.value=''
@@ -162,36 +178,43 @@ onUnmounted(()=>{life.abort();reading?.abort()})
 <template>
 <main class="shell planning">
   <div class="titlebar">
-    <div><h1>巡检计划</h1><p>按北京时间的班次开始日排班</p></div>
+    <div><h1>巡检计划</h1><p class="scope"><ElIcon aria-hidden="true"><Calendar/></ElIcon>按北京时间的班次开始日排班</p></div>
     <div v-if="!editing" class="actions">
-      <ElButton :disabled="working" @click="emit('view')">返回班次</ElButton>
-      <ElButton :disabled="working||busy" @click="notice='';load(selected?.id)">刷新</ElButton>
-      <ElButton v-if="can('create')" :disabled="working||busy||!areas.length" :loading="preparing==='new'" type="primary" @click="openEditor('new')">新建计划</ElButton>
+      <ElButton :icon="ArrowLeft" :disabled="working" @click="cancel()&&emit('view')">返回班次</ElButton>
+      <ElButton :icon="Refresh" :disabled="working||busy" @click="refresh">刷新</ElButton>
+      <ElButton :icon="Plus" v-if="can('create')" :disabled="working||busy||!areas.length" :loading="preparing==='new'" type="primary" @click="openEditor('new')">新建计划</ElButton>
     </div>
   </div>
-  <PlanEditor v-if="editing && catalog" :catalog="catalog" :draft="editing==='edit'?selected:undefined" :route-name="routeName"
+  <PlanEditor ref="editor" v-if="editing && catalog" :catalog="catalog" :draft="editing==='edit'?selected:undefined" :route-name="routeName"
     @created="created" @close="closeEditor" @expired="emit('expired',$event)"/>
   <template v-else>
     <p v-if="notice" class="result" role="status">{{notice}}</p>
     <p v-if="error" class="error" role="alert">{{error}}</p>
     <div class="plans-body">
-      <section class="panel plan-list">
-        <label>计划区域<select v-model="area" :disabled="working||busy" @change="choose(visible[0]?.id)">
+      <section class="panel plan-list" aria-label="计划列表">
+        <label>计划区域<select :value="area" :disabled="working||busy" @change="filterArea">
           <option value="">全部授权区域</option>
           <option v-for="a in areas" :value="a.id" :key="a.id">{{a.name}}</option>
         </select></label>
         <p v-if="!busy&&!visible.length" class="notice">该范围暂无计划</p>
-        <button v-for="p in visible" :key="p.id" :disabled="working||busy" :aria-pressed="p.id===selected?.id" @click="choose(p.id)">
+        <button v-for="p in visible" :key="p.id" :disabled="working||busy" :aria-pressed="p.id===selected?.id" @click="cancel()&&choose(p.id)">
           <span class="badge" :class="p.status">{{names[p.status]}}</span>
           <b>{{p.shiftKey}}</b><small>{{label(p.areaId)}} · #{{p.id}}</small>
           <small>{{period(p)}} · {{p.pointCount}} 个点位</small>
         </button>
       </section>
-      <section class="panel plan-info">
+      <section class="panel plan-info" aria-label="计划详情">
         <p v-if="busy" class="notice">正在读取计划…</p>
         <template v-else-if="selected">
-          <h2>{{selected.shiftKey}} · #{{selected.id}}</h2>
-          <p>{{label(selected.areaId)}}　{{owner}}　{{period(selected)}}</p>
+          <div class="plan-heading">
+            <h2>{{selected.shiftKey}} · #{{selected.id}}</h2>
+            <span class="badge" :class="selected.status">{{names[selected.status]}}</span>
+          </div>
+          <dl class="plan-summary">
+            <div><dt>巡检区域</dt><dd>{{label(selected.areaId)}}</dd></div>
+            <div><dt>巡检员</dt><dd>{{owner}}</dd></div>
+            <div><dt>执行时段</dt><dd>{{period(selected)}}</dd></div>
+          </dl>
           <p>{{describe(selected.schedule)}}</p>
           <h3>{{selected.routeId?routeName+' · v'+selected.routeVersion:'指定点位'}}</h3>
           <ol><li v-for="p in selected.points" :key="p.seq">{{point(p.pointId)}} · 模板版本 #{{p.templateVersionId}}</li></ol>
@@ -204,21 +227,27 @@ onUnmounted(()=>{life.abort();reading?.abort()})
             </div>
             <p v-if="!days.length" class="error">选择有效期内含执行日的区间，最多 31 天</p>
             <template v-else>
-              <p>匹配 {{days.length}} 个开始日　{{days.join('、')}}</p>
+              <details class="publish-days" :open="days.length<=4">
+                <summary>匹配 {{days.length}} 个开始日</summary>
+                <div><time v-for="day in days" :key="day" :datetime="day">{{day}}</time></div>
+              </details>
               <template v-if="preview">
-                <p v-if="preview.length" class="error">负责人已有重叠班次 {{preview.map(t=>'#'+t.id).join('、')}}，请核对后决定是否继续。</p>
+                <p v-if="preview.length" class="error" role="alert">负责人已有重叠班次 {{preview.map(t=>'#'+t.id).join('、')}}，请核对后决定是否继续。</p>
                 <p>已有班次将沿用原编号，已取消班次不会恢复。发布后计划启用，有效期内按日自动补发。</p>
-                <ElButton type="primary" :loading="working" @click="publish">确认发布</ElButton>
+                <div class="publish-actions">
+                  <ElButton :disabled="working" @click="preview=undefined">返回修改</ElButton>
+                  <ElButton type="primary" :loading="working" :disabled="stop?.editing" @click="publish">确认发布</ElButton>
+                </div>
               </template>
-              <ElButton v-else type="primary" :disabled="working" :loading="working&&!preparing" @click="check">核对发布</ElButton>
+              <ElButton v-else type="primary" :disabled="working||stop?.editing" :loading="working&&!preparing&&!stop?.editing" @click="check">核对发布</ElButton>
             </template>
           </section>
           <div v-if="receipt.length" class="actions">
-            <ElButton v-for="t in receipt" :key="t.id" @click="emit('view',t)">{{t.serviceDate}} · {{state[t.status]}} #{{t.id}}</ElButton>
+            <ElButton v-for="t in receipt" :key="t.id" @click="cancel()&&emit('view',t)">{{t.serviceDate}} · {{state[t.status]}} #{{t.id}}</ElButton>
           </div>
-          <StopAction v-if="can('publish')&&selected.status==='paused'" :key="'resume:'+selected.id+':'+selected.version" :id="selected.id"
+          <StopAction ref="stop" v-if="can('publish')&&selected.status==='paused'" :key="'resume:'+selected.id+':'+selected.version" :id="selected.id"
             :version="selected.version" kind="resume" :ended="bounds[1]<today()" :disabled="working" @done="resumed" @busy="working=$event" @expired="emit('expired',$event)"/>
-          <StopAction v-if="can('pause')&&selected.status==='active'" :key="selected.id+':'+selected.version" :id="selected.id"
+          <StopAction ref="stop" v-if="can('pause')&&selected.status==='active'" :key="selected.id+':'+selected.version" :id="selected.id"
             :version="selected.version" kind="plan" :disabled="working" @done="paused" @busy="working=$event" @expired="emit('expired',$event)"/>
         </template>
         <p v-else class="notice">选择一份计划查看点位与发布状态</p>

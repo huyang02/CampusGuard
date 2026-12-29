@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import {computed,ref,shallowRef,onMounted,onUnmounted,nextTick} from 'vue'
+import {computed,ref,shallowRef,onMounted,onUnmounted,nextTick,watch} from 'vue'
 import {ElButton,ElInput,ElIcon,ElPagination} from 'element-plus'
 import 'element-plus/es/components/pagination/style/css'
-import {OfficeBuilding,Location,Search,Refresh,Printer} from '@element-plus/icons-vue'
+import {OfficeBuilding,Location,Search,Refresh,Printer,MapLocation} from '@element-plus/icons-vue'
 import {request,HttpError,type Area,type User,type Page} from './api'
 import {all,mutation,problem} from './planning'
 
@@ -37,6 +37,24 @@ const hierarchy=computed(()=>{
   return tree
 })
 const index=computed(()=>new Map(hierarchy.value.map(n=>[n.item.id,n])))
+const regionSearch=ref('')
+const regionList=ref<HTMLElement>(),info=ref<HTMLElement>()
+watch(regionSearch,()=>{if(regionList.value)regionList.value.scrollTop=0})
+const visibleAreas=computed(()=>{
+  const term=regionSearch.value.trim().toLowerCase()
+  if(!term)return hierarchy.value
+  // Keep the ancestors of matching floors so repeated names remain distinguishable.
+  const matches=new Set<string>()
+  for(const node of hierarchy.value){
+    if(!node.path.toLowerCase().includes(term)&&!node.item.code.toLowerCase().includes(term))continue
+    let parent:Region|undefined=node.item
+    while(parent&&!matches.has(parent.id)){
+      matches.add(parent.id)
+      parent=parent.parentId?index.value.get(parent.parentId)?.item:undefined
+    }
+  }
+  return hierarchy.value.filter(n=>matches.has(n.item.id))
+})
 function path(id:string){return index.value.get(id)?.path||'#'+id}
 const selected=computed(()=>points.value.find(p=>p.id===pointId.value)||points.value[0])
 const titles={area:'新增区域',areaName:'区域改名',point:'新增点位',rename:'修改点位名称',location:'标定位置',disable:'停用点位',enable:'重新启用',reissue:'换发新码',label:'当前标签'}
@@ -134,7 +152,19 @@ function filterPoints(delay=false){
   if(delay)timer=setTimeout(()=>void load(),220)
   else void load()
 }
+async function showPoint(id:string){
+  pointId.value=id
+  notice.value=''
+  if(!matchMedia('(max-width:1120px)').matches)return
+  await nextTick()
+  info.value?.focus({preventScroll:true})
+  info.value?.scrollIntoView({block:'nearest'})
+}
+function backToPoint(){
+  list.value?.querySelector<HTMLElement>('button[aria-pressed=true]')?.focus()
+}
 function choose(id:string){
+  if(!id)regionSearch.value=''
   regionId.value=id
   query.value=''
   filter.value='all'
@@ -237,7 +267,7 @@ async function submit(){
     notice.value=key==='reissue'?'已换发第 '+result.qrVersion+' 版，请打印并替换现场旧标签':titles[key]+'成功'
     points.value=[]
     total.value=0
-    if(isAreaMode(key))areas.value=[]
+    if(isAreaMode(key)){areas.value=[];regionSearch.value=''}
     const loaded=await load(1,isAreaMode(key))
     if(loaded&&(key==='point'||key==='reissue')&&selected.value?.id===pointId.value)await begin('label')
   }catch(e){fail(e)}
@@ -251,7 +281,7 @@ onUnmounted(()=>{clearTimeout(timer);listing?.abort();preview?.abort();controlle
 <template>
 <main class="shell catalog">
   <div class="titlebar">
-    <div><h1>区域与点位</h1><p>{{user.grants.map(g=>g.areaName).join('、')}}</p></div>
+    <div><h1>区域与点位</h1><p v-if="user.grants.length" class="scope"><ElIcon aria-hidden="true"><Location/></ElIcon>{{user.grants.map(g=>g.areaName).join('、')}}</p></div>
     <ElButton :icon="Refresh" :loading="busy" @click="notice='';load(page,true)">刷新</ElButton>
   </div>
   <p v-if="notice" class="result" role="status">{{notice}}</p>
@@ -262,22 +292,27 @@ onUnmounted(()=>{clearTimeout(timer);listing?.abort();preview?.abort();controlle
   <div class="layout">
     <section class="panel tree" aria-label="区域目录">
       <div class="bar"><h2>区域目录</h2><span>{{areas.length}} 个区域</span></div>
-      <div class="nodes">
-        <button :disabled="treeBusy||!areas.length" @click="choose('')" :aria-pressed="!region">全部辖区</button>
-        <button v-for="n in hierarchy" :key="n.item.id" :disabled="treeBusy" @click="choose(n.item.id)" :aria-pressed="regionId===n.item.id"
+      <div class="filters">
+        <ElInput v-model="regionSearch" aria-label="搜索区域" placeholder="区域名称或编码" :prefix-icon="Search" clearable maxlength="100" :disabled="treeBusy||!areas.length"/>
+      </div>
+      <div class="nodes" ref="regionList">
+        <button :disabled="treeBusy||!areas.length" @click="choose('')" :aria-pressed="!region"><ElIcon aria-hidden="true"><MapLocation/></ElIcon>全部辖区</button>
+        <button v-for="n in visibleAreas" :key="n.item.id" :disabled="treeBusy" @click="choose(n.item.id)" :aria-pressed="regionId===n.item.id"
           :style="{paddingLeft:16+18*n.depth+'px'}">
-          <ElIcon v-if="n.item.type!=='floor'"><OfficeBuilding/></ElIcon>{{n.item.name}}
+          <ElIcon aria-hidden="true" v-if="n.item.type!=='floor'"><MapLocation v-if="n.item.type==='campus'"/><OfficeBuilding v-else/></ElIcon>
+          <i v-else class="branch" aria-hidden="true"/>{{n.item.name}}
         </button>
+        <p v-if="regionSearch.trim()&&!visibleAreas.length" class="tip" role="status">没有匹配的区域</p>
       </div>
       <div v-if="region" class="maintenance" :inert="busy||!!retry">
-        <small>{{region.code}} · {{region.name}}</small>
+        <small>已选 {{path(region.id)}} · {{region.code}}</small>
         <div class="actions">
           <ElButton v-if="can('area:edit')" @click="begin('areaName')">区域改名</ElButton>
           <ElButton v-if="can('area:edit')&&region.type!=='floor'" type="primary" @click="begin('area')">{{region.type==='campus'?'新增楼栋':'新增楼层'}}</ElButton>
           <ElButton v-if="can('point:edit')&&can('point:print')&&region.type==='floor'" type="primary" @click="begin('point')">新增点位</ElButton>
         </div>
       </div>
-      <p v-else class="tip">选择楼栋可新增楼层，选择楼层可新增点位。</p>
+      <p v-else class="tip"><template v-if="can('area:edit')">选择楼栋可新增楼层。</template><template v-if="can('point:edit')&&can('point:print')">选择楼层可新增点位。</template><template v-else>按区域查看巡检点位。</template></p>
     </section>
     <section class="panel directory" aria-label="点位列表">
       <div class="bar"><h2>巡检点位</h2><span aria-live="polite">{{busy?'读取中…':retry&&!points.length?'读取失败':'共 '+total+' 处'}}</span></div>
@@ -287,34 +322,39 @@ onUnmounted(()=>{clearTimeout(timer);listing?.abort();preview?.abort();controlle
         <select v-model="filter" aria-label="点位状态" :disabled="treeBusy||!areas.length" @change="filterPoints()"><option value="all">全部状态</option><option value="on">启用中</option><option value="off">已停用</option></select>
       </div>
       <div ref="list" class="nodes" :aria-busy="busy">
-        <button v-for="p in points" :key="p.id" :disabled="busy" :aria-pressed="selected?.id===p.id" @click="pointId=p.id;notice=''">
+        <button v-for="p in points" :key="p.id" :disabled="busy" :aria-pressed="selected?.id===p.id" @click="showPoint(p.id)">
+          <span class="pin" aria-hidden="true"><ElIcon><Location/></ElIcon></span>
+          <span><strong>{{p.name}}</strong><small>{{path(p.areaId)}} · {{p.code}}</small></span>
           <span class="badge" :class="{completed:p.enabled}">{{p.enabled?'启用中':'已停用'}}</span>
-          <strong>{{p.name}}</strong><small>{{path(p.areaId)}} · {{p.code}}</small>
         </button>
       </div>
       <p class="tip" v-if="!busy&&!error&&!points.length">当前范围没有匹配点位</p>
       <ElPagination v-if="total>size" layout="prev, pager, next" size="small" :pager-count="5" :disabled="busy"
         :total="total" :page-size="size" :current-page="page" @current-change="(n:number)=>load(n)"/>
     </section>
-    <section class="panel info" aria-label="点位详情" :inert="busy||!!retry">
+    <section class="panel info" ref="info" tabindex="-1" aria-label="点位详情" :inert="busy||!!retry">
       <template v-if="selected">
-        <small><ElIcon><Location/></ElIcon> {{path(selected.areaId)}}</small>
-        <h2>{{selected.name}}</h2>
+        <ElButton class="back" text @click="backToPoint">返回点位列表</ElButton>
+        <div class="identity" :key="selected.id">
+          <span class="pin" aria-hidden="true"><ElIcon><Location/></ElIcon></span>
+          <div><h2>{{selected.name}}</h2><small>{{path(selected.areaId)}}</small></div>
+          <span class="badge" :class="{completed:selected.enabled}">{{selected.enabled?'启用中':'已停用'}}</span>
+        </div>
         <dl>
           <dt>点位编码</dt><dd>{{selected.code}}</dd>
           <dt>二维码</dt><dd>{{selected.enabled?'第 '+selected.qrVersion+' 版':'已失效'}}</dd>
           <dt>辅助定位</dt><dd>{{selected.latitude!=null?selected.latitude+'，'+selected.longitude:'未标定'}}</dd>
         </dl>
-        <div class="actions">
-          <ElButton v-if="can('point:print')&&selected.enabled" type="primary" :icon="Printer" @click="begin('label')">查看与打印</ElButton>
-          <ElButton v-if="can('point:print')&&can('point:reissue')&&selected.enabled" @click="begin('reissue')">换发新码</ElButton>
+        <div v-if="can('point:print')&&selected.enabled" class="actions">
+          <ElButton type="primary" :icon="Printer" @click="begin('label')">查看与打印</ElButton>
+          <ElButton v-if="can('point:reissue')" @click="begin('reissue')">换发新码</ElButton>
         </div>
-        <div v-if="can('point:edit')" class="actions">
+        <p v-if="can('point:print')&&selected.enabled" class="tip">补打沿用当前版本。<template v-if="can('point:reissue')">标签遗失或泄露时请换发新码，并回收旧标签。</template></p>
+        <div v-if="can('point:edit')" class="actions manage">
           <ElButton @click="begin('rename')">修改名称</ElButton>
           <ElButton @click="begin('location')">标定位置</ElButton>
-          <ElButton text @click="begin(selected.enabled?'disable':'enable')">{{selected.enabled?'停用点位':'重新启用'}}</ElButton>
+          <ElButton text :type="selected.enabled?'danger':'primary'" @click="begin(selected.enabled?'disable':'enable')">{{selected.enabled?'停用点位':'重新启用'}}</ElButton>
         </div>
-        <p class="tip">补打沿用当前版本。标签遗失或泄露时请换发新码，并回收旧标签。</p>
       </template>
       <p v-else>选择点位查看位置和标签。</p>
     </section>
@@ -353,7 +393,7 @@ onUnmounted(()=>{clearTimeout(timer);listing?.abort();preview?.abort();controlle
         <ElButton :disabled="saving" @click="close">{{mode==='label'?'关闭':'取消'}}</ElButton>
         <ElButton v-if="error&&(mode==='label'||(mode==='disable'&&!impact))" @click="readDialog()">重试读取</ElButton>
         <ElButton v-if="mode==='label'" type="primary" :loading="reading" :disabled="!image" @click="readDialog(true)">打印标签</ElButton>
-        <ElButton v-else type="primary" native-type="submit" :loading="saving" :disabled="mode==='disable'&&blocked">{{mode==='reissue'?'确认换发':mode==='disable'?'确认停用':'确认保存'}}</ElButton>
+        <ElButton v-else :type="mode==='disable'?'danger':'primary'" native-type="submit" :loading="saving" :disabled="mode==='disable'&&blocked">{{mode==='reissue'?'确认换发':mode==='disable'?'确认停用':'确认保存'}}</ElButton>
       </div>
     </form>
   </dialog>
@@ -361,49 +401,102 @@ onUnmounted(()=>{clearTimeout(timer);listing?.abort();preview?.abort();controlle
 </template>
 
 <style scoped>
-.layout{display:grid;grid-template-columns:24% minmax(0,1fr) 32%;gap:16px;align-items:start}
+.catalog{--teal:#086553;--mint:#e3f3ed}
+.catalog .titlebar{gap:10px;flex-wrap:wrap;margin-bottom:24px;overflow-wrap:anywhere}
+.scope{font-size:13px;margin:3px 0 0}
+.scope .el-icon{flex-shrink:0}
+.layout{display:grid;grid-template-columns:minmax(240px,23%) minmax(0,1fr) minmax(334px,32%);gap:18px;align-items:start}
 .panel{overflow:hidden;overflow-wrap:anywhere}
-.bar{padding:18px}
-.nodes{max-height:55vh;overflow:auto}
-.nodes button{display:block;width:100%;border:0;text-align:left;background:white;color:inherit;font:inherit;padding:13px 16px;cursor:pointer;overflow-wrap:anywhere;transition:background .16s}
+.bar{padding:20px 20px 14px}
+.bar h2{font-size:17px}
+.bar span{font-size:13px}
+.nodes{max-height:clamp(300px,calc(100dvh - 408px),680px);overflow:auto;scrollbar-width:thin;scrollbar-color:#d6dee1 transparent}
+.nodes button{display:flex;align-items:center;gap:10px;width:100%;border:0;text-align:left;background:white;color:inherit;font:inherit;padding:12px 16px;cursor:pointer;overflow-wrap:anywhere;transition:background-color .16s,box-shadow .16s}
 .nodes button:hover{background:#f6f8fa}
-.nodes button[aria-pressed=true]{background:#edf2f6;box-shadow:inset 4px 0 #232832}
-.tree .el-icon{margin-right:6px}
-.directory .nodes button,.maintenance,.el-pagination{border-top:1px solid var(--line)}
-.el-pagination{padding:12px 0;justify-content:center}
-.badge{float:right}
-.tip,.maintenance{padding:16px;color:var(--sub);font-size:13px}
-.filters{display:flex;padding:0 16px 16px;gap:8px}
-.filters .el-input{min-width:0;flex:1}
-select,input:not([type=checkbox]){border:1px solid #ccd1d7;border-radius:9px;background:white;color:inherit;font:inherit;padding:6px}
-.info{padding:20px}
-.info h2{font-size:22px;margin:5px 0}
-.info .tip{padding:18px 0 0}
-dl{display:grid;grid-template-columns:auto 1fr;gap:12px;padding:16px 0;border-block:1px solid var(--line)}
+.nodes button:focus-visible{outline-offset:-4px}
+.nodes button[aria-pressed=true]{background:#edf7f3;box-shadow:inset 3px 0 var(--teal)}
+.tree .nodes button[aria-pressed=true]{font-weight:600;color:var(--teal)}
+.tree .el-icon{font-size:16px;flex-shrink:0}
+.tree .branch{width:10px;height:10px;flex-shrink:0;border-left:1px solid #bbc4cd;border-bottom:1px solid #bbc4cd;border-radius:0 0 0 4px;margin:-4px 3px 0}
+.directory .nodes button,.identity{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center}
+.directory .nodes button{padding:15px 20px}
+.directory .nodes button strong{font-size:15px}
+.directory .nodes button small{margin-top:2px}
+.pin{display:grid;place-items:center;background:#f0f3f6;color:#586576;font-size:19px;border-radius:12px;width:37px;height:37px;transition:background-color .16s,color .16s}
+.nodes button[aria-pressed=true] .pin,.identity .pin{background:var(--teal);color:white}
+.badge{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.badge::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor}
+.maintenance,.el-pagination,.nodes{border-top:1px solid var(--line)}
+.el-pagination{padding:13px 0;justify-content:center}
+.tip,.maintenance{padding:16px 20px;color:var(--sub);font-size:13px}
+.maintenance small{margin:0}
+.filters{display:flex;padding:0 18px 16px;gap:8px}
+.filters .el-input{min-width:0;flex:1;height:37px}
+.filters :deep(.el-input__wrapper){border-radius:11px}
+select,input:not([type=checkbox]){border:1px solid #d7dce2;border-radius:11px;background:white;color:inherit;font:inherit;padding:7px}
+select{cursor:pointer}
+.info{padding:23px;scroll-margin-block:12px}
+.info .back{display:none}
+.identity{animation:point-in .18s ease-out}
+.identity .pin{width:45px;height:45px;font-size:23px;border-radius:15px}
+.info h2{font-size:21px;line-height:1.35}
+.info .tip{padding:12px 0 0}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;background:#f6f8fa;border-radius:14px;padding:16px;margin:20px 0}
 dt{color:var(--sub)}
 dd{text-align:right;margin:0}
 .actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px}
+.catalog .el-button{height:37px;border-radius:11px;padding-inline:13px}
 .actions .el-button+.el-button{margin-left:0}
-dialog{border:0;color:inherit;padding:24px;width:min(440px,94%);border-radius:20px;overflow-wrap:anywhere}
-dialog::backdrop{background:#14192355}
+.manage{border-top:1px solid var(--line);padding-top:16px;margin-top:20px}
+.manage .el-button{padding-inline:10px}
+.manage .el-button--danger{color:#aa371d}
+dialog{border:1px solid #fff;color:inherit;padding:26px;width:min(440px,94%);border-radius:22px;overflow-wrap:anywhere;box-shadow:0 18px 72px #0a182a22}
+dialog[open]{animation:point-in .18s ease-out}
+@keyframes point-in{from{opacity:0;transform:translateY(4px)}}
+dialog::backdrop{background:#14192352;backdrop-filter:blur(5px)}
 dialog p{margin:10px 0}
 dialog .actions{justify-content:flex-end;margin-top:20px}
 fieldset{padding:0;border:0;min-width:0;margin:0}
 label{display:block;margin-top:12px}
 input:not([type=checkbox]){display:block;width:100%;margin-top:6px;padding:9px}
-.ticket{text-align:center;margin:16px auto}
+.ticket{text-align:center;margin:16px auto;padding:16px;border:1px solid var(--line);border-radius:15px}
+.ticket p{margin:0 0 6px;font-size:13px}
 .ticket h3{margin:0 0 8px;font-size:20px}
 .ticket img{width:220px;max-width:100%;display:block;margin:auto}
-.warn{color:#9b441d}
+.warn{color:#9b441d;background:#fff4eb;padding:12px 14px;border-radius:12px}
 .result{background:#e1f4e9;color:#11603a;padding:12px;border-radius:12px;margin-bottom:12px}
-@media(max-width:1120px){.layout{grid-template-columns:minmax(245px,32%) 1fr}.info{grid-column:2}.tree{grid-row:span 2}.directory .nodes{max-height:34vh}}
-@media(max-width:740px){.layout{display:block}.panel{margin-top:12px}.tree .nodes{max-height:185px}.info{padding:16px}}
-@media(prefers-reduced-motion:reduce){.nodes button{transition:none}}
+@media(max-width:1220px){
+  .layout{gap:12px}
+  .info,.maintenance{padding:16px}
+  .directory .nodes button{padding-inline:14px}
+}
+@media(max-width:1120px){
+  .layout{grid-template-columns:minmax(245px,32%) minmax(0,1fr)}
+  .info{grid-column:2}
+  .info .back{display:inline-flex;margin-bottom:12px;padding:6px 0;height:auto;color:var(--teal)}
+  .tree{grid-row:span 2}
+  .directory .nodes{max-height:34vh}
+}
+@media(max-width:740px){
+  .layout{display:block}
+  .catalog .titlebar{margin-bottom:14px}
+  .catalog h1{font-size:23px}
+  .panel{margin-top:12px}
+  .tree .nodes{max-height:166px}
+  .tree .nodes button{padding-block:10px}
+  .bar{padding:14px}
+  .filters{padding:0 14px 12px}
+  .directory .nodes button,.identity{gap:8px}
+  .identity .pin{width:36px;height:36px}
+  .directory .nodes button{padding:11px 13px}
+  .catalog .el-button{padding-inline:10px}
+  dialog{padding:18px}
+}
 @media print{
   :global(header),.layout,.titlebar,.result,.error,form>:not(.ticket){display:none!important}
-  dialog[open]{position:static;margin:0 auto;border:0;width:80mm;max-height:none;padding:0;overflow:visible}
-  dialog::backdrop{background:white}
-  .ticket{break-inside:avoid;color:black}
+  dialog[open]{position:static;margin:0 auto;border:0;width:80mm;max-height:none;padding:0;overflow:visible;animation:none;box-shadow:none}
+  dialog::backdrop{background:white;backdrop-filter:none}
+  .ticket{break-inside:avoid;color:black;border:0;padding:0}
   .ticket img{width:48mm}
 }
 </style>

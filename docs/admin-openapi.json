@@ -158,7 +158,8 @@
             "enum": [
               "student",
               "worker",
-              "inspector"
+              "inspector",
+                "admin"
             ]
           },
           "areaId": {
@@ -173,6 +174,7 @@
         ]
       },
       "GrantChange": {
+        "description": "普通岗位可换岗。学号账号只能有一个岗位，可以分配多个辖区。任免或调整区域管理员须有 campus:people:appoint，只能授予已审核人员楼栋或楼层管理权。学号换岗或管理授权变化后须重新登录。",
         "type": "object",
         "additionalProperties": false,
         "properties": {

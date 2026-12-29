@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import {computed,onMounted,onUnmounted,ref,shallowRef} from 'vue'
+import {computed,nextTick,onMounted,onUnmounted,ref,shallowRef} from 'vue'
 import {ElButton,ElIcon,ElInput} from 'element-plus'
-import {Refresh,Search,Close,Picture,ArrowRight,Location,MessageBox} from '@element-plus/icons-vue'
+import {Refresh,Search,Picture,ArrowRight,Location,MessageBox} from '@element-plus/icons-vue'
 import {request,HttpError,trackedFetch,type User,type Page} from './api'
 import {all,mutation} from './planning'
+import EvidenceViewer from './EvidenceViewer.vue'
+import './case-desk.css'
 import './intake.css'
 
 const props=defineProps<{user:User}>()
@@ -28,14 +30,23 @@ const action=ref<Action>(),reason=ref(''),chosen=ref(''),preview=ref(false)
 const order=computed(()=>orders.value.find(x=>x.id===chosen.value))
 const listing=ref(false),pending=ref(''),matching=ref(false),matchError=ref('')
 const searchError=ref(''),retryRead=shallowRef<()=>void>()
-const photos=ref<Record<string,string|null>>({}),viewer=ref<HTMLDialogElement>(),zoom=ref('')
+const photos=ref<Record<string,string|null>>({}),zoom=ref(-1)
+const zoomFile=computed(()=>report.value?.fileIds[zoom.value])
+const original=ref<HTMLElement>(),queue=ref<HTMLElement>()
+async function openReport(id:string){
+  await select(id)
+  if(!matchMedia('(max-width:800px)').matches||id!==report.value?.id)return
+  await nextTick()
+  original.value?.focus({preventScroll:true})
+  original.value?.scrollIntoView({block:'start'})
+}
+function backToQueue(){queue.value?.querySelector<HTMLElement>('button[aria-pressed=true]')?.focus()}
 const send=mutation(),size=8
 let ctrl=new AbortController()
 function clearReport(){
   ctrl.abort()
   ctrl=new AbortController()
-  viewer.value?.close()
-  zoom.value=''
+  zoom.value=-1
   Object.values(photos.value).forEach(url=>{if(url)URL.revokeObjectURL(url)})
   photos.value={}
   report.value=undefined
@@ -61,7 +72,6 @@ function fail(e:unknown){
 function broken(file:string,event:Event){
   const url=(event.target as HTMLImageElement).src
   if(photos.value[file]!==url)return
-  if(zoom.value===url)viewer.value?.close()
   URL.revokeObjectURL(url)
   photos.value[file]=''
 }
@@ -79,12 +89,7 @@ async function image(id:string,file:string,signal:AbortSignal){
     if(!signal.aborted)photos.value[file]=URL.createObjectURL(blob)
   }catch{if(!signal.aborted)photos.value[file]=''}
 }
-function openImage(file:string){
-  const url=photos.value[file]
-  if(!url)return
-  zoom.value=url
-  viewer.value?.showModal()
-}
+
 function cancel(){
   return !saving.value&&(!(preview.value||reason.value||chosen.value)||confirm('离开后将丢弃本次未提交的处理意见，继续吗？'))
 }
@@ -218,10 +223,10 @@ onUnmounted(clearReport)
 <template>
 <main class="shell intake">
   <div class="titlebar">
-    <div><h1>上报受理</h1><p>{{user.grants.map(g=>g.areaName).join('、')}}</p></div>
+    <div><h1>上报受理</h1><p v-if="user.grants.length" class="scope"><ElIcon aria-hidden="true"><Location/></ElIcon>{{user.grants.map(g=>g.areaName).join('、')}}</p></div>
     <ElButton :icon="Refresh" :disabled="saving||listing" @click="load(status,page,query,report?.id)">刷新</ElButton>
   </div>
-  <div class="panel bar filters">
+  <div class="bar filters">
     <nav aria-label="受理状态">
       <button v-for="(label,key) in states" :key="key" :aria-pressed="status===key" :disabled="saving" @click="filterBy(key)">{{label}}</button>
       <button :aria-pressed="!status" :disabled="saving" @click="filterBy('')">全部</button>
@@ -241,10 +246,10 @@ onUnmounted(clearReport)
     <p v-if="!listing&&!error">可切换状态或按编号查看辖区内的记录</p>
   </div>
   <div v-else class="desk">
-    <section class="panel queue">
+    <section class="panel queue" ref="queue" aria-label="上报记录" :key="[status,page,query].join('/')">
       <div class="bar"><h2>上报记录</h2><span>共 {{total}} 条</span></div>
-      <button v-for="r in rows" :key="r.id" :aria-pressed="(pending||report?.id)===r.id" :disabled="saving||listing" @click="select(r.id)">
-        <small>#{{r.id}}　{{time(r.createdAt)}}<span>{{states[r.status]}}</span></small>
+      <button v-for="r in rows" :key="r.id" :aria-pressed="(pending||report?.id)===r.id" :disabled="saving||listing" @click="openReport(r.id)">
+        <small>#{{r.id}}　{{time(r.createdAt)}}<span class="case-state" :class="r.status">{{states[r.status]}}</span></small>
         <b>{{r.note}}</b><p>{{r.pointName}}</p>
       </button>
       <div class="bar" v-if="total>size">
@@ -255,17 +260,19 @@ onUnmounted(clearReport)
     </section>
     <div v-if="listing||pending" class="panel blank">正在核对现场资料…</div>
     <template v-else-if="report">
-      <article class="panel original">
-        <div class="report-meta"><span>{{report.source==='student'?'师生上报':'巡检异常'}} · #{{report.id}}</span><strong>{{states[report.status]}}</strong></div>
+      <article class="panel original" ref="original" tabindex="-1" aria-label="现场资料">
+        <ElButton class="queue-back" text @click="backToQueue">返回上报列表</ElButton>
+        <div class="report-meta"><span>{{report.source==='student'?'师生上报':'巡检异常'}} · #{{report.id}}</span><strong class="case-state" :class="report.status">{{states[report.status]}}</strong></div>
         <h2>{{category(report.category)}}</h2>
         <p><ElIcon><Location/></ElIcon> {{report.pointName}}</p>
         <small>{{time(report.createdAt)}} 提交</small>
         <div class="statement">{{report.note}}</div>
         <h3>现场照片 · {{report.fileIds.length}}</h3>
-        <p v-if="!evidence">当前账号没有证据查看权限</p>
+        <p v-if="!report.fileIds.length">暂无现场照片</p>
+        <p v-else-if="!evidence">当前账号没有证据查看权限</p>
         <div v-else class="proofs">
           <template v-for="(file,index) in report.fileIds" :key="file">
-            <button v-if="photos[file]" @click="openImage(file)"><img :src="photos[file]!" @error="broken(file,$event)" :alt="'现场照片 '+(index+1)"/></button>
+            <button v-if="photos[file]" @click="zoom=index" :aria-label="'现场照片 '+(index+1)"><span v-if="report.fileIds.length>1" aria-hidden="true">{{index+1}}</span><img :src="photos[file]!" @error="broken(file,$event)" :alt="'现场照片 '+(index+1)"/></button>
             <button v-else-if="photos[file]===''" @click="retry(file)"><ElIcon><Picture/></ElIcon> 加载失败，重试</button>
             <span v-else>加载中…</span>
           </template>
@@ -296,7 +303,7 @@ onUnmounted(clearReport)
                 <p>{{o.originalNote||'暂无原始描述'}}</p><small>{{time(o.createdAt)}}</small>
               </button>
             </div>
-            <div class="options">
+            <div class="options" role="group" aria-label="处理方式">
               <button v-for="(text,k) in labels" :key="k" type="button" :aria-pressed="action===k" :disabled="k==='link'&&!orders.length" @click="choose(k)">{{text}}</button>
             </div>
             <p v-if="action==='accept'">将新建待派工单。请先确认没有重复隐患。</p>
@@ -314,16 +321,15 @@ onUnmounted(clearReport)
           <ElButton v-if="conflict" class="commit" @click="load('',1,report.id)">重读上报</ElButton>
           <div v-else class="commit">
             <ElButton v-if="preview" @click="preview=false;error=''" :disabled="saving">返回修改</ElButton>
-            <ElButton type="primary" native-type="submit" :loading="saving" :disabled="!action||(action==='link'&&!chosen)">{{preview&&action?'确认'+labels[action]:'核对结论'}}</ElButton>
+            <ElButton :type="preview&&action==='reject'?'danger':'primary'" native-type="submit" :loading="saving" :disabled="!action||(action==='link'&&!chosen)">{{preview&&action?'确认'+labels[action]:'核对结论'}}</ElButton>
           </div>
         </form>
         <p v-if="error&&(report.status!=='pending'||!decide)" class="error" role="alert">{{error}}</p>
       </section>
     </template>
   </div>
-  <dialog ref="viewer" class="photo-viewer" aria-label="现场照片预览" @click.self="viewer?.close()" @close="zoom=''">
-    <ElButton circle :icon="Close" aria-label="关闭预览" @click="viewer?.close()"/>
-    <img v-if="zoom" :src="zoom" alt="现场照片原图"/>
-  </dialog>
+  <EvidenceViewer v-if="report&&zoomFile" :title="'上报 #'+report.id+' · 现场照片'" close-label="关闭预览" alt="现场照片原图"
+    :index="zoom" :count="report.fileIds.length" :src="photos[zoomFile]||undefined" :failed="photos[zoomFile]===''"
+    @change="zoom=$event" @close="zoom=-1" @broken="broken(zoomFile,$event)" @retry="retry(zoomFile)"/>
 </main>
 </template>

@@ -1,35 +1,116 @@
 .actions,.days,.stop{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
 .actions .el-button+.el-button{margin-left:0}
-.planning .titlebar,.shell .titlebar{flex-wrap:wrap;margin-bottom:18px}
-.editor,.plan-info{padding:22px;overflow-wrap:anywhere}
-.editor{max-width:850px;margin:auto}
-.planning fieldset{border:0;margin:0;padding:0;min-width:0}
-.fields,.plans-body{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px}
-.plans-body{grid-template-columns:minmax(250px,32%) minmax(0,1fr);align-items:start}
-.planning label,.stop-action label{display:grid;gap:5px;margin:13px 0 6px;font-weight:550}
-.planning input:not([type=checkbox]),.planning select,.stop-action input{min-width:0;max-width:100%;font:inherit;font-weight:400;min-height:38px;color:inherit;border-radius:9px;padding:6px 10px;background:white;border:1px solid #cfd4dc}
-.planning .days label{display:flex;align-items:center}
-.planning input[type=checkbox]{accent-color:#20252d}
-.planning p,.stop-action p{margin:8px 0 14px}
-.stop{padding:5px 0}
-.stop select{flex:1 1 230px}
-.stop button{background:#f3f4f6;border:0;border-radius:9px;padding:8px;cursor:pointer}
-.plan-list{max-height:72vh;overflow:auto}
-.plan-list label{margin:16px}
-.plan-list button{display:block;width:100%;padding:14px 16px;font:inherit;text-align:left;overflow-wrap:anywhere;color:inherit;background:white;border:0;border-top:1px solid var(--line);cursor:pointer}
-.plan-list button:hover{background:#f6f7fa}
-.plan-list button[aria-pressed=true]{background:#edf3ff;box-shadow:inset 3px 0 #2259ac}
-.plan-list .badge{float:right}
-.badge.active,.result{color:#126b53;background:#e0f3eb}
-.badge.draft{color:#97450c;background:#ffebd7}
-.planning ol{padding-left:24px;line-height:2}
-.publish,.stop-action,.editor .actions{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
-.publish h3{margin-top:0}
-.planning .result{padding:12px;border-radius:12px;overflow-wrap:anywhere}
-.plan-info .actions{margin-top:12px}
-@media(max-width:760px){
-  .plans-body,.fields{grid-template-columns:1fr}
-  .plans-body{gap:12px}.plan-list{max-height:34vh}
-  .plan-info,.editor{padding:16px}
-  .stop select{flex-basis:100%}
+.shell .titlebar{flex-wrap:wrap;margin-bottom:18px}
+.stop-action{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+.stop-action label{display:grid;gap:5px;margin:13px 0 6px;font-weight:550}
+.stop-action input{min-width:0;font:inherit;font-weight:400;min-height:38px;border-radius:9px;padding:6px 10px;border:1px solid #cfd4dc}
+.stop-action p{margin:8px 0 14px}
+
+/* Shared planning and standards workspace controls. */
+:is(.planning,.standards){--teal:#086553;--mint:#e3f3ed;overflow-wrap:anywhere}
+:is(.planning,.standards) .titlebar{margin-bottom:24px}
+:is(.planning,.standards) .scope{font-size:13px;margin:3px 0 0}
+:is(.planning,.standards) .el-button{height:37px;border-radius:11px}
+:is(.planning,.standards) :is(select,textarea,input:not([type=checkbox],[role=combobox],.el-input__inner)){
+  font:inherit;font-weight:400;color:inherit;background:#fff;min-width:0;max-width:100%;min-height:40px;
+  border:1px solid #d7dce2;border-radius:11px;padding:8px 11px;transition:border-color .18s,box-shadow .18s
+}
+:is(.planning,.standards) select{cursor:pointer;text-overflow:ellipsis}
+:is(.planning,.standards) :is(select,input,textarea):focus-visible:not(.el-input__inner,[role=combobox],[type=checkbox]){
+  outline:none;border-color:var(--teal);box-shadow:0 0 0 3px var(--mint)
+}
+:is(.planning,.standards) select:disabled{color:#5c6876;background:#f5f7fa;cursor:default}
+:is(.planning,.standards) .badge{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+:is(.planning,.standards) .badge::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor}
+:is(.planning,.standards) .result{background:#edf7f3;color:var(--teal);margin:12px 0;padding:12px 16px;border-radius:12px}
+:is(.planning,.standards) .error{margin:12px 0;padding:11px 14px;background:#fff2ee;border-radius:12px}
+:is(.planning,.standards) .add-row{border-style:dashed;width:100%;height:41px}
+:is(.planning,.standards) .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+:is(.planning,.standards) label{display:grid;gap:6px;font-weight:550;min-width:0}
+:is(.planning,.standards) .fields>label{align-content:start}
+:is(.planning,.standards) .fields :is(input,select){width:100%}
+:is(.planning,.standards) :is(.editor,.version-editor){max-width:1120px;padding:28px 32px 0;margin:auto;scroll-margin-top:16px}
+:is(.planning,.standards) :is(.editor,.version-editor) h2{font-size:22px}
+.planning .editor>.actions,.standards .version-editor .confirm{
+  padding:16px 0;margin-top:22px;border-top:1px solid var(--line);
+  justify-content:flex-end
+}
+.planning .editor.extended>.actions,.standards .version-editor.extended .confirm{
+  position:sticky;bottom:0;z-index:2;background:#fffffff5;backdrop-filter:blur(14px)
+}
+:is(.editor,.version-editor) :is(input,select,textarea,button){scroll-margin-bottom:100px}
+.planning ol,.standards ol{padding:0;margin:12px 0 20px;list-style:none;counter-reset:step}
+.planning li,.standards li{counter-increment:step;position:relative;padding:13px 6px 13px 42px;min-height:51px}
+.planning li+li,.standards li+li{border-top:1px solid var(--line)}
+.planning li::before,.standards li::before{
+  content:counter(step);position:absolute;left:0;top:12px;width:27px;height:27px;
+  background:var(--mint);color:var(--teal);display:grid;place-items:center;border-radius:50%;font-size:12px;font-weight:650
+}
+.planning .plan-list,.standards .definitions{overflow:auto;max-height:70vh;scrollbar-width:thin;scrollbar-color:#d6dee1 transparent}
+.planning .plan-list button,.standards .definitions>button{
+  display:block;width:100%;padding:16px 20px;font:inherit;text-align:left;overflow-wrap:anywhere;
+  color:inherit;background:white;border:0;cursor:pointer;transition:background-color .16s,box-shadow .16s
+}
+.planning .plan-list button:hover,.standards .definitions>button:hover{background:#f7f9fa}
+.planning .plan-list button[aria-pressed=true],.standards .definitions>button[aria-pressed=true]{background:#edf7f3;box-shadow:inset 3px 0 var(--teal)}
+.planning .plan-list button:focus-visible,.standards .definitions>button:focus-visible{outline-offset:-4px}
+.planning .plan-list .badge,.standards .definitions .badge{float:right;margin-left:6px}
+.planning .plan-heading,.standards .version-heading{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.planning .plan-info,.standards .version-info{padding:26px 30px}
+.planning .plan-heading h2,.standards .version-heading h2{font-size:22px}
+.planning .plans-body,.standards .columns{display:grid;grid-template-columns:minmax(280px,32%) minmax(0,1fr);gap:20px;align-items:start}
+.planning .badge.active{color:#126b53;background:#e0f3eb}
+.planning .badge.draft{color:#97450c;background:#fff1e4}
+.plan-list label{padding:16px 20px;background:white;border-bottom:1px solid var(--line)}
+.plan-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:16px;background:#f6f8fa;border-radius:14px;margin:18px 0 12px}
+.plan-summary dt{font-size:12px;color:var(--sub)}
+.plan-summary dd{font-weight:600;margin:4px 0 0}
+.plan-info .actions{margin-top:14px}
+.planning .publish{padding-top:20px;border-top:1px solid var(--line);margin-top:20px}
+.planning .publish h3{margin:0 0 14px;font-size:17px}
+.publish-days{margin:12px 0;border:none;color:var(--teal);font-weight:550;padding:4px 0}
+.publish-days div{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.publish-days time{font-weight:500;font-size:13px;background:#eef7f4;border-radius:8px;padding:5px 9px}
+.publish-actions{margin-top:14px}
+.planning .editor>p{margin-top:5px}
+.planning fieldset{min-width:0;padding:0;margin:0;border:0}
+.plan-sections{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:48px;margin-top:22px;border-top:1px solid var(--line);padding-top:20px}
+.plan-sections section{min-width:0}
+.plan-sections h3{font-size:17px;margin:0 0 14px}
+.plan-sections .fields+h3{margin-top:22px}
+.plan-sections .full{grid-column:1/-1}
+.plan-sections p{margin-top:12px}
+.plan-sections .time-note{font-size:13px;color:var(--teal)}
+.planning .days{gap:6px;margin-top:15px}
+.planning .days label{cursor:pointer;position:relative;display:flex;justify-content:center;flex:1;min-width:42px;border-radius:10px;padding:9px 3px;font-size:13px;color:#586575;background:#f1f3f6;transition:background-color .16s}
+.planning .days input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+.planning .days label:has(:checked){background:var(--mint);color:var(--teal);box-shadow:inset 0 0 0 1px #acd7c8}
+.planning .days label:has(:focus-visible){outline:3px solid #2968c3}
+.planning .stop{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;padding:14px 0}
+.planning .stop+.stop{border-top:1px solid var(--line)}
+.row-tools{display:flex;align-items:center;gap:4px}
+.row-tools strong{margin-right:auto;color:var(--teal)}
+.row-tools button{font:inherit;border:none;background:transparent;border-radius:9px;padding:6px 10px;color:#495360;cursor:pointer}
+.row-tools button:hover{background:#eef1f4}
+.row-tools button:last-child{color:#aa371d}
+.row-tools button:disabled{color:#a4adb9;cursor:default}
+@media(max-width:990px){
+  .plan-sections{grid-template-columns:1fr;gap:24px}
+  .plan-summary{grid-template-columns:1fr 1fr}
+  .plan-summary>div:last-child{grid-column:1/-1}
+}
+@media(max-width:800px){
+  .planning .plans-body,.standards .columns{grid-template-columns:minmax(0,1fr);gap:14px}
+  .planning .plan-list,.standards .definitions{max-height:280px}
+  .planning .plan-info,.standards .version-info{padding:18px}
+  :is(.planning,.standards) :is(.editor,.version-editor){padding:18px 16px 0}
+}
+@media(max-width:620px){
+  :is(.planning,.standards) .titlebar{margin-bottom:16px}
+  :is(.planning,.standards) h1{font-size:23px}
+  :is(.planning,.standards) .actions{gap:6px}
+  :is(.planning,.standards) .el-button{padding-inline:10px}
+  :is(.planning,.standards) .fields{grid-template-columns:1fr}
+  .planning .days{display:grid;grid-template-columns:repeat(4,1fr)}
+  .planning .plan-heading h2,.standards .version-heading h2{font-size:19px}
 }

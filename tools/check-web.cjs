@@ -197,7 +197,9 @@ async function checkPlanning(page,width){
   await ready('.stop-action')
   await click('取消班次')
   await page.fill('.stop-action input','仅核对确认框，不取消原始样本')
+  page.once('dialog',dialog=>dialog.accept())
   await page.locator('.stop-action').getByRole('button',{name:'返回',exact:true}).click()
+  await page.locator('.stop-action form').waitFor({state:'hidden'})
 }
 
 async function checkPeople(page,width,apply,run,password){
@@ -479,6 +481,7 @@ async function checkStandards(page,width){
   await page.selectOption('#plan-area','2')
   await page.locator('#plan-route option:checked').filter({hasText:'回归路线'+width}).waitFor({state:'attached'})
   await page.locator('.editor ol li').nth(1).filter({hasText:'模板版本 #'+version}).waitFor()
+  page.once('dialog',dialog=>dialog.accept())
   await click('放弃编辑')
   await click('返回班次')
   await click('标准与路线')

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import {computed,onMounted,onUnmounted,ref,shallowRef} from 'vue'
-import {ElButton, ElInput, ElPagination} from 'element-plus'
+import {ElButton, ElIcon, ElInput, ElPagination} from 'element-plus'
 import 'element-plus/es/components/pagination/style/css'
-import {Search, Refresh} from '@element-plus/icons-vue'
+import {Search, Refresh, Plus, Location, EditPen, OfficeBuilding, Switch} from '@element-plus/icons-vue'
 import {request,HttpError,type User,type Area,type Page} from './api'
 import {all,mutation} from './planning'
 import PersonCreate from './PersonCreate.vue'
@@ -15,6 +15,7 @@ const creating=ref(false),creator=ref<InstanceType<typeof PersonCreate>>()
 const canTransfer=props.user.permissions.includes('campus:people:transfer')
 const transfers=ref(false),transferPanel=ref<InstanceType<typeof PersonTransfers>>()
 const canEdit=props.user.permissions.includes('campus:people:grant')
+const canAppoint=props.user.permissions.includes('campus:people:appoint')
 const canDisable=props.user.permissions.includes('campus:people:disable')
 const canReview=props.user.permissions.includes('campus:binding:review')
 const roles={inspector:'巡检员',worker:'整改员',student:'师生',admin:'管理员'}
@@ -46,9 +47,16 @@ const page=ref(1),total=ref(0),size=10
 const search=ref(''),query=ref(''),error=ref(''),notice=ref(''),reason=ref('')
 const decision=ref<'approve'|'reject'>(),verified=ref(false)
 const moving=computed(()=>editing.value==='transfer')
+const areaCount=computed(()=>new Set(active.value?.grants.map(g=>g.areaId)).size)
+function initial(name:string){return Array.from(name.trim())[0]?.toUpperCase()||'·'}
+const isManager=computed(()=>active.value?.grants.some(g=>g.role==='admin'))
+const availableRoles=computed(()=>canAppoint&&active.value?.binding==='approved'?[...ordinary,'admin'] as const:ordinary)
+const sessionChanges=computed(()=>!!impact.value&&(
+  [...impact.value.added,...impact.value.removed].some(g=>g.role==='admin')||
+  !!active.value?.loginRole&&grants.value[0]?.role!==active.value.loginRole))
 const eligible=computed(()=>{
   const p=active.value
-  return canTransfer&&p?.editable&&p.binding==='approved'&&p.grants.length>0&&p.grants.every(g=>g.areaId===p.grants[0].areaId)
+  return canTransfer&&!isManager.value&&p?.editable&&p.binding==='approved'&&p.grants.length>0&&p.grants.every(g=>g.areaId===p.grants[0].areaId)
     &&p.areaLabels[p.grants[0].areaId]?.type==='building'
 })
 const targetId=ref(''),receiverId=ref('')
@@ -197,8 +205,14 @@ function edit(mode:'grant'|'disable'|'transfer'){
   grants.value=active.value!.grants.map(g=>({...g}))
 }
 function append(){
-  const role=active.value!.loginRole as Grant['role']||'inspector'
+  const role=active.value!.loginRole?(grants.value[0]?.role||active.value!.loginRole as Grant['role']):'inspector'
   grants.value.push({role,areaId:active.value?.binding==='unbound'?grants.value[0]?.areaId||'':''})
+}
+function syncRole(grant:Grant){
+  for(const item of grants.value){
+    if(active.value?.loginRole)item.role=grant.role
+    if(item.role==='admin'&&!['building','floor'].includes(areas.value.find(a=>a.id===item.areaId)?.type||''))item.areaId=''
+  }
 }
 function syncArea(areaId:string){
   if(active.value?.binding==='unbound')for(const g of grants.value)g.areaId=areaId
@@ -256,10 +270,10 @@ onUnmounted(()=>{controller.abort();detailRead?.abort()})
 <template>
 <main class="shell personnel">
   <div class="titlebar">
-    <div><h1>人员与授权</h1><p>{{user.grants.map(a=>a.areaName).join('、')}}</p></div>
+    <div><h1>人员与授权</h1><p v-if="user.grants.length" class="jurisdiction"><ElIcon aria-hidden="true"><Location/></ElIcon>{{user.grants.map(a=>a.areaName).join('、')}}</p></div>
     <div v-if="!creating&&!transfers" class="actions">
       <ElButton :icon="Refresh" :disabled="busy||saving" @click="load(page,reviewing,active?.id||application?.id||opening)">刷新</ElButton>
-      <ElButton v-if="canCreate" type="primary" :loading="preparing==='create'" :disabled="busy||saving" @click="prepare('create')">新建档案</ElButton>
+      <ElButton v-if="canCreate" :icon="Plus" type="primary" :loading="preparing==='create'" :disabled="busy||saving" @click="prepare('create')">新建档案</ElButton>
     </div>
   </div>
   <PersonTransfers v-if="transfers" ref="transferPanel" :user="user" :areas="areas"
@@ -267,29 +281,31 @@ onUnmounted(()=>{controller.abort();detailRead?.abort()})
   <PersonCreate v-else-if="creating" ref="creator" :areas="areas" :area-name="areaName"
     @created="created" @close="cancel" @expired="emit('expired',$event)"/>
   <template v-else>
-  <div class="panel bar">
-    <nav>
+  <div class="bar toolbar">
+    <nav aria-label="人员管理">
       <button :aria-pressed="!reviewing" :disabled="busy||saving" @click="load(1,false)">人员档案</button>
       <button v-if="canTransfer" :disabled="busy||saving" @click="prepare('transfers')">移交记录</button>
       <button v-if="canReview" :aria-pressed="reviewing" :disabled="busy||saving" @click="load(1,true)">绑定审核</button>
     </nav>
     <form v-if="!reviewing" class="actions" @submit.prevent="load(1,false,'','',search.trim())">
-      <ElInput v-model="search" placeholder="姓名或档案编号" :prefix-icon="Search" maxlength="80" :disabled="saving" clearable/>
+      <ElInput v-model="search" aria-label="姓名或档案编号" placeholder="姓名或档案编号" :prefix-icon="Search" maxlength="80" :disabled="saving" clearable/>
       <ElButton native-type="submit" :disabled="busy||saving">查询</ElButton>
     </form>
   </div>
   <p v-if="notice" class="result" role="status">{{notice}}</p>
   <div class="columns">
-    <section class="panel directory" aria-label="人员列表">
+    <section class="panel directory" :key="[reviewing,page,query].join('/')" aria-label="人员列表">
       <div class="bar"><b>{{reviewing?'待核验的微信申请':'辖区人员'}}</b><span>共 {{total}} {{reviewing?'条':'人'}}</span></div>
       <p v-if="!total" class="notice">{{busy?'读取中…':error?'读取失败':reviewing?'暂无待审核申请':'没有匹配的人员'}}</p>
       <button v-for="p in people" :key="p.id" :disabled="busy||saving" :aria-pressed="(opening||active?.id)===p.id" @click="select(p.id)">
-        <span class="badge" :class="{completed:p.binding==='approved'}">{{states[p.binding]}}</span>
-        <b>{{p.name}}</b><small>档案 #{{p.id}}　{{p.number}}</small>
+        <span class="avatar" aria-hidden="true">{{initial(p.name)}}</span>
+        <span><b>{{p.name}}</b><small>#{{p.id}} · {{p.number}}</small></span>
+        <span class="badge" :class="{completed:p.binding==='approved',late:p.binding==='unbound'}">{{states[p.binding]}}</span>
       </button>
       <button v-for="a in queue" :key="a.id" :disabled="busy||saving" :aria-pressed="application?.id===a.id" @click="select(a.id)">
+        <span class="avatar" aria-hidden="true">{{initial(a.candidate?.name||'?')}}</span>
+        <span><b>{{a.candidate?.name||'申请 #'+a.id}}</b><small>{{a.number}} · {{areaName(a.areaId)}}</small></span>
         <span class="badge" :class="a.candidate?'completed':'late'">{{a.candidate?'已匹配':'需核实'}}</span>
-        <b>{{a.candidate?.name||'申请 #'+a.id}}</b><small>{{a.number}} · {{areaName(a.areaId)}}</small>
       </button>
       <ElPagination v-if="total>size" layout="prev, pager, next" :pager-count="5" :disabled="busy||saving" :total="total"
         :page-size="size" :current-page="page" @current-change="(n:number)=>load(n)"/>
@@ -298,18 +314,25 @@ onUnmounted(()=>{controller.abort();detailRead?.abort()})
       <p v-if="preparing" class="notice">正在读取可选区域…</p>
       <p v-else-if="busy||opening" class="notice">正在核对档案…</p>
       <template v-else-if="active">
-        <small>档案 #{{active.id}}　·　{{active.number}}</small>
-        <h2>{{active.name}}</h2>
+        <div class="identity">
+          <span class="avatar" aria-hidden="true">{{initial(active.name)}}</span>
+          <div><h2>{{active.name}}</h2><small>档案 #{{active.id}} · {{active.number}}</small></div>
+          <span class="badge" :class="{completed:active.binding==='approved',late:active.binding==='unbound'}">{{states[active.binding]}}</span>
+        </div>
         <p v-if="active.binding==='disabled'" class="error">账号已停用，无法登录。以下岗位仅供回查。</p>
         <p v-else-if="!active.editable">受保护或跨辖区档案，仅展示本辖区的岗位。</p>
-        <p v-if="active.loginRole&&active.editable">独立学号账号，调整范围时须保留原登录岗位。</p>
-        <h3>岗位与辖区</h3>
-        <div class="pair" v-for="g in active.grants" :key="g.role+g.areaId">
-          <b>{{roles[g.role]}}</b><span>{{areaName(g.areaId)}}</span>
+        <template v-if="editing!=='grant'">
+          <h3>岗位与辖区 <small>共 {{areaCount}} 个辖区</small></h3>
+          <div class="pair assignment" v-for="g in active.grants" :key="g.role+g.areaId">
+            <b>{{roles[g.role]}}</b>
+            <span><ElIcon aria-hidden="true"><OfficeBuilding/></ElIcon>{{areaName(g.areaId)}}</span>
+          </div>
+        </template>
+        <div v-if="!editing&&(active.editable&&canEdit||eligible||active.editable&&!isManager&&canDisable)" class="actions manage">
+          <ElButton v-if="active.editable&&canEdit" :icon="EditPen" type="primary" @click="prepare('grant')">调整授权</ElButton>
+          <ElButton v-if="eligible" :icon="Switch" @click="edit('transfer')">跨区移交</ElButton>
+          <ElButton v-if="active.editable&&!isManager&&canDisable" text type="danger" @click="edit('disable')">停用账号</ElButton>
         </div>
-        <ElButton v-if="active.editable&&canEdit&&!editing" type="primary" @click="prepare('grant')">调整授权</ElButton>
-        <ElButton v-if="eligible&&!editing" @click="edit('transfer')">跨区移交</ElButton>
-        <ElButton v-if="active.editable&&canDisable&&!editing" type="danger" plain @click="edit('disable')">停用账号</ElButton>
         <form v-if="editing" @submit.prevent="submit">
           <p v-if="disabling" class="warning">停用后将立即结束当前登录，禁止再次登录。档案和业务记录保留，当前页面无法恢复账号。</p>
           <fieldset v-if="moving&&!impact" :disabled="saving">
@@ -322,36 +345,40 @@ onUnmounted(()=>{controller.abort();detailRead?.abort()})
           </fieldset>
           <fieldset v-if="!impact&&!disabling&&!moving" :disabled="saving">
             <legend>调整后的岗位</legend>
+            <p v-if="active.loginRole">学号登录的所有辖区共用一个岗位，修改首行岗位会同步到其他辖区。</p>
+            <p v-if="canAppoint&&(isManager||grants.some(g=>g.role==='admin'))">区域管理员仅可管理指定楼栋或楼层。撤销管理权时请保留普通岗位。</p>
             <p v-if="active.binding==='unbound'">待绑定档案的岗位共用同一个校区或楼栋，修改区域会同步到全部岗位。</p>
-            <div v-for="(g,i) in grants" :key="i" class="pair">
-              <select v-model="g.role" :disabled="!!active.loginRole" aria-label="岗位">
-                <option v-for="r in ordinary" :key="r" :value="r">{{roles[r]}}</option>
+            <div v-for="(g,i) in grants" :key="i" class="pair grant-row">
+              <select v-model="g.role" :disabled="!!active.loginRole&&i>0" @change="syncRole(g)" aria-label="岗位">
+                <option v-for="r in availableRoles" :key="r" :value="r">{{r==='admin'?'区域管理员':roles[r]}}</option>
               </select>
               <select v-model="g.areaId" required aria-label="辖区" @change="syncArea(g.areaId)"><option value="" disabled>选择辖区</option>
-                <option v-for="a in areaOptions" :key="a.id" :value="a.id" :disabled="active.binding==='unbound'&&a.type==='floor'">{{a.label}}</option>
+                <option v-for="a in areaOptions" :key="a.id" :value="a.id" :disabled="(active.binding==='unbound'&&a.type==='floor')||(g.role==='admin'&&a.type!=='building'&&a.type!=='floor')">{{a.label}}</option>
               </select>
-              <ElButton text @click="grants.splice(i,1)">移除</ElButton>
+              <ElButton :disabled="saving" text @click="grants.splice(i,1)">移除</ElButton>
             </div>
-            <ElButton :disabled="grants.length>=100" @click="append">添加岗位与辖区</ElButton>
+            <p v-if="!grants.length" class="error">请至少添加一个岗位与辖区。</p>
+            <ElButton :icon="Plus" class="add" :disabled="saving||grants.length>=100" @click="append">添加岗位与辖区</ElButton>
           </fieldset>
-          <div v-if="impact" class="impact" :class="{warning:disabling||blocked}">
+          <div v-if="impact" class="impact">
+            <p v-if="sessionChanges&&!moving&&!disabling" class="warning">保存后该人员须重新登录，原密码不变。</p>
             <template v-if="moving&&preview">
               <h3>{{preview.source}} → {{preview.target}}</h3>
               <p>接收人 {{preview.receiver}} #{{receiverId}}　·　楼栋 #{{targetId}}</p>
               <p>保留岗位　{{active.grants.map(g=>roles[g.role]).join('、')}}</p>
             </template>
             <h3 v-else>{{disabling?'停用影响':'变更预览'}}</h3>
-            <p v-for="g in impact.added" :key="'a'+g.role+g.areaId">新增　{{roles[g.role]}} · {{areaName(g.areaId)}}</p>
-            <p v-for="g in moving?[]:impact.removed" :key="'r'+g.role+g.areaId">{{disabling?'失效':'移除'}}　{{roles[g.role]}} · {{areaName(g.areaId)}}</p>
+            <p class="added" v-for="g in impact.added" :key="'a'+g.role+g.areaId">新增　{{roles[g.role]}} · {{areaName(g.areaId)}}</p>
+            <p class="removed" v-for="g in moving?[]:impact.removed" :key="'r'+g.role+g.areaId">{{disabling?'失效':'移除'}}　{{roles[g.role]}} · {{areaName(g.areaId)}}</p>
             <div v-if="blocked" class="error">
               <b>请先处理以下事项后重新核对</b>
               <p v-if="impact.tasks.length">请完成或移交未完成班次 #{{impact.tasks.join('、#')}}</p>
               <p v-if="impact.plans.length">请暂停启用中计划 #{{impact.plans.join('、#')}}</p>
               <p v-if="impact.orders.length">请处理或转派工单 #{{impact.orders.join('、#')}}</p>
             </div>
-            <p v-else>没有需要先移交的任务、计划或工单。</p>
+            <p class="clearance" v-else>没有需要先移交的任务、计划或工单。</p>
           </div>
-          <label>{{moving?'移交原因':disabling?'停用原因':'变更原因'}}<textarea required maxlength="500" v-model="reason" :readonly="!!impact||saving"/></label>
+          <label>{{moving?'移交原因':disabling?'停用原因':'变更原因'}}<textarea required maxlength="500" v-model="reason" placeholder="请简要说明原因" :readonly="!!impact||saving"/></label>
           <label v-if="moving&&impact&&!blocked"><input type="checkbox" v-model="verified" :disabled="saving"> 已核对 {{active.name}} 的移交楼栋和接收人</label>
           <label v-if="disabling&&impact&&!blocked"><input type="checkbox" v-model="verified" :disabled="saving"> 已核对并确认停用 {{active.name}}（档案 #{{active.id}}）</label>
           <div class="actions">
@@ -388,51 +415,99 @@ onUnmounted(()=>{controller.abort();detailRead?.abort()})
 </template>
 
 <style scoped>
-.columns{margin-top:16px;display:grid;gap:16px;grid-template-columns:minmax(310px,36%) minmax(0,1fr);align-items:start}
-nav,.actions,.pair{display:flex;align-items:center;gap:8px}
-.bar>.actions{width:min(100%,360px);flex-wrap:nowrap}
-.bar>.actions .el-input{min-width:0;flex:1}
-nav{background:#f2f3f5;border-radius:22px;padding:4px}
-nav button,.directory>button{font:inherit;cursor:pointer;color:inherit;background:none;border:0}
-nav button{border-radius:18px;padding:7px 16px}
-nav button[aria-pressed=true]{background:#222327;color:white}
-.directory{overflow:hidden}
-.directory>button{display:block;text-align:left;width:100%;padding:13px 22px;border-top:1px solid var(--line);overflow-wrap:anywhere;transition:background .16s}
-.directory>button:hover{background:#f9fafb}
-.directory>button[aria-pressed=true]{background:#f1f4f8;box-shadow:inset 4px 0 #272931}
-.directory small{display:block;margin-top:4px}
-.badge{float:right}
-.el-pagination{justify-content:center;margin:14px 0}
-.profile{padding:24px;overflow-wrap:anywhere}
-.profile h2{font-size:24px;margin:8px 0}
-h3,legend,label{font-size:14px;font-weight:600}
-.profile h3,fieldset{margin:20px 0 8px}
-.pair{padding:10px 0;border-top:1px solid var(--line);flex-wrap:wrap}
-.pair span{color:var(--sub)}
-.profile>.el-button,form>.el-button{margin-top:12px}
-fieldset{min-width:0;border:0;padding:0}
-legend{padding:0 0 10px}
+.personnel{--mint:#e3f3ed;--teal:#086553}
+.titlebar,.actions,nav,.identity,.jurisdiction{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.titlebar>div:first-child{min-width:0;overflow-wrap:anywhere}
+.jurisdiction{font-size:13px;margin-top:3px;gap:5px}
+.actions .el-button+.el-button{margin-left:0}
+.actions .el-button,form>.el-button{height:37px;border-radius:11px}
+.toolbar{padding:0;margin:24px 0 16px}
+.toolbar .actions{width:min(100%,340px);flex-wrap:nowrap}
+.toolbar :deep(.el-input__wrapper){border-radius:12px;box-shadow:0 0 0 1px var(--line) inset}
+.toolbar :deep(.el-input__wrapper.is-focus){box-shadow:0 0 0 1px var(--teal) inset}
+.toolbar .el-input{min-width:0;flex:1;height:37px}
+nav{background:#e7e9ed;border-radius:14px;padding:4px;gap:2px}
+nav button,.directory>button{font:inherit;cursor:pointer;color:inherit;background:none;border:0;transition:background-color .18s,color .18s,box-shadow .18s}
+nav button{border-radius:10px;padding:6px 16px;color:#535d6b}
+nav button:hover{color:#151920;background:#ffffff7d}
+nav button[aria-pressed=true]{background:#fff;color:#192126;font-weight:600;box-shadow:0 1px 4px #23334016}
+.columns{display:grid;gap:20px;grid-template-columns:minmax(310px,34%) minmax(0,1fr);align-items:start}
+.directory{max-height:clamp(414px,calc(100dvh - 268px),880px);overflow:auto;scroll-padding-block:60px;scrollbar-width:thin;scrollbar-color:#d6dee1 transparent}
+.directory .bar,.directory .el-pagination{position:sticky;z-index:1;background:white}
+.directory .bar{top:0;padding:16px 21px;border-bottom:1px solid var(--line)}
+.directory .bar span{font-size:13px}
+.directory .el-pagination{bottom:0;padding:10px 0;border-top:1px solid var(--line)}
+.directory>button{width:100%;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;text-align:left;gap:12px;padding:14px 20px;overflow-wrap:anywhere}
+.directory>button:hover{background:#f7f9fa}
+.directory>button[aria-pressed=true]{background:#edf7f3;box-shadow:inset 3px 0 var(--teal)}
+.directory>button:focus-visible{outline-offset:-4px}
+.directory small,.identity small{margin-top:2px}
+.avatar{display:grid;place-items:center;width:38px;height:38px;color:#495666;background:#eef1f5;border-radius:50%;font-size:16px;font-weight:600;transition:color .2s,background-color .2s}
+.directory>button[aria-pressed=true] .avatar,.identity .avatar{color:white;background:var(--teal)}
+.badge{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;padding:4px 9px;font-weight:500}
+.badge::before{content:"";background:currentColor;width:5px;height:5px;border-radius:50%}
+.profile{padding:26px 30px;overflow-wrap:anywhere}
+.identity{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:16px;padding-bottom:22px;margin-bottom:20px;border-bottom:1px solid var(--line)}
+.identity .avatar{height:56px;width:56px;font-size:23px}
+.profile h2{font-size:23px;line-height:1.3}
+.profile h3,legend,label{font-size:14px;font-weight:600}
+.profile h3{margin:20px 0 10px}
+.profile h3 small{display:inline;margin-left:6px;font-weight:400}
+.pair{display:grid;align-items:center;gap:12px}
+.assignment{grid-template-columns:minmax(82px,22%) minmax(0,1fr);padding:16px 18px;background:#f6f8fa;border-radius:12px;margin-top:6px}
+.assignment span{display:flex;gap:7px;align-items:center;color:#475264}
+.assignment .el-icon{flex-shrink:0;font-size:16px}
+.profile .actions{justify-content:flex-end;margin-top:22px}
+.profile .manage{justify-content:flex-start}
+.profile .manage .el-button--danger{margin-left:auto;color:#aa371d}
+.profile form>.el-button{margin-top:12px}
+fieldset{min-width:0;border:0;padding:0;margin:16px 0 0}
+fieldset p,.clearance{font-size:13px}
+legend{padding:0 0 8px;font-size:16px}
 label{display:block;margin-top:16px}
 .destination{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr))}
 .destination input{display:block;margin-top:8px;width:100%}
-nav{flex-wrap:wrap}
-select,textarea,.destination input{font:inherit;color:inherit;background:white;min-width:0;border-radius:10px;border:1px solid #ccd0d6;padding:10px}
-select:nth-child(2){flex:1}
-textarea{margin-top:8px;display:block;width:100%;min-height:80px;resize:vertical}
-.impact,.result{margin-top:12px;padding:12px 18px;border-radius:14px;background:#eef7f1}
-.warning{background:#fff4eb;color:#893811;border-radius:12px;padding:12px 16px;line-height:1.6}
-.impact h3{margin-top:0}
-.profile .actions{flex-wrap:wrap;justify-content:flex-end;margin-top:16px}
-.actions .el-button+.el-button{margin-left:0}
-.notice{padding:0 18px}
+.grant-row{grid-template-columns:minmax(115px,25%) minmax(0,1fr) auto;margin-top:10px}
+.grant-row .el-button{color:#8a4639;padding-inline:8px}
+select,textarea,.destination input{font:inherit;font-weight:400;color:inherit;background:white;min-width:0;border-radius:11px;border:1px solid #d7dce2;padding:11px;transition:border-color .18s,box-shadow .18s}
+select{cursor:pointer;text-overflow:ellipsis}
+select:disabled,textarea:read-only{background:#f4f6f8;color:#536070;cursor:default}
+select:focus-visible,textarea:focus-visible,.destination input:focus-visible{border-color:var(--teal);box-shadow:0 0 0 3px var(--mint);outline:0}
+.add{margin-top:12px;border-style:dashed;border-radius:10px;height:36px}
+textarea{margin-top:8px;display:block;width:100%;min-height:86px;resize:vertical}
+.impact p,.result,.warning{margin:8px 0;padding:11px 14px;border-radius:11px}
+.impact .added,.result{background:#edf7f3;color:var(--teal)}
+.impact .removed{background:#fff2ef;color:#933626}
+.warning{background:#fff4eb;color:#893811}
+.impact .error p,.impact .clearance{padding:0;color:inherit}
+.impact .clearance{color:var(--sub)}
+.notice{padding:34px 18px}
+@media(max-width:960px){
+  .columns{gap:12px}
+  .profile{padding:20px}
+  .directory>button{padding:12px;gap:9px}
+}
 @media(max-width:800px){
   .columns{grid-template-columns:1fr}
+  .directory{max-height:300px}
+  .directory .bar{padding:10px 14px}
+  .directory>button{padding:9px 14px}
+  .toolbar .actions{flex:1;min-width:min(100%,240px)}
+}
+@media(max-width:620px){
+  .toolbar{margin:16px 4px 12px;padding:0}
+  .titlebar h1{font-size:22px}
+  nav{width:100%}
+  nav button{flex:1;white-space:nowrap;padding:6px 5px;font-size:13px}
   .profile{padding:16px}
-  nav button{padding:7px 8px}
-  .profile>.el-button+.el-button{margin-left:4px}
-  .profile>.el-button{padding:8px 10px}
-  .directory>button{padding:10px 14px}
-  .directory{max-height:320px;overflow:auto}
-  .actions{min-width:0}
+  .identity{gap:9px;margin-bottom:14px;padding-bottom:14px}
+  .identity .avatar{width:40px;height:40px;font-size:17px}
+  .profile h2{font-size:19px}
+  .profile .actions{gap:6px}
+  .profile .manage .el-button--danger{margin-left:0}
+  .profile .actions .el-button{padding-inline:9px}
+  .grant-row{grid-template-columns:1fr auto;gap:7px;padding:12px 0;border-bottom:1px solid var(--line)}
+  .grant-row select:nth-child(2){grid-area:2/1/3/3}
+  .assignment{padding:12px;grid-template-columns:72px 1fr}
 }
 </style>

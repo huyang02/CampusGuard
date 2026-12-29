@@ -626,6 +626,7 @@ async function checkCampus({work,password,port,start,run,delay}) {
       const schema=read('sql/21_web_access.sql').replaceAll('campus_guard.sys_', 'campuscheck.sys_')
       run(schema)
       run(schema)
+      run(read('sql/30_login_role_grant.sql').replaceAll('campus_guard.ci_','campuscheck.ci_'))
       run(read('sql/22_people_grants.sql').replaceAll('campus_guard.ci_','campuscheck.ci_'))
       run(read('sql/23_catalog_grants.sql').replaceAll('campus_guard.ci_','campuscheck.ci_'))
       run(read('sql/24_plan_edit_grants.sql').replaceAll('campus_guard.ci_','campuscheck.ci_'))

@@ -16,6 +16,11 @@ async function check(browser){
   const page=await browser.newPage({viewport:{width:1440,height:900}})
   page.setDefaultTimeout(10000)
   const rows=Array.from({length:9},(_,i)=>order(i+1,i<2?'review':'unassigned'))
+  rows[2].events=[
+    {id:'1',action:'create',actor:'值班员',at},
+    {id:'2',action:'assign',actor:'值班员',assigneeName:'整改员',at},
+    {id:'3',action:'return',actor:'复查员',reason:'请补充现场全景照片',at}
+  ]
   const reads={lists:0,details:0,photos:0,bodies:0},errors=[],writes=[],files=[]
   page.on('pageerror',e=>errors.push(e.name))
   await page.addInitScript(()=>{
@@ -130,6 +135,19 @@ async function check(browser){
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'comparison overflow at '+width)
     if(width===390||width===1440)await page.screenshot({path:'.vendor/dispatch-compare-'+width+'.png',fullPage:true,animations:'disabled'})
   }
+  await click('放大第2轮整改')
+  await decoded(dialog.locator('img'))
+  await page.keyboard.press('ArrowRight')
+  await dialog.getByText('2 / 2').waitFor()
+  await decoded(dialog.locator('img'))
+  assert.deepEqual(files.at(-1),['1','202'])
+  assert.equal(await live(),3)
+  await click('上一张照片')
+  await decoded(dialog.locator('img'))
+  assert.equal(await dialog.locator('img').getAttribute('src'),await round.getAttribute('src'))
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({state:'hidden'})
+  assert.equal(await live(),2)
   const initial=await original.getAttribute('src')
   await click('退回整改')
   await page.getByLabel('复查意见').fill('补充材料')
@@ -252,10 +270,27 @@ async function check(browser){
   await editor.locator('input').fill('2020-01-09T21:30')
   await click('核对派单')
   await editor.getByText('请选择将来的整改期限').waitFor()
+  await click('24 小时后')
+  assert.equal(await editor.getByRole('button',{name:'24 小时后'}).getAttribute('aria-pressed'),'true')
+  const due=Date.parse((await editor.locator('input').inputValue())+':00+08:00')
+  assert.ok(Math.abs(due-Date.now()-86400000)<65000)
   await editor.locator('input').fill('2035-01-09T21:30')
   await editor.getByRole('alert').waitFor({state:'hidden'})
+  assert.equal(await editor.locator('.preset-hours [aria-pressed=true]').count(),0)
   await row(3).click()
   await click('处理记录')
+  await page.locator('.timeline [data-action=return]').filter({hasText:'请补充现场全景照片'}).waitFor()
+  for(const width of [320,390,1024,1440]){
+    await page.setViewportSize({width,height:900})
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'assignment overflow '+width)
+    if(width===390){
+      await row(3).click()
+      await page.locator('.order-card:focus').waitFor()
+      await click('返回工单列表')
+      await page.locator('.order-list>button[aria-pressed=true]:focus').waitFor()
+    }
+    if(width===1440||width===390)await page.screenshot({path:'.vendor/dispatch-events-'+width+'.png',fullPage:true,animations:'disabled'})
+  }
   page.once('dialog',d=>d.dismiss())
   await row(4).click()
   assert.equal(await editor.locator('select').first().inputValue(),'9')

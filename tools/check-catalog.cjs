@@ -32,7 +32,7 @@ async function check(browser){
     if(url.pathname.startsWith('/admin/'))return r.fulfill({path:path.join(__dirname,'../admin-web/dist',url.pathname.slice(7))})
     const key=url.pathname.replace('/api/admin/v1/','')
     const ok=json=>r.fulfill({json})
-    if(key==='me')return ok({id:'1',name:'测试管理员',grants:[],permissions:
+    if(key==='me')return ok({id:'1',name:'测试管理员',grants:[{areaName:'校区'}],permissions:
       ['point:read','point:edit','point:print','point:reissue','area:edit'].map(k=>'campus:'+k)})
     if(key==='csrf')return ok({token:'fixture'})
     if(key.endsWith('/reissue')){
@@ -83,17 +83,47 @@ async function check(browser){
     return {started,release:held.resolve}
   }
   await total(1001)
-  for(const width of [320,390,768,1121,1440]){
+  const regionSearch=page.getByLabel('搜索区域')
+  const visibleRegions=()=>page.locator('.tree .nodes button').allTextContents()
+  await regionSearch.fill('三层')
+  assert.deepEqual(await visibleRegions(),['全部辖区','校区','南楼','三层'])
+  await regionSearch.fill('a3')
+  assert.deepEqual(await visibleRegions(),['全部辖区','校区','北楼','一层'])
+  await regionSearch.fill('北楼')
+  assert.deepEqual(await visibleRegions(),['全部辖区','校区','北楼','一层','二层'])
+  await regionSearch.fill('不存在的区域')
+  await page.getByText('没有匹配的区域').waitFor()
+  await regionSearch.clear()
+  assert.equal((await visibleRegions()).length,areas.length+1)
+  assert.equal(trees,1)
+  assert.equal(queries.length,1)
+  for(const width of [320,390,768,1024,1121,1440]){
     await page.setViewportSize({width,height:900})
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&
       [...document.querySelectorAll('.el-pagination button,.el-pager li')].every(b=>{
         const box=b.getBoundingClientRect(),panel=b.closest('.directory').getBoundingClientRect()
         return box.left>=panel.left&&box.right<=panel.right
       })), 'pagination overflow at '+width)
+    if(width===390||width===1024){
+      await rows.nth(1).click()
+      await heading('巡查站2')
+      assert.ok(await page.locator('.info').evaluate(el=>el===document.activeElement&&el.getBoundingClientRect().bottom<=innerHeight))
+      await click('返回点位列表')
+      assert.ok(await rows.nth(1).evaluate(el=>el===document.activeElement))
+      await rows.first().click()
+      await click('返回点位列表')
+      await page.evaluate(()=>window.scrollTo(0,0))
+    }
     if(width===390||width===1440)await page.screenshot({path:'.vendor/catalog-list-'+width+'.png',fullPage:true})
   }
   await click('查看与打印')
   await modal.locator('img').waitFor()
+  await page.emulateMedia({media:'print'})
+  assert.equal(await page.locator('header,.layout,dialog .actions').evaluateAll(els=>els.every(e=>!e.getClientRects().length)),true)
+  assert.equal(await modal.locator('.ticket img').isVisible(),true)
+  assert.match(await modal.locator('.ticket').innerText(),/巡查站1[\s\S]*PT-1[\s\S]*第 2 版/)
+  await page.screenshot({path:'.vendor/catalog-label-print.png',animations:'disabled'})
+  await page.emulateMedia({media:'screen'})
   await click('打印标签')
   await page.waitForFunction(()=>window.prints===1)
   const counts={requests:queries.length,delivered,buttons:await rows.count(),labels,draws:await page.evaluate(()=>window.draws)}

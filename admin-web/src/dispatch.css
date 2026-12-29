@@ -1,27 +1,20 @@
-.dispatch .order-filters{margin:20px 0 16px;padding:14px 18px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px}
+.dispatch .order-filters{margin:0 0 16px;padding:0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px}
 .dispatch nav,.dispatch .order-filters form,.dispatch .dates,.dispatch .order-filters label,.dispatch .files,.dispatch .commit{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.dispatch nav{background:#f2f3f5;border-radius:24px;width:fit-content;gap:2px;padding:4px}
 .dispatch button:not(.el-button){cursor:pointer;color:inherit;background:none;border:0;font:inherit;transition:color .18s,background .18s,transform .18s}
 .dispatch button:not(.el-button):active{transform:scale(.98)}
-.dispatch nav button{padding:7px 12px;border-radius:18px;font-size:13px;font-weight:500}
-.dispatch nav button[aria-pressed=true]{background:#202329;color:white}
 .dispatch input:not(.el-input__inner),.dispatch select,.dispatch textarea{font:inherit;border:1px solid #d6dbe4;color:inherit;background:white;border-radius:10px;padding:7px 9px;min-width:0;max-width:100%;accent-color:#202329}
 .dispatch .order-filters form{flex:1;min-width:min(100%,670px);justify-content:flex-end}
 .dispatch .order-filters .el-input{flex:1;min-width:144px;max-width:320px}
 .dispatch .order-filters .el-button+.el-button,.dispatch .files .el-button+.el-button{margin:0}
 .dispatch .dates,.dispatch .order-filters label{color:var(--sub);font-size:13px;gap:6px}
-.dispatch .dates input{color:#343943;max-width:134px;padding:5px}
+.dispatch .dates input{color:#343943;max-width:134px;padding:5px;height:37px}
 .dispatch .order-grid{display:grid;grid-template-columns:minmax(0,1.22fr) minmax(395px,1fr);gap:16px;align-items:start;overflow-wrap:anywhere}
-.dispatch .order-list{overflow:hidden}
-.dispatch .order-list>button{display:grid;width:100%;align-items:center;grid-template-columns:minmax(0,1fr) 145px auto;gap:16px;padding:14px 22px;border-top:1px solid var(--line);text-align:left;outline-offset:-3px}
-.dispatch .order-list>button:hover{background:#f7f8fa}
-.dispatch .order-list>button[aria-pressed=true]{box-shadow:inset 4px 0 #22262c;background:#eef2f6}
+.dispatch .order-list>button{display:grid;width:100%;align-items:center;grid-template-columns:minmax(0,1fr) 145px auto;gap:16px;padding:14px 22px;text-align:left;outline-offset:-3px}
 .dispatch .summary>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dispatch .summary small,.dispatch .facts small{margin:0 0 4px}
 .dispatch .summary b{font-size:15px}
 .dispatch .summary p{margin-top:3px;font-size:13px}
 .dispatch .assignment b{font-weight:500}
-.dispatch .stage{display:inline-flex;padding:5px 11px;font-size:12px;line-height:1.4;border-radius:16px;width:fit-content;background:#e9ecf0;color:#535c6c;font-weight:600}
 .dispatch .assigned{background:#e4edff;color:#255598}
 .dispatch .review{background:#fff0dd;color:#97450c}
 .dispatch .closed,.dispatch .result{background:#e7f6f0;color:#126b53}
@@ -34,24 +27,40 @@
 .dispatch .order-card h2{font-size:23px;margin:8px 0 3px}
 .dispatch .order-card .el-icon{vertical-align:middle}
 .dispatch .facts{margin:20px 0 16px;display:grid;grid-template-columns:minmax(80px,1fr) .8fr minmax(135px,1.45fr);gap:12px;background:#f5f6f8;border-radius:14px;padding:16px}
-.dispatch .order-card nav{margin:22px 0 18px}
+.dispatch .order-card nav{margin:22px 0 18px;width:100%;background:#f0f2f4}
+.dispatch .order-card nav button{flex:auto;padding:8px;font-size:13px}
+.dispatch .order-editor select,.dispatch .order-editor input{width:100%;min-height:40px;text-overflow:ellipsis}
+.dispatch .order-editor textarea{width:100%;min-height:78px}
+.dispatch .order-editor label{font-weight:550}
+.dispatch .order-editor :is(select,input,textarea){font-weight:400}
+.dispatch .preset-hours{display:flex;flex-wrap:wrap;gap:6px}
+.dispatch .preset-hours button{padding:8px 12px;background:#eef5f3;color:var(--teal);border-radius:10px;font-size:13px}
+.dispatch .preset-hours button:hover{background:#dcefe8}
+.dispatch .preset-hours button[aria-pressed=true]{background:var(--teal);color:white}
+.dispatch .order-editor .error{margin:0}
+.dispatch .order-editor strong{font-size:16px}
+.dispatch .history .files{margin-top:12px}
+.dispatch .history .files .el-button{border-radius:10px;color:var(--teal);background:#f0f7f5;border-color:transparent}
+.dispatch .history .files .el-button:hover{border-color:#a1c6b9}
+.dispatch .timeline .event-meta{display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap}
+.dispatch .timeline time{color:var(--sub);font-size:12px}
+.dispatch .timeline .event-note{border-radius:10px;padding:10px 14px;background:#f5f7fa}
+.dispatch .history .review-result[data-decision="return"]{color:#97450c;background:#fff4e9}
+.dispatch .history .review-result[data-decision="approve"]{color:var(--teal);background:#e8f6f0}
 .dispatch .order-editor h3{margin:0}
 .dispatch .order-editor{display:grid;gap:14px;border-radius:15px;border:1px solid var(--line);padding:16px}
 .dispatch .order-editor label{display:grid;gap:6px;min-width:0}
 .dispatch .deadline{display:grid;grid-template-columns:minmax(210px,2fr) minmax(80px,1fr);gap:12px}
 .dispatch .order-editor textarea{resize:vertical}
-.dispatch .commit .el-button,.dispatch .dispatch-action{flex:1;height:38px;border-radius:24px;margin:0}
 .dispatch .dispatch-action{width:100%}
-.dispatch .history article{position:relative;padding:0 0 18px 20px;margin-left:6px;border-left:1px solid #dbe0e7}
+.dispatch .history:not(.timeline) article+article{margin-top:18px;padding-top:18px;border-top:1px solid var(--line)}
+.dispatch .timeline article{position:relative;padding:0 0 19px 21px;margin-left:7px;border-left:1px solid #dbe0e7;--event:#2366ae}
+.dispatch .timeline :is([data-action="return"],[data-action="void"]){--event:#ad482b}
+.dispatch .timeline :is([data-action="create"],[data-action="approve"]){--event:#126b53}
 .dispatch .history article:last-child{padding-bottom:0;border-color:transparent}
-.dispatch .history article::before{content:'';position:absolute;left:-5px;top:6px;width:9px;height:9px;background:#267964;box-shadow:0 0 0 4px #eaf5ef;border-radius:50%}
+.dispatch .timeline article::before{content:'';position:absolute;left:-5px;top:6px;width:9px;height:9px;background:var(--event);box-shadow:0 0 0 4px color-mix(in srgb,var(--event) 10%,white);border-radius:50%}
 .dispatch .history article p{color:#393f48;margin:8px 0;white-space:pre-wrap}
 .dispatch .review-result{padding:12px 14px;margin-top:10px;border-radius:12px;background:#f4f6f8}
-.dispatch dialog{border:0;padding:0;color:white;background:#1d2024;border-radius:18px;overflow:hidden}
-.dispatch dialog::backdrop{background:#10161fb3;backdrop-filter:blur(10px)}
-.dispatch dialog>.el-button{position:absolute;right:12px;top:12px}
-.dispatch dialog img{width:min(86vw,1080px);height:82vh;object-fit:contain;display:block}
-.dispatch dialog div{padding:72px 32px}
 .dispatch .history,.dispatch .order-card,.dispatch .order-editor{animation:order-in .26s ease-out}
 @keyframes order-in{from{opacity:0;transform:translateY(5px)}}
 @media(max-width:1350px){
@@ -66,17 +75,28 @@
 }
 @media(max-width:870px){
   .dispatch .order-grid{display:flex;flex-direction:column;align-items:stretch}
-  .dispatch .order-list{max-height:300px;overflow:auto}
+  .dispatch .order-list{max-height:300px}
+  .dispatch .queue-back{display:inline-flex;padding:0;color:var(--teal);margin-bottom:14px}
   .dispatch .dates{order:5;width:100%}
 }
 @media(max-width:620px){
-  .dispatch .order-card,.dispatch .order-filters,.dispatch .order-editor{padding:14px}
+  .dispatch .order-card,.dispatch .order-editor{padding:14px}
+  .dispatch .preset-hours button{flex:1;padding:8px 4px;font-size:12px}
   .dispatch nav{width:100%;border-radius:17px}
   .dispatch nav button{flex:auto;font-size:12px;padding:8px 4px}
   .dispatch .order-filters .el-input{flex-basis:100%}
   .dispatch .dates{order:0}
   .dispatch .dates input{width:120px}
+  .dispatch .dates label{flex-wrap:nowrap}
+  .dispatch .dates{justify-content:space-between}
   .dispatch .deadline{grid-template-columns:1fr}
   .dispatch .facts{grid-template-columns:1fr 1fr}
   .dispatch .facts>div:last-child{grid-column:1/-1}
+}
+@media(max-width:370px){
+  .dispatch .order-filters nav{display:grid;grid-template-columns:repeat(3,1fr)}
+  .dispatch .dates{display:grid;grid-template-columns:1fr auto 1fr}
+  .dispatch .dates label{display:contents}
+  .dispatch .dates label input{grid-column:1}
+  .dispatch .dates input{width:100%}
 }

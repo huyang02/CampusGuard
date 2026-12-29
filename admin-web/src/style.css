@@ -10,14 +10,8 @@ header,.titlebar,.bar,.controls,.brand,.account,.week,.scope{display:flex;align-
 header,.bar,.titlebar{justify-content:space-between}
 header{background:#ffffffeb;padding:15px 4%;flex-wrap:wrap}
 .brand{font-weight:700;font-size:19px}
-.brand .el-icon{font-size:24px;color:#166752}
-.brand span,.caption{font-size:13px;color:#166752;font-weight:600}
+.caption{font-size:13px;color:#166752;font-weight:600}
 .panel{border:1px solid var(--line);background:white;border-radius:20px;min-width:0;box-shadow:0 3px 8px #19253404}
-.login{display:grid;place-items:center;min-height:78vh;padding:18px}
-.login form{width:min(390px,100%);padding:32px}
-.login h1{margin:6px 0}
-.login label{display:block;font-weight:600;margin:18px 0 7px}
-.login .el-button{width:100%;margin-top:22px;border-radius:22px}
 .error{color:#aa371d;margin-top:10px}
 .shell{width:92%;max-width:1480px;margin:30px auto}
 .scope{gap:4px;margin:5px 0}
@@ -56,7 +50,7 @@ summary span{margin:0 0 0 6px;font-size:13px}
   .task{grid-template-columns:1fr 1fr}.badge{justify-self:start}.count small{display:inline;margin-left:6px}
   .controls .el-select,.controls .el-select:last-child{width:calc(50% - 6px)}
   h2{font-size:15px}.controls .week .el-date-editor.el-input{width:153px}.week .el-button{padding:7px 10px}
-  .brand span{display:none}.titlebar{padding:0 6px}
+  .titlebar{padding:0 6px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
 

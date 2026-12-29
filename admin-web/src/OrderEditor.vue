@@ -17,6 +17,12 @@ const worker=computed(()=>workers.value.find(w=>w.id===person.value))
 const ctrl=new AbortController(),send=mutation()
 const instant=computed(()=>Date.parse(due.value+':00+08:00'))
 const validation=ref('')
+const preset=ref<number>()
+function setDeadline(hours:number){
+  preset.value=hours
+  // The API interprets datetime-local as Beijing time regardless of the browser's time zone.
+  due.value=new Date(Date.now()+(hours+8)*3600000).toISOString().slice(0,16)
+}
 function validate(){
   if(transfer)return reason.value.trim()?'':'请填写转派原因'
   return Number.isFinite(instant.value)&&instant.value>Date.now()?'':'请选择将来的整改期限'
@@ -90,8 +96,11 @@ onUnmounted(()=>ctrl.abort())
     </label>
     <label v-if="transfer">转派原因<textarea v-model="reason" rows="2" required maxlength="500" placeholder="请说明交接原因"/></label>
     <div v-else class="deadline">
-      <label>期限（北京时间）<input v-model="due" type="datetime-local" required max="9999-12-31T23:59"/></label>
+      <label>期限（北京时间）<input v-model="due" @input="preset=undefined" type="datetime-local" required max="9999-12-31T23:59"/></label>
       <label>优先级<select v-model="level"><option value="regular">常规</option><option value="priority">优先</option></select></label>
+    </div>
+    <div v-if="!transfer" class="preset-hours" role="group" aria-label="快捷期限">
+      <button v-for="hours in [2,24,72]" :key="hours" type="button" :aria-pressed="preset===hours" @click="setDeadline(hours)">{{hours}} 小时后</button>
     </div>
   </template>
   <p v-if="validation||error" role="alert" class="error">{{validation||error}}</p>

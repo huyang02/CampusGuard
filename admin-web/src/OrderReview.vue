@@ -10,7 +10,7 @@ import type {OrderPhoto} from './orderPhoto'
 import './review.css'
 
 const props=defineProps<{item:OrderDetail}>()
-const emit=defineEmits<{saved:[message:string];close:[];expired:[message:string];reload:[];view:[photo:OrderPhoto]}>()
+const emit=defineEmits<{saved:[message:string];close:[];expired:[message:string];reload:[];view:[order:string,files:string[],index:number,title:string,photo:OrderPhoto]}>()
 const heading=ref<HTMLElement>()
 const sourceIndex=ref(0),roundIndex=ref(0)
 const source=computed(()=>props.item.sources[sourceIndex.value])
@@ -81,7 +81,7 @@ onUnmounted(()=>life.abort())
         <span v-else-if="source">#{{source.id}}</span>
       </div>
       <template v-if="source">
-        <ReviewPhoto :order="item.id" :files="source.fileIds" title="原始上报" @view="id=>emit('view',id)" @expired="m=>emit('expired',m)"/>
+        <ReviewPhoto :order="item.id" :files="source.fileIds" title="原始上报" @view="p=>emit('view',item.id,source.fileIds,source.fileIds.indexOf(p.file),'原始上报 #'+source.id,p)" @expired="m=>emit('expired',m)"/>
         <p class="description">{{source.note}}</p><small>{{time(source.createdAt)}} 提交 · {{source.fileIds.length}} 张照片</small>
       </template>
       <p v-else>当前没有关联上报</p>
@@ -93,7 +93,7 @@ onUnmounted(()=>life.abort())
           <option v-for="(r,i) in item.rounds" :key="r.id" :value="i">第 {{r.roundNo}} 轮{{i===0?'（最新）':''}}</option>
         </select>
       </div>
-      <ReviewPhoto :order="item.id" :files="round.fileIds" :title="'第'+round.roundNo+'轮整改'" @view="id=>emit('view',id)" @expired="m=>emit('expired',m)"/>
+      <ReviewPhoto :order="item.id" :files="round.fileIds" :title="'第'+round.roundNo+'轮整改'" @view="p=>emit('view',item.id,round.fileIds,round.fileIds.indexOf(p.file),'第 '+round.roundNo+' 轮整改',p)" @expired="m=>emit('expired',m)"/>
       <p class="description">{{round.note}}</p><small>{{round.workerName}} · {{time(round.submittedAt)}} 提交 · {{round.fileIds.length}} 张照片</small>
       <div v-if="round.decision" class="past">
         <b>{{round.decision==='approve'?'复查通过':'退回整改'}}</b>

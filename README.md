@@ -70,7 +70,7 @@
 
 ## 开发与测试
 
-[代码质量复查与回归](docs/33-代码质量复查与回归.md)记录登录提醒、跨标签页、分页和消息索引的复测方法。安装管理端开发依赖后，可在仓库根目录运行 `node tools/check-source-quality.cjs`。已有数据库可按[消息索引说明](server/README.md#个人消息中心)单独升级。
+[交付验收记录](docs/34-交付验收记录.md)汇总小程序与后台的联调结果、数据库升级顺序和复测命令。[代码质量复查与回归](docs/33-代码质量复查与回归.md)记录登录提醒、跨标签页、分页和消息索引的复测方法。安装管理端开发依赖后，可在仓库根目录运行 `node tools/check-source-quality.cjs`。已有数据库可按[消息索引说明](server/README.md#个人消息中心)单独升级。
 
 使用 Node.js 22。修改页面后运行 `node tools/build-preview.cjs` 重新生成离线预览，仅用于当前页面使用的 WXML 子集。浏览器验收使用本机 Chrome 和 `npm install --prefix .vendor/browser playwright-core`，运行 `node tools/workflow.cjs`。
 

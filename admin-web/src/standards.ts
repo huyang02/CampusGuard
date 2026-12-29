@@ -50,17 +50,17 @@ export function entries(labels:Labels,version?:Line|Revision):Entry[]{
 
 // Use stable item keys or point IDs so a reorder is distinct from a replacement.
 export function changes(before:Entry[],after:Entry[]){
-  const rows:string[]=[]
+  const rows:{kind:'新增'|'移除'|'修改'|'调序';text:string}[]=[]
   const positions=new Map(before.map((item,i)=>[item.key,i]))
   const retained=new Set(after.map(item=>item.key))
   for(const [i,item] of after.entries()){
     const j=positions.get(item.key)
-    if(j===undefined){rows.push('新增 · '+item.title);continue}
+    if(j===undefined){rows.push({kind:'新增',text:item.title});continue}
     const old=before[j]
-    if(j!==i)rows.push(item.title+' · 第 '+(j+1)+' 项 → 第 '+(i+1)+' 项')
+    if(j!==i)rows.push({kind:'调序',text:item.title+' · 第 '+(j+1)+' 项 → 第 '+(i+1)+' 项'})
     if(old.title!==item.title||old.text!==item.text)
-      rows.push('修改 · '+old.title+' / '+old.text+' → '+item.title+' / '+item.text)
+      rows.push({kind:'修改',text:old.title+' / '+old.text+' → '+item.title+' / '+item.text})
   }
-  for(const old of before)if(!retained.has(old.key))rows.push('移除 · '+old.title)
+  for(const old of before)if(!retained.has(old.key))rows.push({kind:'移除',text:old.title})
   return rows
 }

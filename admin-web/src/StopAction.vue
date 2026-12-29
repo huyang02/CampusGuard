@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {onUnmounted,ref} from 'vue'
+import {onUnmounted,ref,watch} from 'vue'
 import {ElButton} from 'element-plus'
 import {mutation,problem} from './planning'
 
@@ -12,6 +12,24 @@ const pause=props.kind==='plan'
 const resume=props.kind==='resume'
 const title=resume?'恢复计划':pause?'暂停计划':'取消班次'
 const target=resume?'/plans/'+props.id+'/resume':pause?'/plans/'+props.id+'/pause':'/tasks/'+props.id+'/cancel'
+function cancel(){
+  return !busy.value&&(!editing.value||!reason.value.trim()||confirm('离开将清空已填写的'+title+'原因，继续吗？'))
+}
+defineExpose({cancel,editing})
+function close(){
+  if(!cancel())return
+  editing.value=false
+  reason.value=error.value=''
+}
+function warnBeforeUnload(event:BeforeUnloadEvent){
+  event.preventDefault()
+  event.returnValue=true
+}
+watch(()=>editing.value&&!!reason.value.trim(),(dirty,_,onCleanup)=>{
+  if(!dirty)return
+  window.addEventListener('beforeunload',warnBeforeUnload)
+  onCleanup(()=>window.removeEventListener('beforeunload',warnBeforeUnload))
+})
 async function submit(){
   if(!reason.value.trim()||busy.value||props.disabled)return
   error.value=''
@@ -34,7 +52,7 @@ onUnmounted(()=>life.abort())
       <p v-else>{{pause?'暂停后停止自动排班，已有班次继续保留。':'取消后不能重新发布该班次，同一计划的其他日期不受影响。'}}</p>
       <label>{{title}}原因<input v-model="reason" maxlength="500" required :disabled="busy"></label>
       <p v-if="error" role="alert" class="error">{{error}}</p>
-      <ElButton :disabled="busy" @click="editing=false">返回</ElButton>
+      <ElButton :disabled="busy" @click="close">返回</ElButton>
       <ElButton native-type="submit" :type="resume?'primary':'danger'" :loading="busy" :disabled="!reason.trim()||disabled">确认{{title}}</ElButton>
     </form>
   </div>
