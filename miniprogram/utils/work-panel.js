@@ -6,6 +6,7 @@ module.exports=({data,onLoad,onUnload,onShow,onHide,...methods})=>({
   methods:{
     ...methods,
     backPage(){
+      if(this.data.presetOpen)return this.closePresets()
       if(this.data.writing||this.data.uploading)return
       if(this.data.target)return this.triggerEvent('home')
       if(this.data.opening||this.data.detail||this.data.compose||this.data.mapPoint)return this.back()

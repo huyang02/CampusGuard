@@ -1,9 +1,44 @@
 const top=()=>wx.pageScrollTo({scrollTop:0,duration:0})
 
+function hasDock(d){
+  if(!d.live)return d.person&&!d.choosing
+  return d.liveName&&!d.signedOut&&!d.detail&&!d.workNested&&!d.personal&&!d.stats&&
+    !d.security&&!d.reminders&&!d.help&&(d.binding==='approved'||d.binding==='noTasks')
+}
+
+// Track the lowest/highest offset locally. Only send state changes across the render bridge.
+function trackDock(page,y){
+  const d=page.data
+  if(!hasDock(d)){
+    page.dockAnchor=y
+    if(d.dockFolded)page.setData({dockFolded:false})
+    return
+  }
+  const anchor=page.dockAnchor||0
+  if(d.dockFolded){
+    page.dockAnchor=Math.max(anchor,y)
+    if(y<=16||anchor-y>=16)page.expandDock()
+  }else{
+    page.dockAnchor=Math.min(anchor,y)
+    if(y>=56&&y-page.dockAnchor>=40){
+      page.dockAnchor=y
+      page.setData({dockFolded:true})
+    }
+  }
+}
+
 module.exports={
   openDispatch(e){this.switchLiveTab(1,'dispatch',e.currentTarget.dataset.scope)},
   openReports(e){this.switchLiveTab(1,'intake',e.currentTarget.dataset.scope)},
-  onPageScroll(e){this.scrollTop=e.scrollTop},
+  onPageScroll({scrollTop}){
+    if(this.unloaded||!Number.isFinite(scrollTop))return
+    this.scrollTop=Math.max(0,scrollTop)
+    trackDock(this,this.scrollTop)
+  },
+  expandDock(){
+    this.dockAnchor=this.scrollTop||0
+    if(this.data.dockFolded)this.setData({dockFolded:false})
+  },
   openWorkDetail(workKind,workScope,workTarget){
     this.originScroll=this.scrollTop||0
     this.setData({workKind,workScope,workTarget:String(workTarget),workNested:true})
@@ -51,6 +86,7 @@ module.exports={
       return
     }
     if(submitting||scanning||changeForm?.uploading)return
+    if(this.data.searchOpen)return this.closeSheet()
     if(this.data.recovering)return this.toggleRecovery()
     if(this.data.reminders)return this.closeReminders()
     if(this.data.security)return this.closeSecurity()

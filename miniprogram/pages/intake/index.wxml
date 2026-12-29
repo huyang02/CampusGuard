@@ -1,6 +1,5 @@
 <view class="{{embedded?'work-pane':'app'}} intake" bindtouchstart="backSwipeStart" bindtouchend="backSwipeEnd" bindtouchcancel="backSwipeCancel">
   <include src="../../utils/feedback.wxml"/>
-  <view wx:if="{{!embedded}}" class="brand">CampusGuard · {{inbox?'辖区管理':'校园安全'}}</view>
   <button wx:if="{{!embedded || direct || opening || detail || compose}}" class="page-back" bindtap="backPage" disabled="{{writing || uploading}}">‹　返回上一页</button>
   <view class="title enter">{{compose?'随手拍':(direct || opening || detail)?'上报详情':inbox?'上报受理':'我的上报'}}</view>
   <view wx:if="{{notice && !noticeConfirmed}}" class="intake-notice reveal">{{notice}}</view>
@@ -19,13 +18,17 @@
         <view wx:if="{{(!loading || fading) && !error && !rows.length}}" class="panel muted enter step2">{{inbox && shownWaiting?'暂时没有待受理的上报':'暂无上报记录'}}</view>
         <view wx:if="{{rows.length}}" class="panel list work-list">
           <view wx:for="{{rows}}" wx:key="id" class="line intake-card {{index===0?'enter step2':index===1?'enter step3':index===2?'enter step4':''}}" bindtap="open" data-id="{{item.id}}">
-            <view class="well pin-well"><view class="glyph k-site-pin"></view></view>
             <view class="work-copy">
-              <view class="flex"><view class="place">{{item.location.building || item.location.spot || item.type}}</view><text class="badge state-{{item.progress}}">{{item.label}}</text></view>
-              <view wx:if="{{item.location.building}}" class="spot-name">{{item.location.spot}}</view>
-              <view class="hint issue-type">{{item.type}}</view>
-              <view class="intake-note">{{item.note}}</view>
-              <view class="flex muted"><text>{{item.date}} · {{item.photoCount}} 张照片</text><view class="glyph k-chevron-right"></view></view>
+              <view class="flex work-top">
+                <view class="glyph k-site-pin"></view>
+                <view class="place">{{item.location.building?item.location.building+' · ':''}}{{item.location.spot || item.type}}</view>
+                <text class="badge state-{{item.progress}}">{{item.label}}</text>
+              </view>
+              <view wx:if="{{item.note}}" class="intake-note">{{item.note}}</view>
+              <view class="record-meta">
+                <text class="issue-type">{{item.type}} · {{item.photoCount}} 张照片</text>
+                <view class="record-end">{{item.date}}<view class="glyph k-chevron-right"></view></view>
+              </view>
             </view>
           </view>
         </view>

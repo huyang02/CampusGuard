@@ -5,7 +5,10 @@
 .ringing .k-bell{animation:ring .44s ease-out}
 .unread{position:absolute;left:60%;top:-10rpx;min-width:34rpx;padding:0 6rpx;box-sizing:border-box;line-height:29rpx;border:3rpx solid white;border-radius:30rpx;background:#cf2035;color:#fff;font-size:23rpx;font-weight:700;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
 button.circle .unread{top:0;left:auto;right:0;transform:translateX(12%)}
-.live-brand button.circle,.tools button.circle{overflow:visible}
+.home-heading{margin:4rpx 8rpx 26rpx;gap:16rpx}
+.home-heading .title{margin:0;min-width:0}
+.home-heading button.circle{flex:none}
+.home-heading button.circle,.tools button.circle{overflow:visible}
 .well{display:flex;align-items:center;justify-content:center;flex:none;width:72rpx;height:72rpx;border-radius:23rpx;background:#f2f3f6}
 .well .glyph{width:40rpx;height:40rpx}
 .well.seen{opacity:.54}
@@ -34,10 +37,9 @@ button.circle .unread{top:0;left:auto;right:0;transform:translateX(12%)}
 .schedule-list .shift-card .track{height:8rpx;margin:18rpx 0}
 @media(prefers-reduced-motion:reduce){.active .nav-symbol .glyph,.ringing .k-bell{animation:none}}
 .work-list .work-copy{flex:1;min-width:0}
-.intake .work-list .line{align-items:flex-start;padding:30rpx 0}
-.work-list .work-copy .hint,.work-list .work-copy .dispatch-meta{margin:8rpx 0;line-height:1.5}
-.work-list .work-copy .dispatch-meta{background:transparent;padding:0;font-size:26rpx}
-.work-list .work-copy .intake-note{margin:14rpx 0;font-size:28rpx;font-weight:500}
+.intake .work-list .line{padding:26rpx 0}
+.work-list .line:not(:last-child)::after{left:0}
+.work-list .work-copy .intake-note{margin:10rpx 0 0 44rpx;font-size:28rpx;font-weight:450;line-height:1.5;overflow-wrap:anywhere}
 .work-list .k-chevron-right{width:30rpx;height:30rpx;opacity:.55}
 .steps.order-progress{margin:28rpx 0 10rpx}
 .order-progress .step{font-size:24rpx}

@@ -177,3 +177,52 @@ test('刷新失败使旧摘要失效，撤权后不保留消息和筛选数据',
   assert.equal(page.data.inboxOpen,false)
   assert.deepEqual(page.data.messages,[])
 })
+
+test('历史抽屉校验日期，短拖回弹，长拖放弃修改，关闭后不污染列表',async t=>{
+  const {page,calls}=await setup(t)
+  page.toggleSearch()
+  page.editSearch(event({field:'from',value:'2026-12-29'}))
+  page.editSearch(event({field:'to',value:'2026-12-28'}))
+  page.searchInbox(event({}))
+  assert.match(page.data.messageError,/日期/)
+  page.refreshInbox()
+  assert.equal(calls.length,0)
+  const drag=dy=>{
+    page.sheetStart({timeStamp:20,touches:[{clientY:150}]})
+    page.sheetMove({touches:[{clientY:150+dy}]})
+    page.sheetEnd({timeStamp:400,changedTouches:[{clientY:150+dy}]})
+  }
+  drag(25)
+  assert.equal(page.data.sheetOffset,0)
+  assert.equal(page.data.sheetClosing,false)
+  drag(120)
+  assert.equal(page.data.sheetClosing,true)
+  await new Promise(resolve=>setTimeout(resolve,220))
+  assert.equal(page.data.searchOpen,false)
+  assert.equal(page.data.messageError,'')
+  page.toggleSearch()
+  assert.equal(page.data.inboxSearch.from,'')
+  page.closeSheet()
+  page.closeInbox()
+  assert.equal(page.sheetTimer,null)
+  assert.equal(page.data.sheetClosing,false)
+})
+
+test('历史请求失败时不重新打开已关闭的抽屉，原列表和筛选条件不变',async t=>{
+  const {page}=await setup(t)
+  const request=pending()
+  page.respond=()=>request.promise
+  const original=page.data.messages
+  page.toggleSearch()
+  page.editSearch(event({field:'type',value:'task'}))
+  const loading=page.searchInbox(event({}))
+  page.closeSheet()
+  page.finishListFade()
+  await new Promise(resolve=>setTimeout(resolve,220))
+  request.reject(Error('超时'))
+  await loading
+  assert.equal(page.data.searchOpen,false)
+  assert.equal(page.data.messageError,'超时')
+  assert.equal(page.data.messages,original)
+  assert.equal(page.data.inboxCriteria.type,'')
+})

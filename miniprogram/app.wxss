@@ -11,7 +11,7 @@ page{background:#f3f4f6;color:#111114;font-family:system-ui,-apple-system,sans-s
 .section{font-size:40rpx;font-weight:600;margin:52rpx 8rpx 18rpx}
 .panel{background:rgba(255,255,255,.92);border-radius:52rpx;padding:28rpx;margin:24rpx 0;box-shadow:0 16rpx 36rpx rgba(0,0,0,.05),inset 0 1rpx rgba(255,255,255,.9)}
 .panel .section{margin-top:0}
-.flex,.line,.pair,.status,.dock{display:flex;align-items:center;justify-content:space-between}
+.flex,.line,.pair,.status,.dock-tabs{display:flex;align-items:center;justify-content:space-between}
 .number,.percent,.stats text{font-variant-numeric:tabular-nums}
 .number{font-size:114rpx;font-weight:600;line-height:1.12;letter-spacing:-3rpx}
 .unit{font-size:34rpx;letter-spacing:0}
@@ -37,7 +37,8 @@ button{box-sizing:border-box;width:100%;margin:18rpx 0 0;padding:0;border-radius
 button::after{border:0}
 button.primary{background:rgba(17,17,20,.86);color:white;margin-top:24rpx;line-height:102rpx;font-size:32rpx;font-weight:600}
 button.pressed,button:active{transform:scale(.965);opacity:.85}
-.dock{position:fixed;bottom:calc(22rpx + env(safe-area-inset-bottom));left:34rpx;right:34rpx;height:122rpx;padding:0 10rpx;z-index:5;border-radius:80rpx;background:rgba(255,255,255,.72)}
+.dock{position:fixed;bottom:calc(28rpx + env(safe-area-inset-bottom));left:34rpx;right:34rpx;height:122rpx;z-index:5}
+.dock-tabs{position:relative;height:100%;padding:0 10rpx}
 .page-back{width:auto;display:inline-block;padding:0 28rpx;line-height:76rpx;background:#fff;border:1rpx solid rgba(17,17,20,.08);margin:0 0 14rpx}
 button.nav{position:relative;flex:1;display:flex;align-items:center;justify-content:center;flex-direction:column;background:transparent;font-size:24rpx;line-height:1.2;margin:0;height:100rpx;color:#63636a;gap:7rpx}
 button.nav.active{color:#101114;font-weight:700}
@@ -82,7 +83,7 @@ image{height:300rpx}
 .dot{width:12rpx;height:12rpx;border-radius:50%;background:#63636a;margin-right:12rpx}
 .line:not(:last-child)::after{content:"";position:absolute;bottom:0;left:80rpx;right:0;height:1rpx;background:rgba(17,17,20,.07)}
 .tools{position:absolute;right:0;bottom:0;display:flex;gap:14rpx}
-.dock,button.primary,button.circle,.segment{-webkit-backdrop-filter:blur(22px) saturate(150%);backdrop-filter:blur(22px) saturate(150%)}
+button.primary,button.circle,.segment{-webkit-backdrop-filter:blur(22px) saturate(150%);backdrop-filter:blur(22px) saturate(150%)}
 button.circle{margin:0;display:flex;align-items:center;justify-content:center;width:84rpx;height:84rpx;min-width:44px;min-height:44px;background:rgba(255,255,255,.77)}
 .segment button.ok,.segment button.warn{color:white;font-weight:600}
 .segment{background:rgba(240,241,244,.89)}
@@ -99,9 +100,6 @@ button.nextAction{width:calc(100% - 12rpx)}
 @media(prefers-reduced-motion:reduce){view,button,textarea,.rise,.ink,.beam,.finish,.lens,.slider,.reveal,.draw{animation:none;transition:none}}
 
 .gutter{margin:12rpx 8rpx}
-.brand{display:flex;align-items:center;gap:16rpx;font-size:28rpx;font-weight:600;margin:4rpx 8rpx 16rpx}
-.live-brand{position:relative;margin:4rpx 8rpx 10rpx;font-size:26rpx;color:#63636a;font-weight:500}
-.live-brand button.circle{position:absolute;right:0;top:10rpx}
 .account-card .hint{margin-top:6rpx}
 .account-state{font-size:25rpx;color:#167750}
 .account-heading{margin:32rpx 8rpx 12rpx;font-size:28rpx;font-weight:600}
@@ -130,7 +128,7 @@ button.logout{color:#b42318;font-weight:600}
 .initial{margin-right:18rpx;background:#f4f4f6;color:#111114;font-weight:600;font-size:32rpx}
 .roles{margin:52rpx 0 32rpx}
 .roles .line{min-height:154rpx;gap:4rpx}
-.roles .muted,.ticketTitle+.muted,.event .muted{margin-top:6rpx}
+.roles .muted,.event .muted{margin-top:6rpx}
 .roles .line:not(:last-child)::after{left:102rpx}
 .avatar{font-size:28rpx;background:#fff}
 button.circle{position:relative}
@@ -139,7 +137,7 @@ button.circle{position:relative}
 .filters button{font-size:28rpx}
 .ticket,.line,.radio{transition:transform .18s,background-color .18s}
 .ticket:active,.line:active{transform:scale(.98)}
-.ticketTitle{font-size:37rpx;font-weight:600;margin-top:16rpx}
+.ticketTitle{font-size:34rpx;font-weight:600;overflow-wrap:anywhere;min-width:0}
 .badge{padding:7rpx 19rpx;font-size:24rpx;border-radius:42rpx}
 .message{padding:14rpx 0}
 .radio{border-radius:50%;width:32rpx;height:32rpx;border:3rpx solid #9c9ca3}
@@ -205,15 +203,28 @@ button.circle{position:relative}
 .intake-notice{margin:20rpx 0;background:#e2f1eb;border-radius:24rpx;color:#215b46;padding:24rpx}
 .intake .check-error{color:#a0331c;padding:0 12rpx}
 .dispatch-entry{margin-top:14rpx}
-.dispatch .dispatch-late{color:#a0331c}
 .dispatch-meta{margin:22rpx 0;padding:20rpx 24rpx;background:#f3f4f6;border-radius:24rpx;font-size:28rpx;font-variant-numeric:tabular-nums}
 .dispatch-meta .hint,.dispatch-event .hint{margin-top:6rpx}
 .dispatch-caption{font-size:28rpx;font-weight:550;margin:32rpx 0 16rpx}
 .dispatch-date picker{display:block;flex:1;min-width:0;text-align:center;border-radius:24rpx;line-height:88rpx;font-size:28rpx;background:#f3f4f6;font-variant-numeric:tabular-nums}
 .dispatch-date picker:first-child{flex:1.3}
-.dispatch-event{padding:24rpx 0;border-bottom:1rpx solid #eeeef0}
-.dispatch-event:last-child{border-bottom:0;padding-bottom:0}
-.dispatch-event .muted{margin-top:10rpx}
+.order-code{gap:16rpx;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.order-code button.copy-order,.inbox-tools button.history-search{display:flex;align-items:center;justify-content:center;flex:none;margin:0;padding:0;width:88rpx;height:88rpx;min-width:44px;min-height:44px;background:transparent}
+.copy-order .glyph,.history-search .glyph{width:40rpx;height:40rpx;min-width:19px;min-height:19px}
+.inbox-tools button.history-search{margin-left:-20rpx}
+.inbox-tools button.history-search.filtered{background:#dfeeea}
+.history-search[disabled] .glyph{opacity:.5}
+.history-card{padding-top:0;padding-bottom:0}
+.history-card button.history-toggle{margin:0;padding:26rpx 0;line-height:1.45;text-align:left;white-space:normal;background:transparent;border-radius:0}
+.history-toggle .flex{gap:12rpx}
+.history-toggle .history-arrow{width:32rpx;height:32rpx;opacity:.6;transition:transform .2s ease}
+.history-toggle .turned{transform:rotate(90deg)}
+.history-card .reveal{padding-bottom:28rpx;overflow-wrap:anywhere}
+.history-action{gap:12rpx;flex-wrap:wrap;font-weight:550}
+.history-action .muted{font-variant-numeric:tabular-nums}
+@media(prefers-reduced-motion:reduce){.history-toggle .history-arrow{transition:none}}
+.dispatch-event{border-top:1rpx solid #eeeef0;padding:24rpx 0}
+.dispatch-event:last-child{padding-bottom:0}
 
 .inbox-tools{margin:20rpx 8rpx 8rpx}
 .inbox-tools button{width:auto;line-height:80rpx;margin:0;background:transparent;font-size:28rpx;padding:0 12rpx}

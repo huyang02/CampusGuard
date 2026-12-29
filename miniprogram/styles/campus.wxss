@@ -1,18 +1,109 @@
 /* Tencent TDesign Icons 0.4.8, MIT. See TDESIGN-LICENSE.txt. */
-.school-label{font-size:26rpx;font-weight:600;color:#116852;margin:8rpx 0 22rpx}
-.sign-in .panel{padding:38rpx 34rpx 32rpx}
-.sign-in .name{font-size:40rpx}
-.sign-in .hint{margin-top:12rpx;font-size:27rpx}
-.sign-in button.wechat-login{display:flex;align-items:center;justify-content:center;gap:14rpx;background:#078654;color:white;margin-top:40rpx}
+.sign-in{max-width:480px;margin:0 auto}
+.login-hero{text-align:center;padding:7vh 0 34rpx}
+.login-shield{display:block;width:144rpx;height:144rpx;margin:0 auto 26rpx}
+.login-hero .title{margin:0 0 12rpx;font-size:60rpx}
+.login-campus,.login-note,.login-caution{font-size:max(12px,26rpx);color:#63636a;line-height:1.55}
+.login-note{margin:10rpx 8rpx 0}
+.login-panel{padding:32rpx 36rpx 38rpx;box-shadow:0 12rpx 42rpx #1728390c}
+.login-tabs{display:flex;position:relative;padding:8rpx;border-radius:32rpx;background:#eff1f4}
+.login-tabs button{flex:1;position:relative;margin:0;line-height:84rpx;background:transparent;color:#63636a;font-size:28rpx}
+.login-tabs button.current{font-weight:650;color:#111114}
+.login-slider{position:absolute;left:8rpx;top:8rpx;width:calc(50% - 8rpx);height:84rpx;border-radius:25rpx;background:white;box-shadow:0 3rpx 10rpx #10162512;transition:transform .32s cubic-bezier(.22,1,.35,1)}
+.login-slider.to-student{transform:translateX(100%)}
+.login-body{display:block;animation:login-in .24s ease-out}
+.login-intro{text-align:center;margin-top:52rpx;font-size:36rpx;font-weight:650}
+.login-body .login-note{text-align:center;margin-bottom:46rpx}
+.login-field{margin-top:26rpx}
+.login-label{display:block;margin:0 6rpx 12rpx;font-size:26rpx;font-weight:600;color:#3e444c}
+.login-field input{display:block;box-sizing:border-box;width:100%;border:0;outline:0;background:#f4f5f7;border-radius:24rpx;height:98rpx;padding:0 26rpx;font-size:30rpx;color:#111114;transition:box-shadow .2s,background .2s}
+.login-field:focus-within input{background:#fff;box-shadow:inset 0 0 0 3rpx #08796d,0 0 0 6rpx #08796d10}
+.login-field:focus-within .login-label{color:#08796d}
+.login-field.invalid input{box-shadow:inset 0 0 0 2rpx #be3641}
+.login-error{margin:12rpx 6rpx 0;font-size:max(12px,25rpx);color:#a62332}
+.login-panel button.primary{background:#19191c;margin-top:36rpx}
+.login-panel button.wechat-login{display:flex;align-items:center;justify-content:center;gap:14rpx;background:#078654;color:#fff}
 .wechat-login .glyph{width:48rpx;height:48rpx}
+.login-panel .login-help{width:auto;margin:12rpx auto -24rpx;background:transparent;color:#106a5f;line-height:84rpx;font-size:27rpx}
+.login-caution{text-align:center;padding:0 10rpx;font-size:max(12px,24rpx)}
+.recover-mode .login-field:first-child{margin-top:0}
+@keyframes login-in{from{transform:translateY(8rpx);opacity:0}to{transform:translateY(0);opacity:1}}
+@media(max-height:700px){.login-hero{padding:32rpx 0 8rpx} .login-shield{width:108rpx;height:108rpx;margin-bottom:18rpx}}
+@media(prefers-reduced-motion:reduce){.login-body,.login-slider,.login-field input{animation:none;transition:none}}
 button.other-login{background:#f1f3f6;color:#252730}
 .auth-field{display:block;box-sizing:border-box;width:100%;height:100rpx;background:#f3f4f6;border:0;border-radius:28rpx;margin:20rpx 0;padding:0 28rpx;font-size:30rpx}
-.app .pin-well{background:#e1f2f0;width:66rpx;height:66rpx}
-.app .work-list .place{line-height:1.42;overflow-wrap:anywhere;flex:1;text-align:left;font-size:32rpx;font-weight:650}
-.work-list .work-copy .flex{gap:14rpx;align-items:flex-start}
-.work-list .work-copy .spot-name{font-size:30rpx;font-weight:600;color:#116852;margin-top:4rpx;line-height:1.4;overflow-wrap:anywhere}
-.work-list .work-copy .issue-type{font-size:27rpx;font-weight:550;color:#405369}
-.work-list .badge{flex:none}
+.record-meta{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:6rpx 16rpx;margin-top:10rpx;
+  color:#5c6674;font-size:max(12px,25rpx);line-height:1.5;font-weight:450;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.record-meta>text:last-child,.record-meta>.record-end{margin-left:auto}
+.record-end{display:flex;align-items:center;gap:6rpx}
+.app .work-list .place{line-height:1.42;overflow-wrap:anywhere;text-wrap:balance;flex:1;text-align:left;font-size:max(15px,32rpx);font-weight:650}
+.flex.work-top{align-items:flex-start;gap:10rpx}
+.work-top .k-site-pin{width:34rpx;height:34rpx;flex:none;margin-top:5rpx}
+.work-top .badge{flex:none;margin:0;line-height:1.4;padding:6rpx 14rpx;font-size:max(11px,23rpx);font-weight:550}
+.work-list .record-meta{margin-left:44rpx}
+.work-list .issue-type{font-size:max(13px,27rpx);font-weight:500;color:#384858}
+.record-meta .due-time{margin-left:auto}
+.due-time{display:flex;align-items:center;gap:7rpx;font-variant-numeric:tabular-nums}
+.due-time .glyph,.order-priority .glyph{width:30rpx;height:30rpx}
+.order-priority{display:flex;align-items:center;gap:6rpx;color:#5c6674;font-size:max(12px,25rpx)}
+.order-priority.urgent{color:#995100;font-weight:600}
+.deadline-heading .dispatch-caption{margin:0}
+.deadline-heading button{display:flex;justify-content:center;align-items:center;width:88rpx;height:88rpx;background:transparent;margin:0 -18rpx 0 0}
+.deadline-heading .glyph{width:39rpx;height:39rpx}
+.deadline-options{display:flex;flex-wrap:wrap;gap:12rpx}
+.deadline-options button{width:auto;margin:16rpx 0 0;padding:0 24rpx;line-height:82rpx;background:#f3f4f6;font-size:26rpx}
+.deadline-options button.selected,.preset-row button.pinned{background:#e2f3ed;color:#106a5f}
+.preset-entry{display:flex;align-items:center;gap:16rpx;background:#f3f4f6;border-radius:26rpx;padding:0 26rpx;margin:24rpx 0;font-size:28rpx;color:#525965}
+.preset-entry input{flex:1;min-width:0;height:100rpx;font-size:34rpx;font-variant-numeric:tabular-nums;background:transparent;border:0;outline:0;padding:0;color:#17181a}
+.preset-entry:focus-within{box-shadow:inset 0 0 0 2rpx #106a5f}
+.preset-actions button{margin:0;background:#f3f4f6}
+.preset-actions button.primary{margin:0;background:#19191c;color:#fff}
+.preset-actions button.primary[disabled]{background:#e9ecf0;color:#586270;opacity:1}
+.worker-list,.preset-list{display:block;max-height:384rpx;overflow-y:auto;overscroll-behavior:contain}
+.worker-list{margin-top:16rpx}
+.worker-list.worker-scroll{height:384rpx}
+.worker-count{max-width:52%;text-align:right;overflow-wrap:anywhere}
+.worker-row{display:flex;align-items:center;gap:20rpx;text-align:left;margin:0;background:transparent;padding:16rpx;border-radius:24rpx;line-height:1.4;transition:background .18s,transform .18s}
+.worker-avatar,.worker-check{display:flex;align-items:center;justify-content:center;border-radius:50%;background:#eff1f4;width:64rpx;height:64rpx;color:#525965;font-size:26rpx}
+.worker-name{flex:1;min-width:0;white-space:normal;overflow-wrap:anywhere}
+.worker-check{width:38rpx;height:38rpx;background:transparent;box-shadow:inset 0 0 0 3rpx #c8ced5}
+.worker-check .glyph{width:26rpx;height:26rpx;filter:brightness(0) invert(1)}
+.worker-row.chosen{background:#edf7f4;color:#106a5f}
+.chosen .worker-avatar{background:#d5ede6;color:#106a5f}
+.chosen .worker-check{background:#08796d;box-shadow:none}
+.worker-search{display:block;box-sizing:border-box;width:100%;border:0;outline:0;margin-top:18rpx;padding:0 24rpx;border-radius:22rpx;height:80rpx;background:#f3f4f6;font-size:28rpx}
+.worker-search:focus{box-shadow:inset 0 0 0 2rpx #106a5f}
+.priority-title{border-top:1rpx solid #e7e9ed;margin-top:24rpx;padding-top:24rpx;font-size:28rpx;font-weight:550}
+.priority-title+.segment{margin-top:14rpx}
+.priority-title~.deadline-heading{margin-top:12rpx}
+.preset-layer{display:flex;justify-content:center;align-items:center}
+.preset-layer .query-mask{z-index:0}
+.preset-dialog{position:relative;z-index:1;box-sizing:border-box;background:#fff;border-radius:48rpx;box-shadow:0 24rpx 80rpx #111a2626;width:662rpx;max-width:420px;padding:36rpx 36rpx 38rpx;animation:preset-in .24s ease-out}
+.preset-header{margin:0 0 12rpx}
+.preset-dialog .intake-heading{font-size:40rpx}
+.preset-dialog .preset-close{width:84rpx;height:84rpx;line-height:80rpx;margin:0 -8rpx 0 0;background:#f3f4f6;color:#525965;font-size:44rpx}
+.preset-list{margin:28rpx 0 8rpx;max-height:36vh}
+.preset-row{display:flex;align-items:center;justify-content:space-between;box-sizing:border-box;height:124rpx;border-top:1rpx solid #e9ebef}
+.preset-row button{margin:0;display:flex;align-items:center;gap:10rpx;background:transparent;line-height:1.3;font-size:26rpx;color:#63636a}
+.preset-row .preset-duration{flex:1;min-width:0;height:100%;border-radius:0}
+.preset-duration .preset-number{font-size:38rpx;font-weight:600;color:#17181a;font-variant-numeric:tabular-nums}
+.preset-row .glyph{width:30rpx;height:30rpx}
+.preset-duration .glyph{opacity:.55}
+.preset-row button.pin-preset{width:164rpx;height:86rpx;justify-content:center;background:#f3f4f6}
+.preset-row button.pin-preset.pinned{background:#e2f3ed;color:#106a5f}
+.preset-dialog .preset-entry{margin:32rpx 0}
+.preset-dialog .preset-actions{margin-top:28rpx}
+.preset-dialog .delete-preset{color:#b42332;background:transparent;font-size:28rpx;line-height:86rpx;margin:20rpx 0 -12rpx}
+@keyframes preset-in{from{opacity:0;transform:scale(.98)}to{opacity:1;transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){.preset-dialog{animation:none}.worker-row{transition:none}}
+.notice-summary .due-time{font-size:25rpx;margin-top:8rpx;color:#495463}
+.app .due-time.past-due{color:#a62a36;font-weight:550}
+.record-end .glyph.k-check{width:30rpx;height:30rpx;opacity:1}
+@media(max-width:340px){
+  .work-top .k-site-pin{display:none}
+  .app .work-list .place{font-size:14px}
+  .work-list .record-meta,.work-list .work-copy .intake-note{margin-left:0}
+}
 .section.route-heading{margin:24rpx 8rpx 0}
 .route-heading button.route-map-link{display:flex;align-items:center;gap:10rpx;width:auto;flex:none;margin:0;padding:0 10rpx 0 24rpx;line-height:82rpx;color:#106a5f;background:transparent;font-size:27rpx;font-weight:500}
 .route-map-link .glyph{width:34rpx;height:34rpx}
@@ -29,9 +120,13 @@ button.other-login{background:#f1f3f6;color:#252730}
 .identity-line button.identity-avatar{flex:none;width:100rpx;height:100rpx;line-height:100rpx;border-radius:50%;overflow:hidden;font-size:42rpx;background:#e2f3ed;color:#096858;margin:0;padding:0}
 .identity-avatar image{display:block;width:100%;height:100%;margin:0;border-radius:50%}
 .search-row{margin-top:18rpx;gap:10rpx}
-.search-panel .search-row button,.search-panel button.search-read,.search-row picker,.inbox button.search-reset{flex:1;margin:0;background:#f3f4f6;border-radius:25rpx;font-size:25rpx;text-align:center;line-height:74rpx;padding:0 5rpx;min-width:0}
-.search-panel button.search-read,.inbox button.search-reset{margin-top:16rpx}
-.inbox .search-panel .search-row button.chosen,.inbox .search-panel button.chosen{background:#212124;color:#fff}
+.search-panel .search-row button,.search-row picker,.inbox button.search-reset{flex:1;margin:0;background:#f3f4f6;border-radius:25rpx;font-size:25rpx;text-align:center;line-height:74rpx;padding:0 5rpx;min-width:0}
+.search-panel{max-height:calc(90vh - 310rpx - env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain}
+.search-panel .auth-field{margin:0 0 24rpx}
+.search-panel .sheet-dates{margin-bottom:28rpx}
+.search-panel .search-row button{line-height:86rpx;font-size:27rpx}
+.inbox button.search-reset{margin-top:16rpx}
+.inbox .search-panel .search-row button.chosen{background:#212124;color:#fff}
 
 .personal .search-row button,.personal button.today{flex:none;width:auto;min-width:68rpx;line-height:68rpx;background:#f3f4f6;margin:0;padding:0;font-size:34rpx}
 .personal button.today{padding:0 23rpx;font-size:25rpx;color:#116852}
@@ -41,7 +136,7 @@ button.other-login{background:#f1f3f6;color:#252730}
 .personal button.personal-row{background:transparent;text-align:left;line-height:1.5;border-radius:0;margin:0;padding:22rpx 0;width:100%;gap:10rpx}
 .personal-row .shift-body{flex:1;min-width:0}
 .personal-row .place{overflow-wrap:anywhere}
-.personal-row .muted{margin-top:7rpx}
+.personal-row .shift-body .flex{gap:12rpx;align-items:flex-start}
 .personal-row .glyph,.account-roles .role-choice>.glyph{width:30rpx;height:30rpx;opacity:.5}
 
 .dispatch .search-panel .search-row button.chosen{background:#212124;color:#fff}
@@ -87,7 +182,7 @@ button.next-stop{display:flex;align-items:center;gap:16rpx;width:100%;text-align
 .state-pending,.initial.state-pending,.state-unassigned,.initial.state-unassigned,.state-makeup,.initial.state-makeup,.state-received,.initial.state-received{background:#fff1dc;color:#854502}
 .state-review,.initial.state-review{background:#f1ebff;color:#6134a0}
 .state-inspected,.initial.state-inspected,.state-completed,.initial.state-completed,.state-closed,.initial.state-closed,.state-resolved,.initial.state-resolved,.state-cancelled,.initial.state-cancelled,.state-void,.initial.state-void,.state-withdrawn,.initial.state-withdrawn{background:#edf0f4;color:#48515f}
-.state-blocked,.initial.state-blocked,.state-alert,.initial.state-alert,.state-rejected,.initial.state-rejected,.badge.dispatch-late,.route-stop .stop-alert{background:#ffebea;color:#a52b20}
+.state-blocked,.initial.state-blocked,.state-alert,.initial.state-alert,.state-rejected,.initial.state-rejected,.route-stop .stop-alert{background:#ffebea;color:#a52b20}
 .route-stop .status-text{background:transparent;font-weight:600}
 @media(prefers-reduced-motion:no-preference){
   .route-stop,button.building-head{transition:background-color .18s ease,box-shadow .18s ease,color .18s ease}
@@ -95,7 +190,10 @@ button.next-stop{display:flex;align-items:center;gap:16rpx;width:100%;text-align
 
 .notice-row+.notice-row{border-top:1rpx solid #e9ebef}
 .notice-row .message::after{display:none}
-.notice-row .message>.muted{flex:none}
+.notice-row .message .name{line-height:1.45;font-size:max(15px,31rpx)}
+.notice-row .well{position:relative;flex:none}
+.notice-row .notice-arrow{flex:none}
+.notice-row .well .unread-pin{position:absolute;top:1rpx;right:1rpx;box-shadow:0 0 0 4rpx #fff}
 .notice-summary{padding:20rpx 24rpx;border-radius:28rpx;background:#f3f6fa;overflow-wrap:anywhere}
 .notice-summary .name{font-size:28rpx;line-height:1.5}
 .notice-summary .muted{margin-top:8rpx;line-height:1.5;color:#495463}

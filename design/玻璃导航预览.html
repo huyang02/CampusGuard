@@ -3,7 +3,7 @@
 .screen{--u:min(.13333333vw,.536px);width:min(402px,100vw);height:min(874px,100dvh);position:relative;overflow:hidden;transform:translateZ(0);border-radius:36px;box-shadow:0 22px 65px #12162023}
 main{overflow:auto;height:calc(100% - 50px);scrollbar-width:none}header{height:50px;display:flex;align-items:center;justify-content:space-between;padding:0 20px;font-size:14px;font-weight:600}
 header span{color:#63636a;font-size:12px}header b,[data-tap]{cursor:pointer}
-block{display:contents}button,textarea{border:0;font:inherit;cursor:pointer}button{appearance:none;display:block}textarea{resize:none;cursor:text}img{object-fit:cover;display:block}
+[bindlongpress]{user-select:none;-webkit-touch-callout:none}block{display:contents}button,textarea{border:0;font:inherit;cursor:pointer}button{appearance:none;display:block}textarea{resize:none;cursor:text}img{object-fit:cover;display:block}
 /* Keyline Icons via @iconify-json/keyline-icons 1.2.32, MIT. See KEYLINE-LICENSE.txt. */
 .k-home{background-image:url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMTcxNzFiIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS13aWR0aD0iMiIgZD0iTTIwLjI5MjggOS40MDA5TDEzLjI5MjggMy40NzAzQzEyLjU0NjggMi44MzgzIDExLjQ1MzIgMi44MzgzIDEwLjcwNzIgMy40NzAzTDMuNzA3MiA5LjQwMDlDMy4yNTg2IDkuNzgwOSAzIDEwLjMzOSAzIDEwLjkyNjhMMyAxOUMzIDIwLjEwNDYgMy44OTU0IDIxIDUgMjFMMTkgMjFDMjAuMTA0NiAyMSAyMSAyMC4xMDQ2IDIxIDE5TDIxIDEwLjkyNjhDMjEgMTAuMzM5IDIwLjc0MTQgOS43ODA5IDIwLjI5MjggOS40MDA5Wk05IDIxVjE0SDE1VjIxIi8+PC9zdmc+)}
 .k-clipboard-list{background-image:url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMTcxNzFiIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS13aWR0aD0iMiI+PHBhdGggZD0iTTcgNEM1LjM0MzEgNCA0IDUuMzQzMSA0IDdMNCAxOUM0IDIwLjY1NjkgNS4zNDMxIDIyIDcgMjJMMTcgMjJDMTguNjU2OSAyMiAyMCAyMC42NTY5IDIwIDE5TDIwIDdDMjAgNS4zNDMxIDE4LjY1NjkgNCAxNyA0TTcgNEM3IDIuODk1NCA3Ljg5NTQgMiA5IDJMMTUgMkMxNi4xMDQ2IDIgMTcgMi44OTU0IDE3IDRMMTcgNUMxNyA2LjEwNDYgMTYuMTA0NiA3IDE1IDdMOSA3QzcuODk1NCA3IDcgNi4xMDQ2IDcgNUw3IDRaTTEyIDEzTDE2IDEzTTEyIDE3TDE2IDE3Ii8+PHBhdGggZmlsbD0iIzE3MTcxYiIgZmlsbC1ydWxlPSJldmVub2RkIiBkPSJNOSAxM0M5IDEzLjU1MjMgOC41NTIzIDE0IDggMTRDNy40NDc3IDE0IDcgMTMuNTUyMyA3IDEzQzcgMTIuNDQ3NyA3LjQ0NzcgMTIgOCAxMkM4LjU1MjMgMTIgOSAxMi40NDc3IDkgMTNaTTkgMTdDOSAxNy41NTIzIDguNTUyMyAxOCA4IDE4QzcuNDQ3NyAxOCA3IDE3LjU1MjMgNyAxN0M3IDE2LjQ0NzcgNy40NDc3IDE2IDggMTZDOC41NTIzIDE2IDkgMTYuNDQ3NyA5IDE3WiIgY2xpcC1ydWxlPSJldmVub2RkIiBzdHJva2U9Im5vbmUiLz48L2c+PC9zdmc+)}
@@ -28,6 +28,14 @@ block{display:contents}button,textarea{border:0;font:inherit;cursor:pointer}butt
 .k-clipboard-list-fill{background-image:url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iIzE3MTcxYiIgZmlsbC1ydWxlPSJldmVub2RkIiBkPSJNMTcuODYwNCAzLjA5MjhDMTkuNjk0IDMuNDk3MiAyMC45OTk4IDUuMTIyMyAyMSA3TDIxIDE5QzIxIDIxLjIwOTEgMTkuMjA5MSAyMyAxNyAyM0w3IDIzQzQuNzkwOSAyMyAzIDIxLjIwOTEgMyAxOUwzIDdDMy4wMDAyIDUuMTIyMyA0LjMwNiAzLjQ5NzIgNi4xMzk2IDMuMDkyOEM2LjUzNTQgMS44NDY2IDcuNjkyNSAxLjAwMDEgOSAxTDE1IDFDMTYuMzA3NSAxLjAwMDEgMTcuNDY0NiAxLjg0NjYgMTcuODYwNCAzLjA5MjhaTTggNEw4IDVDOCA1LjU1MjMgOC40NDc3IDYgOSA2TDE1IDZDMTUuNTUyMyA2IDE2IDUuNTUyMyAxNiA1TDE2IDRDMTYgMy40NDc3IDE1LjU1MjMgMyAxNSAzTDkgM0M4LjQ0NzcgMyA4IDMuNDQ3NyA4IDRaTTEyIDEyQzExLjQ0NzcgMTIgMTEgMTIuNDQ3NyAxMSAxM0MxMSAxMy41NTIzIDExLjQ0NzcgMTQgMTIgMTRMMTYgMTRDMTYuNTUyMyAxNCAxNyAxMy41NTIzIDE3IDEzQzE3IDEyLjQ0NzcgMTYuNTUyMyAxMiAxNiAxMkwxMiAxMlpNMTIgMTZDMTEuNDQ3NyAxNiAxMSAxNi40NDc3IDExIDE3QzExIDE3LjU1MjMgMTEuNDQ3NyAxOCAxMiAxOEwxNiAxOEMxNi41NTIzIDE4IDE3IDE3LjU1MjMgMTcgMTdDMTcgMTYuNDQ3NyAxNi41NTIzIDE2IDE2IDE2TDEyIDE2Wk05IDEzQzkgMTIuNDQ3NyA4LjU1MjMgMTIgOCAxMkM3LjQ0NzcgMTIgNyAxMi40NDc3IDcgMTNDNyAxMy41NTIzIDcuNDQ3NyAxNCA4IDE0QzguNTUyMyAxNCA5IDEzLjU1MjMgOSAxM1pNOSAxN0M5IDE2LjQ0NzcgOC41NTIzIDE2IDggMTZDNy40NDc3IDE2IDcgMTYuNDQ3NyA3IDE3QzcgMTcuNTUyMyA3LjQ0NzcgMTggOCAxOEM4LjU1MjMgMTggOSAxNy41NTIzIDkgMTdaIiBjbGlwLXJ1bGU9ImV2ZW5vZGQiLz48L3N2Zz4=)}
 .k-message-fill{background-image:url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iIzE3MTcxYiIgZD0iTTEyIDIgQzE3Ljg1NTMgMiAyMyA1LjgzMjcgMjMgMTEgQzIzIDE2LjE2NzMgMTcuODU1MyAyMCAxMiAyMCBDMTEuMjM1MSAyMCAxMC40NzIzIDE5LjkzMzcgOS43MjM2IDE5LjgwNDcgTDUuNDM4NSAyMS44OTg0IEM1LjE0MzQgMjIuMDQyNSA0Ljc5NjEgMjIuMDMyOSA0LjUwOTggMjEuODcyMSBDNC4yMjM1IDIxLjcxMTIgNC4wMzQ0IDIxLjQxOTcgNC4wMDM5IDIxLjA5MjggTDMuNjA4NCAxNi44MjUyIEMxLjk1MjEgMTUuMjI2OSAxIDEzLjE3MTggMSAxMSBDMSA1LjgzMjcgNi4xNDQ3IDIgMTIgMiBaIi8+PC9zdmc+)}
 .k-user-fill{background-image:url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iIzE3MTcxYiIgZmlsbC1ydWxlPSJldmVub2RkIiBkPSJNMTYgNkMxNiA4LjIwOSAxNC4yMDkxIDEwIDEyIDEwQzkuNzkwOSAxMCA4IDguMjA5IDggNkM4IDMuNzkxIDkuNzkwOSAyIDEyIDJDMTQuMjA5MSAyIDE2IDMuNzkxIDE2IDZaTTExIDEySDEzQzE2Ljg2NiAxMiAyMCAxNS4xMzQgMjAgMTlWMjBDMjAgMjEuMTA1IDE5LjEwNDYgMjIgMTggMjJINkM0Ljg5NTQgMjIgNCAyMS4xMDUgNCAyMFYxOUM0IDE1LjEzNCA3LjEzNCAxMiAxMSAxMloiIGNsaXAtcnVsZT0iZXZlbm9kZCIvPjwvc3ZnPg==)}
+.k-copy{background-image:url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMzAzODQ0IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS13aWR0aD0iMiIgZD0iTTE1LjgyODQgNEMxNS40MDQ2IDIuODAxNSAxNC4yNzE0IDIgMTMgMkg1QzMuMzQzMTUgMiAyIDMuMzQzMTUgMiA1VjEzQzIgMTQuMjcxNCAyLjgwMTUgMTUuNDA0NiA0IDE1LjgyODRNMTEgOEgxOUMyMC42NTY4NCA4IDIyIDkuMzQzMTYgMjIgMTFWMTlDMjIgMjAuNjU2ODQgMjAuNjU2ODQgMjIgMTkgMjJIMTFDOS4zNDMxNiAyMiA4IDIwLjY1Njg0IDggMTlWMTFDOCA5LjM0MzE2IDkuMzQzMTYgOCAxMSA4WiIvPjwvc3ZnPg==)}
+.k-history{background-image:url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMzAzODQ0IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS13aWR0aD0iMiIgZD0iTTMuMjExNyAxMC4wNTkzQzMuMDcxIDEwLjY5NjYgMyAxMS4zNDczIDMgMTJDMyAxNi45NzA2IDcuMDI5NCAyMSAxMiAyMUMxNi45NzA2IDIxIDIxIDE2Ljk3MDYgMjEgMTJDMjEgNy4wMjk0IDE2Ljk3MDYgMyAxMiAzQzkuNTE2OSAzIDcuMTQ0MSA0LjAyNTkgNS40NDMyIDUuODM0OU00LjI4NTcgM0w0LjcyOTMgNi4xMDVDNC43NjgzIDYuMzc4NCA1LjAyMTYgNi41NjgzIDUuMjk1IDYuNTI5M0w4LjQgNi4wODU3TTEyIDhMMTIgMTJMMTYgMTIiLz48L3N2Zz4=)}
+.k-check{background-image:url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDg3OTZkIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS13aWR0aD0iMiIgZD0iTTUgMTJMOS42NjY2NyAxN0wxOSA3Ii8+PC9zdmc+)}
+.k-clock-alert{background-image:url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGcgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjYTYyYTM2IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS13aWR0aD0iMiI+PHBhdGggZD0iTTEyIDIyQzYuNDc3MTUgMjIgMiAxNy41MjI4IDIgMTJDMiA2LjQ3NzE1IDYuNDc3MTUgMiAxMiAyQzE3LjUyMjggMiAyMiA2LjQ3NzE1IDIyIDEyTTEyIDZMMTIgMTJMMTcgMTJNMTkgMTZMMTkgMTgiLz48cGF0aCBmaWxsPSIjYTYyYTM2IiBkPSJNMjAgMjJDMjAgMjIuNTUyMyAxOS41NTIzIDIzIDE5IDIzQzE4LjQ0NzcgMjMgMTggMjIuNTUyMyAxOCAyMkMxOCAyMS40NDc3IDE4LjQ0NzcgMjEgMTkgMjFDMTkuNTUyMyAyMSAyMCAyMS40NDc3IDIwIDIyWiIgc3Ryb2tlPSJub25lIi8+PC9nPjwvc3ZnPg==)}
+.k-clock{background-image:url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNWM2Njc0IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS13aWR0aD0iMiIgZD0iTTEyIDZMMTIgMTJMMTcgMTJNMTIgMkMxNy41MjI4IDIgMjIgNi40NzcxNSAyMiAxMkMyMiAxNy41MjI4IDE3LjUyMjggMjIgMTIgMjJDNi40NzcxNSAyMiAyIDE3LjUyMjggMiAxMkMyIDYuNDc3MTUgNi40NzcxNSAyIDEyIDJaIi8+PC9zdmc+)}
+.k-flag{background-image:url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjOTk1MTAwIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS13aWR0aD0iMiIgZD0iTTQgMTMuMzczOUM0IDEzLjc3MTUgNC4yMzU2IDE0LjEzMTMgNC42IDE0LjI5MDRDNS42NzI0IDE0Ljc1ODQgNi44Mjk5IDE1IDggMTVDOS4zOTUyIDE1IDEwLjc2ODkgMTQuNjU2NiAxMiAxNEMxMy4yMzExIDEzLjM0MzQgMTQuNjA0OCAxMyAxNiAxM0MxNi45MTIzIDEzIDE3LjgxODYgMTMuMTQ2OSAxOC42ODQyIDEzLjQzNUMxOC43ODYgMTMuNDY4OCAxOC44OTI3IDEzLjQ4NjEgMTkgMTMuNDg2MUMxOS41NTIzIDEzLjQ4NjEgMjAgMTMuMDM4NCAyMCAxMi40ODYxTDIwIDMuNjI2MUMyMCAzLjIyODUgMTkuNzY0NCAyLjg2ODcgMTkuNCAyLjcwOTZDMTguMzI3NiAyLjI0MTYgMTcuMTcwMSAyIDE2IDJDMTQuNjA0OCAyIDEzLjIzMTEgMi4zNDM0IDEyIDNDMTAuNzY4OSAzLjY1NjYgOS4zOTUyIDQgOCA0QzYuNjA0OCA0IDUuMjMxMSAzLjY1NjYgNCAzTDQgMjIiLz48L3N2Zz4=)}
+.k-settings{background-image:url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNDA0OTU1IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS13aWR0aD0iMiIgZD0iTTkuODgyNiAzLjMxTDkuNjQ0NyA1LjI2QzkuNTg3NiA1LjczIDkuMzIwMyA2LjE0IDguOTIyMiA2LjM3TDguNzcxMiA2LjQ2QzguMzczMiA2LjcgNy44OTA1IDYuNzMgNy40NjcgNi41NUw1LjY5OTMgNS43OEM1LjAxNzQgNS40OSA0LjIyOCA1Ljc2IDMuODU3OSA2LjQxTDMuMTk2NyA3LjU5QzIuODI2NyA4LjI0IDIuOTkxOCA5LjA3IDMuNTgxOSA5LjUzTDUuMTExNyAxMC43MUM1LjQ3ODEgMTEgNS42OTM1IDExLjQ0IDUuNjkzNSAxMS45MVYxMi4wOUM1LjY5MzUgMTIuNTYgNS40NzgxIDEzIDUuMTExNyAxMy4yOUwzLjU4MTkgMTQuNDdDMi45OTE4IDE0LjkzIDIuODI2NyAxNS43NiAzLjE5NjcgMTYuNDFMMy44NTc5IDE3LjU5QzQuMjI4IDE4LjI0IDUuMDE3NCAxOC41MSA1LjY5OTMgMTguMjJMNy40NjcgMTcuNDVDNy44OTA1IDE3LjI3IDguMzczMiAxNy4zIDguNzcxMiAxNy41NEw4LjkyMjIgMTcuNjNDOS4zMjAzIDE3Ljg2IDkuNTg3NiAxOC4yNyA5LjY0NDcgMTguNzRMOS44ODI2IDIwLjY5QzkuOTc0NCAyMS40NCAxMC41OTg3IDIyIDExLjMzODggMjJIMTIuNjYxMkMxMy40MDEzIDIyIDE0LjAyNTYgMjEuNDQgMTQuMTE3MyAyMC42OUwxNC4zNTU0IDE4Ljc0QzE0LjQxMjQgMTguMjcgMTQuNjc5OCAxNy44NiAxNS4wNzc4IDE3LjYzTDE1LjIyODcgMTcuNTRDMTUuNjI2OCAxNy4zIDE2LjEwOTUgMTcuMjcgMTYuNTMyOSAxNy40NUwxOC4zMDA3IDE4LjIyQzE4Ljk4MjYgMTguNTEgMTkuNzcyIDE4LjI0IDIwLjE0MjEgMTcuNTlMMjAuODAzMyAxNi40MUMyMS4xNzMzIDE1Ljc2IDIxLjAwODIgMTQuOTMgMjAuNDE4MSAxNC40N0wxOC44ODgzIDEzLjI5QzE4LjUyMTkgMTMgMTguMzA2NiAxMi41NiAxOC4zMDY2IDEyLjA5VjExLjkxQzE4LjMwNjYgMTEuNDQgMTguNTIxOSAxMSAxOC44ODgzIDEwLjcxTDIwLjQxODEgOS41M0MyMS4wMDgyIDkuMDcgMjEuMTczMyA4LjI0IDIwLjgwMzMgNy41OUwyMC4xNDIxIDYuNDFDMTkuNzcyIDUuNzYgMTguOTgyNiA1LjQ5IDE4LjMwMDcgNS43OEwxNi41MzI5IDYuNTVDMTYuMTA5NSA2LjczIDE1LjYyNjggNi43IDE1LjIyODcgNi40NkwxNS4wNzc4IDYuMzdDMTQuNjc5OCA2LjE0IDE0LjQxMjQgNS43MyAxNC4zNTU0IDUuMjZMMTQuMTE3MyAzLjMxQzE0LjAyNTYgMi41NiAxMy40MDEzIDIgMTIuNjYxMiAySDExLjMzODhDMTAuNTk4NyAyIDkuOTc0NCAyLjU2IDkuODgyNiAzLjMxWk0xMiA5LjVDMTMuMzgwNyA5LjUgMTQuNSAxMC42MTkzIDE0LjUgMTJDMTQuNSAxMy4zODA3IDEzLjM4MDcgMTQuNSAxMiAxNC41QzEwLjYxOTMgMTQuNSA5LjUgMTMuMzgwNyA5LjUgMTJDOS41IDEwLjYxOTMgMTAuNjE5MyA5LjUgMTIgOS41WiIvPjwvc3ZnPg==)}
+.k-pin{background-image:url(data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMTA2YTVmIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS13aWR0aD0iMiIgZD0iTTEzLjczMzYgMy4yOTNDMTMuOTIxMSAzLjEwNTQgMTQuMTc1NCAzLjAwMDEgMTQuNDQwNyAzLjAwMDFDMTQuNzA1OSAzLjAwMDEgMTQuOTYwMiAzLjEwNTQgMTUuMTQ3OCAzLjI5M0wyMC43MDcgOC44NTIyQzIwLjg5NDYgOS4wMzk4IDIwLjk5OTkgOS4yOTQxIDIwLjk5OTkgOS41NTkzQzIwLjk5OTkgOS44MjQ2IDIwLjg5NDYgMTAuMDc4OSAyMC43MDcgMTAuMjY2NEwxOS4zMzE5IDExLjY0MTZDMTkuMTQ0MyAxMS44MjkyIDE4Ljg5IDExLjkzNDUgMTguNjI0OCAxMS45MzQ1QzE4LjM1OTUgMTEuOTM0NSAxOC4xMDUyIDExLjgyOTIgMTcuOTE3NiAxMS42NDE2TDE2Ljg4MTQgMTAuNjA1NEwxNC41MjMzIDEyLjk2MzVDMTQuMzM1OCAxMy4xNTEgMTQuMjMwNCAxMy40MDUzIDE0LjIzMDQgMTMuNjcwNkMxNC4yMzA0IDEzLjc2OTIgMTQuMjQ1IDEzLjg2NzIgMTQuMjczNyAxMy45NjE2QzE0LjgyOTUgMTUuNzg4NiAxNS4xMjA3IDE3LjY4NTggMTUuMTM4NSAxOS41OTU0QzE1LjEzODYgMTkuNTk4NSAxNS4xMzg2IDE5LjYwMTcgMTUuMTM4NiAxOS42MDQ4QzE1LjEzODYgMTkuODcgMTUuMDMzMiAyMC4xMjQzIDE0Ljg0NTcgMjAuMzExOUwxNC40NTA0IDIwLjcwNzJDMTQuMjYyOSAyMC44OTQ3IDE0LjAwODUgMjEuMDAwMSAxMy43NDMzIDIxLjAwMDFDMTMuNDc4MSAyMS4wMDAxIDEzLjIyMzcgMjAuODk0NyAxMy4wMzYyIDIwLjcwNzJMMy4yOTI4IDEwLjk2MzhDMy4xMDUzIDEwLjc3NjMgMi45OTk5IDEwLjUyMTkgMi45OTk5IDEwLjI1NjdDMi45OTk5IDkuOTkxNSAzLjEwNTMgOS43MzcxIDMuMjkyOCA5LjU0OTZMMy42ODgxIDkuMTU0M0MzLjg3NTcgOC45NjY4IDQuMTMgOC44NjE0IDQuMzk1MiA4Ljg2MTRDNC4zOTgzIDguODYxNCA0LjQwMTUgOC44NjE0IDQuNDA0NiA4Ljg2MTVDNi4zMTQyIDguODc5MyA4LjIxMTQgOS4xNzA1IDEwLjAzODQgOS43MjYzQzEwLjEzMjggOS43NTUgMTAuMjMwOCA5Ljc2OTYgMTAuMzI5NCA5Ljc2OTZDMTAuNTk0NyA5Ljc2OTYgMTAuODQ5IDkuNjY0MiAxMS4wMzY1IDkuNDc2N0wxMy4zOTQ2IDcuMTE4NkwxMi4zNTg0IDYuMDgyNEMxMi4xNzA4IDUuODk0OCAxMi4wNjU1IDUuNjQwNSAxMi4wNjU1IDUuMzc1MkMxMi4wNjU1IDUuMTEgMTIuMTcwOCA0Ljg1NTcgMTIuMzU4NCA0LjY2ODFMMTMuNzMzNiAzLjI5M1pNOC4xNjQ1IDE1LjgzNTVMMy45ODA0IDIwLjAxOTYiLz48L3N2Zz4=)}
 
 .glyph{display:block;flex:none;width:calc(44 * var(--u));height:calc(44 * var(--u));background-repeat:no-repeat;background-size:contain;background-position:center}
 .nav-symbol{position:relative;width:calc(42 * var(--u));height:calc(42 * var(--u))}
@@ -36,7 +44,10 @@ block{display:contents}button,textarea{border:0;font:inherit;cursor:pointer}butt
 .ringing .k-bell{animation:ring .44s ease-out}
 .unread{position:absolute;left:60%;top:calc(-10 * var(--u));min-width:calc(34 * var(--u));padding:0 calc(6 * var(--u));box-sizing:border-box;line-height:calc(29 * var(--u));border:calc(3 * var(--u)) solid white;border-radius:calc(30 * var(--u));background:#cf2035;color:#fff;font-size:calc(23 * var(--u));font-weight:700;text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
 button.circle .unread{top:0;left:auto;right:0;transform:translateX(12%)}
-.live-brand button.circle,.tools button.circle{overflow:visible}
+.home-heading{margin:calc(4 * var(--u)) calc(8 * var(--u)) calc(26 * var(--u));gap:calc(16 * var(--u))}
+.home-heading .title{margin:0;min-width:0}
+.home-heading button.circle{flex:none}
+.home-heading button.circle,.tools button.circle{overflow:visible}
 .well{display:flex;align-items:center;justify-content:center;flex:none;width:calc(72 * var(--u));height:calc(72 * var(--u));border-radius:calc(23 * var(--u));background:#f2f3f6}
 .well .glyph{width:calc(40 * var(--u));height:calc(40 * var(--u))}
 .well.seen{opacity:.54}
@@ -65,29 +76,119 @@ button.circle .unread{top:0;left:auto;right:0;transform:translateX(12%)}
 .schedule-list .shift-card .track{height:calc(8 * var(--u));margin:calc(18 * var(--u)) 0}
 @media(prefers-reduced-motion:reduce){.active .nav-symbol .glyph,.ringing .k-bell{animation:none}}
 .work-list .work-copy{flex:1;min-width:0}
-.intake .work-list .line{align-items:flex-start;padding:calc(30 * var(--u)) 0}
-.work-list .work-copy .hint,.work-list .work-copy .dispatch-meta{margin:calc(8 * var(--u)) 0;line-height:1.5}
-.work-list .work-copy .dispatch-meta{background:transparent;padding:0;font-size:calc(26 * var(--u))}
-.work-list .work-copy .intake-note{margin:calc(14 * var(--u)) 0;font-size:calc(28 * var(--u));font-weight:500}
+.intake .work-list .line{padding:calc(26 * var(--u)) 0}
+.work-list .line:not(:last-child)::after{left:0}
+.work-list .work-copy .intake-note{margin:calc(10 * var(--u)) 0 0 calc(44 * var(--u));font-size:calc(28 * var(--u));font-weight:450;line-height:1.5;overflow-wrap:anywhere}
 .work-list .k-chevron-right{width:calc(30 * var(--u));height:calc(30 * var(--u));opacity:.55}
 .steps.order-progress{margin:calc(28 * var(--u)) 0 calc(10 * var(--u))}
 .order-progress .step{font-size:calc(24 * var(--u))}
 
 /* Tencent TDesign Icons 0.4.8, MIT. See TDESIGN-LICENSE.txt. */
-.school-label{font-size:calc(26 * var(--u));font-weight:600;color:#116852;margin:calc(8 * var(--u)) 0 calc(22 * var(--u))}
-.sign-in .panel{padding:calc(38 * var(--u)) calc(34 * var(--u)) calc(32 * var(--u))}
-.sign-in .name{font-size:calc(40 * var(--u))}
-.sign-in .hint{margin-top:calc(12 * var(--u));font-size:calc(27 * var(--u))}
-.sign-in button.wechat-login{display:flex;align-items:center;justify-content:center;gap:calc(14 * var(--u));background:#078654;color:white;margin-top:calc(40 * var(--u))}
+.sign-in{max-width:480px;margin:0 auto}
+.login-hero{text-align:center;padding:7vh 0 calc(34 * var(--u))}
+.login-shield{display:block;width:calc(144 * var(--u));height:calc(144 * var(--u));margin:0 auto calc(26 * var(--u))}
+.login-hero .title{margin:0 0 calc(12 * var(--u));font-size:calc(60 * var(--u))}
+.login-campus,.login-note,.login-caution{font-size:max(12px,calc(26 * var(--u)));color:#63636a;line-height:1.55}
+.login-note{margin:calc(10 * var(--u)) calc(8 * var(--u)) 0}
+.login-panel{padding:calc(32 * var(--u)) calc(36 * var(--u)) calc(38 * var(--u));box-shadow:0 calc(12 * var(--u)) calc(42 * var(--u)) #1728390c}
+.login-tabs{display:flex;position:relative;padding:calc(8 * var(--u));border-radius:calc(32 * var(--u));background:#eff1f4}
+.login-tabs button{flex:1;position:relative;margin:0;line-height:calc(84 * var(--u));background:transparent;color:#63636a;font-size:calc(28 * var(--u))}
+.login-tabs button.current{font-weight:650;color:#111114}
+.login-slider{position:absolute;left:calc(8 * var(--u));top:calc(8 * var(--u));width:calc(50% - calc(8 * var(--u)));height:calc(84 * var(--u));border-radius:calc(25 * var(--u));background:white;box-shadow:0 calc(3 * var(--u)) calc(10 * var(--u)) #10162512;transition:transform .32s cubic-bezier(.22,1,.35,1)}
+.login-slider.to-student{transform:translateX(100%)}
+.login-body{display:block;animation:login-in .24s ease-out}
+.login-intro{text-align:center;margin-top:calc(52 * var(--u));font-size:calc(36 * var(--u));font-weight:650}
+.login-body .login-note{text-align:center;margin-bottom:calc(46 * var(--u))}
+.login-field{margin-top:calc(26 * var(--u))}
+.login-label{display:block;margin:0 calc(6 * var(--u)) calc(12 * var(--u));font-size:calc(26 * var(--u));font-weight:600;color:#3e444c}
+.login-field input{display:block;box-sizing:border-box;width:100%;border:0;outline:0;background:#f4f5f7;border-radius:calc(24 * var(--u));height:calc(98 * var(--u));padding:0 calc(26 * var(--u));font-size:calc(30 * var(--u));color:#111114;transition:box-shadow .2s,background .2s}
+.login-field:focus-within input{background:#fff;box-shadow:inset 0 0 0 calc(3 * var(--u)) #08796d,0 0 0 calc(6 * var(--u)) #08796d10}
+.login-field:focus-within .login-label{color:#08796d}
+.login-field.invalid input{box-shadow:inset 0 0 0 calc(2 * var(--u)) #be3641}
+.login-error{margin:calc(12 * var(--u)) calc(6 * var(--u)) 0;font-size:max(12px,calc(25 * var(--u)));color:#a62332}
+.login-panel button.primary{background:#19191c;margin-top:calc(36 * var(--u))}
+.login-panel button.wechat-login{display:flex;align-items:center;justify-content:center;gap:calc(14 * var(--u));background:#078654;color:#fff}
 .wechat-login .glyph{width:calc(48 * var(--u));height:calc(48 * var(--u))}
+.login-panel .login-help{width:auto;margin:calc(12 * var(--u)) auto calc(-24 * var(--u));background:transparent;color:#106a5f;line-height:calc(84 * var(--u));font-size:calc(27 * var(--u))}
+.login-caution{text-align:center;padding:0 calc(10 * var(--u));font-size:max(12px,calc(24 * var(--u)))}
+.recover-mode .login-field:first-child{margin-top:0}
+@keyframes login-in{from{transform:translateY(calc(8 * var(--u)));opacity:0}to{transform:translateY(0);opacity:1}}
+@media(max-height:700px){.login-hero{padding:calc(32 * var(--u)) 0 calc(8 * var(--u))} .login-shield{width:calc(108 * var(--u));height:calc(108 * var(--u));margin-bottom:calc(18 * var(--u))}}
+@media(prefers-reduced-motion:reduce){.login-body,.login-slider,.login-field input{animation:none;transition:none}}
 button.other-login{background:#f1f3f6;color:#252730}
 .auth-field{display:block;box-sizing:border-box;width:100%;height:calc(100 * var(--u));background:#f3f4f6;border:0;border-radius:calc(28 * var(--u));margin:calc(20 * var(--u)) 0;padding:0 calc(28 * var(--u));font-size:calc(30 * var(--u))}
-.app .pin-well{background:#e1f2f0;width:calc(66 * var(--u));height:calc(66 * var(--u))}
-.app .work-list .place{line-height:1.42;overflow-wrap:anywhere;flex:1;text-align:left;font-size:calc(32 * var(--u));font-weight:650}
-.work-list .work-copy .flex{gap:calc(14 * var(--u));align-items:flex-start}
-.work-list .work-copy .spot-name{font-size:calc(30 * var(--u));font-weight:600;color:#116852;margin-top:calc(4 * var(--u));line-height:1.4;overflow-wrap:anywhere}
-.work-list .work-copy .issue-type{font-size:calc(27 * var(--u));font-weight:550;color:#405369}
-.work-list .badge{flex:none}
+.record-meta{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:calc(6 * var(--u)) calc(16 * var(--u));margin-top:calc(10 * var(--u));
+  color:#5c6674;font-size:max(12px,calc(25 * var(--u)));line-height:1.5;font-weight:450;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.record-meta>text:last-child,.record-meta>.record-end{margin-left:auto}
+.record-end{display:flex;align-items:center;gap:calc(6 * var(--u))}
+.app .work-list .place{line-height:1.42;overflow-wrap:anywhere;text-wrap:balance;flex:1;text-align:left;font-size:max(15px,calc(32 * var(--u)));font-weight:650}
+.flex.work-top{align-items:flex-start;gap:calc(10 * var(--u))}
+.work-top .k-site-pin{width:calc(34 * var(--u));height:calc(34 * var(--u));flex:none;margin-top:calc(5 * var(--u))}
+.work-top .badge{flex:none;margin:0;line-height:1.4;padding:calc(6 * var(--u)) calc(14 * var(--u));font-size:max(11px,calc(23 * var(--u)));font-weight:550}
+.work-list .record-meta{margin-left:calc(44 * var(--u))}
+.work-list .issue-type{font-size:max(13px,calc(27 * var(--u)));font-weight:500;color:#384858}
+.record-meta .due-time{margin-left:auto}
+.due-time{display:flex;align-items:center;gap:calc(7 * var(--u));font-variant-numeric:tabular-nums}
+.due-time .glyph,.order-priority .glyph{width:calc(30 * var(--u));height:calc(30 * var(--u))}
+.order-priority{display:flex;align-items:center;gap:calc(6 * var(--u));color:#5c6674;font-size:max(12px,calc(25 * var(--u)))}
+.order-priority.urgent{color:#995100;font-weight:600}
+.deadline-heading .dispatch-caption{margin:0}
+.deadline-heading button{display:flex;justify-content:center;align-items:center;width:calc(88 * var(--u));height:calc(88 * var(--u));background:transparent;margin:0 calc(-18 * var(--u)) 0 0}
+.deadline-heading .glyph{width:calc(39 * var(--u));height:calc(39 * var(--u))}
+.deadline-options{display:flex;flex-wrap:wrap;gap:calc(12 * var(--u))}
+.deadline-options button{width:auto;margin:calc(16 * var(--u)) 0 0;padding:0 calc(24 * var(--u));line-height:calc(82 * var(--u));background:#f3f4f6;font-size:calc(26 * var(--u))}
+.deadline-options button.selected,.preset-row button.pinned{background:#e2f3ed;color:#106a5f}
+.preset-entry{display:flex;align-items:center;gap:calc(16 * var(--u));background:#f3f4f6;border-radius:calc(26 * var(--u));padding:0 calc(26 * var(--u));margin:calc(24 * var(--u)) 0;font-size:calc(28 * var(--u));color:#525965}
+.preset-entry input{flex:1;min-width:0;height:calc(100 * var(--u));font-size:calc(34 * var(--u));font-variant-numeric:tabular-nums;background:transparent;border:0;outline:0;padding:0;color:#17181a}
+.preset-entry:focus-within{box-shadow:inset 0 0 0 calc(2 * var(--u)) #106a5f}
+.preset-actions button{margin:0;background:#f3f4f6}
+.preset-actions button.primary{margin:0;background:#19191c;color:#fff}
+.preset-actions button.primary[disabled]{background:#e9ecf0;color:#586270;opacity:1}
+.worker-list,.preset-list{display:block;max-height:calc(384 * var(--u));overflow-y:auto;overscroll-behavior:contain}
+.worker-list{margin-top:calc(16 * var(--u))}
+.worker-list.worker-scroll{height:calc(384 * var(--u))}
+.worker-count{max-width:52%;text-align:right;overflow-wrap:anywhere}
+.worker-row{display:flex;align-items:center;gap:calc(20 * var(--u));text-align:left;margin:0;background:transparent;padding:calc(16 * var(--u));border-radius:calc(24 * var(--u));line-height:1.4;transition:background .18s,transform .18s}
+.worker-avatar,.worker-check{display:flex;align-items:center;justify-content:center;border-radius:50%;background:#eff1f4;width:calc(64 * var(--u));height:calc(64 * var(--u));color:#525965;font-size:calc(26 * var(--u))}
+.worker-name{flex:1;min-width:0;white-space:normal;overflow-wrap:anywhere}
+.worker-check{width:calc(38 * var(--u));height:calc(38 * var(--u));background:transparent;box-shadow:inset 0 0 0 calc(3 * var(--u)) #c8ced5}
+.worker-check .glyph{width:calc(26 * var(--u));height:calc(26 * var(--u));filter:brightness(0) invert(1)}
+.worker-row.chosen{background:#edf7f4;color:#106a5f}
+.chosen .worker-avatar{background:#d5ede6;color:#106a5f}
+.chosen .worker-check{background:#08796d;box-shadow:none}
+.worker-search{display:block;box-sizing:border-box;width:100%;border:0;outline:0;margin-top:calc(18 * var(--u));padding:0 calc(24 * var(--u));border-radius:calc(22 * var(--u));height:calc(80 * var(--u));background:#f3f4f6;font-size:calc(28 * var(--u))}
+.worker-search:focus{box-shadow:inset 0 0 0 calc(2 * var(--u)) #106a5f}
+.priority-title{border-top:calc(1 * var(--u)) solid #e7e9ed;margin-top:calc(24 * var(--u));padding-top:calc(24 * var(--u));font-size:calc(28 * var(--u));font-weight:550}
+.priority-title+.segment{margin-top:calc(14 * var(--u))}
+.priority-title~.deadline-heading{margin-top:calc(12 * var(--u))}
+.preset-layer{display:flex;justify-content:center;align-items:center}
+.preset-layer .query-mask{z-index:0}
+.preset-dialog{position:relative;z-index:1;box-sizing:border-box;background:#fff;border-radius:calc(48 * var(--u));box-shadow:0 calc(24 * var(--u)) calc(80 * var(--u)) #111a2626;width:calc(662 * var(--u));max-width:420px;padding:calc(36 * var(--u)) calc(36 * var(--u)) calc(38 * var(--u));animation:preset-in .24s ease-out}
+.preset-header{margin:0 0 calc(12 * var(--u))}
+.preset-dialog .intake-heading{font-size:calc(40 * var(--u))}
+.preset-dialog .preset-close{width:calc(84 * var(--u));height:calc(84 * var(--u));line-height:calc(80 * var(--u));margin:0 calc(-8 * var(--u)) 0 0;background:#f3f4f6;color:#525965;font-size:calc(44 * var(--u))}
+.preset-list{margin:calc(28 * var(--u)) 0 calc(8 * var(--u));max-height:36vh}
+.preset-row{display:flex;align-items:center;justify-content:space-between;box-sizing:border-box;height:calc(124 * var(--u));border-top:calc(1 * var(--u)) solid #e9ebef}
+.preset-row button{margin:0;display:flex;align-items:center;gap:calc(10 * var(--u));background:transparent;line-height:1.3;font-size:calc(26 * var(--u));color:#63636a}
+.preset-row .preset-duration{flex:1;min-width:0;height:100%;border-radius:0}
+.preset-duration .preset-number{font-size:calc(38 * var(--u));font-weight:600;color:#17181a;font-variant-numeric:tabular-nums}
+.preset-row .glyph{width:calc(30 * var(--u));height:calc(30 * var(--u))}
+.preset-duration .glyph{opacity:.55}
+.preset-row button.pin-preset{width:calc(164 * var(--u));height:calc(86 * var(--u));justify-content:center;background:#f3f4f6}
+.preset-row button.pin-preset.pinned{background:#e2f3ed;color:#106a5f}
+.preset-dialog .preset-entry{margin:calc(32 * var(--u)) 0}
+.preset-dialog .preset-actions{margin-top:calc(28 * var(--u))}
+.preset-dialog .delete-preset{color:#b42332;background:transparent;font-size:calc(28 * var(--u));line-height:calc(86 * var(--u));margin:calc(20 * var(--u)) 0 calc(-12 * var(--u))}
+@keyframes preset-in{from{opacity:0;transform:scale(.98)}to{opacity:1;transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){.preset-dialog{animation:none}.worker-row{transition:none}}
+.notice-summary .due-time{font-size:calc(25 * var(--u));margin-top:calc(8 * var(--u));color:#495463}
+.app .due-time.past-due{color:#a62a36;font-weight:550}
+.record-end .glyph.k-check{width:calc(30 * var(--u));height:calc(30 * var(--u));opacity:1}
+@media(max-width:340px){
+  .work-top .k-site-pin{display:none}
+  .app .work-list .place{font-size:14px}
+  .work-list .record-meta,.work-list .work-copy .intake-note{margin-left:0}
+}
 .section.route-heading{margin:calc(24 * var(--u)) calc(8 * var(--u)) 0}
 .route-heading button.route-map-link{display:flex;align-items:center;gap:calc(10 * var(--u));width:auto;flex:none;margin:0;padding:0 calc(10 * var(--u)) 0 calc(24 * var(--u));line-height:calc(82 * var(--u));color:#106a5f;background:transparent;font-size:calc(27 * var(--u));font-weight:500}
 .route-map-link .glyph{width:calc(34 * var(--u));height:calc(34 * var(--u))}
@@ -104,9 +205,13 @@ button.other-login{background:#f1f3f6;color:#252730}
 .identity-line button.identity-avatar{flex:none;width:calc(100 * var(--u));height:calc(100 * var(--u));line-height:calc(100 * var(--u));border-radius:50%;overflow:hidden;font-size:calc(42 * var(--u));background:#e2f3ed;color:#096858;margin:0;padding:0}
 .identity-avatar img{display:block;width:100%;height:100%;margin:0;border-radius:50%}
 .search-row{margin-top:calc(18 * var(--u));gap:calc(10 * var(--u))}
-.search-panel .search-row button,.search-panel button.search-read,.search-row picker,.inbox button.search-reset{flex:1;margin:0;background:#f3f4f6;border-radius:calc(25 * var(--u));font-size:calc(25 * var(--u));text-align:center;line-height:calc(74 * var(--u));padding:0 calc(5 * var(--u));min-width:0}
-.search-panel button.search-read,.inbox button.search-reset{margin-top:calc(16 * var(--u))}
-.inbox .search-panel .search-row button.chosen,.inbox .search-panel button.chosen{background:#212124;color:#fff}
+.search-panel .search-row button,.search-row picker,.inbox button.search-reset{flex:1;margin:0;background:#f3f4f6;border-radius:calc(25 * var(--u));font-size:calc(25 * var(--u));text-align:center;line-height:calc(74 * var(--u));padding:0 calc(5 * var(--u));min-width:0}
+.search-panel{max-height:calc(90vh - calc(310 * var(--u)) - env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain}
+.search-panel .auth-field{margin:0 0 calc(24 * var(--u))}
+.search-panel .sheet-dates{margin-bottom:calc(28 * var(--u))}
+.search-panel .search-row button{line-height:calc(86 * var(--u));font-size:calc(27 * var(--u))}
+.inbox button.search-reset{margin-top:calc(16 * var(--u))}
+.inbox .search-panel .search-row button.chosen{background:#212124;color:#fff}
 
 .personal .search-row button,.personal button.today{flex:none;width:auto;min-width:calc(68 * var(--u));line-height:calc(68 * var(--u));background:#f3f4f6;margin:0;padding:0;font-size:calc(34 * var(--u))}
 .personal button.today{padding:0 calc(23 * var(--u));font-size:calc(25 * var(--u));color:#116852}
@@ -116,7 +221,7 @@ button.other-login{background:#f1f3f6;color:#252730}
 .personal button.personal-row{background:transparent;text-align:left;line-height:1.5;border-radius:0;margin:0;padding:calc(22 * var(--u)) 0;width:100%;gap:calc(10 * var(--u))}
 .personal-row .shift-body{flex:1;min-width:0}
 .personal-row .place{overflow-wrap:anywhere}
-.personal-row .muted{margin-top:calc(7 * var(--u))}
+.personal-row .shift-body .flex{gap:calc(12 * var(--u));align-items:flex-start}
 .personal-row .glyph,.account-roles .role-choice>.glyph{width:calc(30 * var(--u));height:calc(30 * var(--u));opacity:.5}
 
 .dispatch .search-panel .search-row button.chosen{background:#212124;color:#fff}
@@ -162,7 +267,7 @@ button.next-stop{display:flex;align-items:center;gap:calc(16 * var(--u));width:1
 .state-pending,.initial.state-pending,.state-unassigned,.initial.state-unassigned,.state-makeup,.initial.state-makeup,.state-received,.initial.state-received{background:#fff1dc;color:#854502}
 .state-review,.initial.state-review{background:#f1ebff;color:#6134a0}
 .state-inspected,.initial.state-inspected,.state-completed,.initial.state-completed,.state-closed,.initial.state-closed,.state-resolved,.initial.state-resolved,.state-cancelled,.initial.state-cancelled,.state-void,.initial.state-void,.state-withdrawn,.initial.state-withdrawn{background:#edf0f4;color:#48515f}
-.state-blocked,.initial.state-blocked,.state-alert,.initial.state-alert,.state-rejected,.initial.state-rejected,.badge.dispatch-late,.route-stop .stop-alert{background:#ffebea;color:#a52b20}
+.state-blocked,.initial.state-blocked,.state-alert,.initial.state-alert,.state-rejected,.initial.state-rejected,.route-stop .stop-alert{background:#ffebea;color:#a52b20}
 .route-stop .status-text{background:transparent;font-weight:600}
 @media(prefers-reduced-motion:no-preference){
   .route-stop,button.building-head{transition:background-color .18s ease,box-shadow .18s ease,color .18s ease}
@@ -170,7 +275,10 @@ button.next-stop{display:flex;align-items:center;gap:calc(16 * var(--u));width:1
 
 .notice-row+.notice-row{border-top:calc(1 * var(--u)) solid #e9ebef}
 .notice-row .message::after{display:none}
-.notice-row .message>.muted{flex:none}
+.notice-row .message .name{line-height:1.45;font-size:max(15px,calc(31 * var(--u)))}
+.notice-row .well{position:relative;flex:none}
+.notice-row .notice-arrow{flex:none}
+.notice-row .well .unread-pin{position:absolute;top:calc(1 * var(--u));right:calc(1 * var(--u));box-shadow:0 0 0 calc(4 * var(--u)) #fff}
 .notice-summary{padding:calc(20 * var(--u)) calc(24 * var(--u));border-radius:calc(28 * var(--u));background:#f3f6fa;overflow-wrap:anywhere}
 .notice-summary .name{font-size:calc(28 * var(--u));line-height:1.5}
 .notice-summary .muted{margin-top:calc(8 * var(--u));line-height:1.5;color:#495463}
@@ -204,12 +312,25 @@ button.next-stop{display:flex;align-items:center;gap:calc(16 * var(--u));width:1
 .geo-number.late{color:#b82735;background:#ffebec}
 
 /* Dashboard, shortcuts and shared navigation */
-.app .live-brand{justify-content:flex-start;gap:calc(10 * var(--u))}
-.app .brand-mark{width:calc(34 * var(--u));height:calc(34 * var(--u));opacity:.8}
-.live-brand text{min-width:0;overflow-wrap:anywhere;padding-right:calc(92 * var(--u))}
-.app .live-brand button.circle{top:calc(16 * var(--u))}
-.app .dock,.app button.circle{box-shadow:inset 0 0 0 calc(2 * var(--u)) rgba(255,255,255,.9),0 calc(2 * var(--u)) calc(6 * var(--u)) rgba(19,32,44,.04),0 calc(14 * var(--u)) calc(42 * var(--u)) rgba(26,39,55,.09)}
-.app .dock{background:rgba(255,255,255,.83);bottom:calc(calc(28 * var(--u)) + env(safe-area-inset-bottom))}
+.dock::before,.app button.circle{box-shadow:inset 0 0 0 calc(2 * var(--u)) rgba(255,255,255,.9),0 calc(2 * var(--u)) calc(6 * var(--u)) rgba(19,32,44,.04),0 calc(14 * var(--u)) calc(42 * var(--u)) rgba(26,39,55,.09)}
+.dock::before{content:"";position:absolute;left:0;right:0;top:0;bottom:0;border-radius:calc(80 * var(--u));background:rgba(255,255,255,.83);pointer-events:none;
+  transition:left .34s cubic-bezier(.22,1,.35,1),right .34s cubic-bezier(.22,1,.35,1),transform .32s ease,opacity .16s ease}
+@supports (backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px)){
+  .dock::before{background:rgba(255,255,255,.56);-webkit-backdrop-filter:blur(24px) saturate(165%);backdrop-filter:blur(24px) saturate(165%)}
+}
+.dock-tabs{transition:transform .32s cubic-bezier(.22,1,.35,1),opacity .16s .09s ease-out,visibility 0s}
+.dock button.dock-expand{position:absolute;left:0;right:0;top:0;bottom:0;width:calc(122 * var(--u));height:100%;margin:auto;display:flex;align-items:center;justify-content:center;
+  background:transparent;opacity:0;visibility:hidden;pointer-events:none;transform:scale(.72);transition:opacity .11s,transform .18s,visibility 0s .11s}
+.dock-mark{display:block;width:calc(94 * var(--u));height:calc(94 * var(--u));min-width:41px;min-height:41px;filter:drop-shadow(0 calc(2 * var(--u)) calc(4 * var(--u)) rgba(17,28,43,.20)) drop-shadow(0 calc(8 * var(--u)) calc(18 * var(--u)) rgba(17,28,43,.12))}
+.dock-folded{pointer-events:none}
+.dock-folded::before{left:42%;right:42%;transform:scale(.78);opacity:0;transition-delay:0s,0s,0s,.13s}
+.dock-folded .dock-tabs{pointer-events:none;visibility:hidden;opacity:0;transform:scale(.72,.92);transition:opacity .1s,transform .2s ease-in,visibility 0s .1s}
+.dock-folded button.dock-expand{visibility:visible;pointer-events:auto;opacity:1;transform:scale(1);
+  transition:opacity .16s .1s,transform .32s .08s cubic-bezier(.22,1.14,.35,1),visibility 0s}
+.dock-folded button.dock-expand:active{transform:scale(.94);transition:transform .12s}
+@media(prefers-reduced-motion:reduce){
+  .dock::before,.dock .dock-tabs,.dock button.dock-expand,.dock-folded button.dock-expand:active{transition:none;transform:none}
+}
 .dock .lens{background:rgba(43,65,75,.085);box-shadow:inset 0 calc(1 * var(--u)) calc(2 * var(--u)) rgba(18,32,44,.04)}
 .app .panel{box-shadow:0 calc(2 * var(--u)) calc(4 * var(--u)) rgba(24,38,54,.025),0 calc(12 * var(--u)) calc(32 * var(--u)) rgba(24,38,54,.045)}
 .app .dashboard,.app .hero{padding:calc(36 * var(--u)) calc(34 * var(--u)) calc(30 * var(--u));background:#fff}
@@ -339,7 +460,7 @@ button.next-stop{display:flex;align-items:center;gap:calc(16 * var(--u));width:1
 .section{font-size:calc(40 * var(--u));font-weight:600;margin:calc(52 * var(--u)) calc(8 * var(--u)) calc(18 * var(--u))}
 .panel{background:rgba(255,255,255,.92);border-radius:calc(52 * var(--u));padding:calc(28 * var(--u));margin:calc(24 * var(--u)) 0;box-shadow:0 calc(16 * var(--u)) calc(36 * var(--u)) rgba(0,0,0,.05),inset 0 calc(1 * var(--u)) rgba(255,255,255,.9)}
 .panel .section{margin-top:0}
-.flex,.line,.pair,.status,.dock{display:flex;align-items:center;justify-content:space-between}
+.flex,.line,.pair,.status,.dock-tabs{display:flex;align-items:center;justify-content:space-between}
 .number,.percent,.stats text{font-variant-numeric:tabular-nums}
 .number{font-size:calc(114 * var(--u));font-weight:600;line-height:1.12;letter-spacing:calc(-3 * var(--u))}
 .unit{font-size:calc(34 * var(--u));letter-spacing:0}
@@ -365,7 +486,8 @@ button{box-sizing:border-box;width:100%;margin:calc(18 * var(--u)) 0 0;padding:0
 button::after{border:0}
 button.primary{background:rgba(17,17,20,.86);color:white;margin-top:calc(24 * var(--u));line-height:calc(102 * var(--u));font-size:calc(32 * var(--u));font-weight:600}
 button.pressed,button:active{transform:scale(.965);opacity:.85}
-.dock{position:fixed;bottom:calc(calc(22 * var(--u)) + env(safe-area-inset-bottom));left:calc(34 * var(--u));right:calc(34 * var(--u));height:calc(122 * var(--u));padding:0 calc(10 * var(--u));z-index:5;border-radius:calc(80 * var(--u));background:rgba(255,255,255,.72)}
+.dock{position:fixed;bottom:calc(calc(28 * var(--u)) + env(safe-area-inset-bottom));left:calc(34 * var(--u));right:calc(34 * var(--u));height:calc(122 * var(--u));z-index:5}
+.dock-tabs{position:relative;height:100%;padding:0 calc(10 * var(--u))}
 .page-back{width:auto;display:inline-block;padding:0 calc(28 * var(--u));line-height:calc(76 * var(--u));background:#fff;border:calc(1 * var(--u)) solid rgba(17,17,20,.08);margin:0 0 calc(14 * var(--u))}
 button.nav{position:relative;flex:1;display:flex;align-items:center;justify-content:center;flex-direction:column;background:transparent;font-size:calc(24 * var(--u));line-height:1.2;margin:0;height:calc(100 * var(--u));color:#63636a;gap:calc(7 * var(--u))}
 button.nav.active{color:#101114;font-weight:700}
@@ -410,7 +532,7 @@ img{height:calc(300 * var(--u))}
 .dot{width:calc(12 * var(--u));height:calc(12 * var(--u));border-radius:50%;background:#63636a;margin-right:calc(12 * var(--u))}
 .line:not(:last-child)::after{content:"";position:absolute;bottom:0;left:calc(80 * var(--u));right:0;height:calc(1 * var(--u));background:rgba(17,17,20,.07)}
 .tools{position:absolute;right:0;bottom:0;display:flex;gap:calc(14 * var(--u))}
-.dock,button.primary,button.circle,.segment{-webkit-backdrop-filter:blur(22px) saturate(150%);backdrop-filter:blur(22px) saturate(150%)}
+button.primary,button.circle,.segment{-webkit-backdrop-filter:blur(22px) saturate(150%);backdrop-filter:blur(22px) saturate(150%)}
 button.circle{margin:0;display:flex;align-items:center;justify-content:center;width:calc(84 * var(--u));height:calc(84 * var(--u));min-width:44px;min-height:44px;background:rgba(255,255,255,.77)}
 .segment button.ok,.segment button.warn{color:white;font-weight:600}
 .segment{background:rgba(240,241,244,.89)}
@@ -427,9 +549,6 @@ button.nextAction{width:calc(100% - calc(12 * var(--u)))}
 @media(prefers-reduced-motion:reduce){div,button,textarea,.rise,.ink,.beam,.finish,.lens,.slider,.reveal,.draw{animation:none;transition:none}}
 
 .gutter{margin:calc(12 * var(--u)) calc(8 * var(--u))}
-.brand{display:flex;align-items:center;gap:calc(16 * var(--u));font-size:calc(28 * var(--u));font-weight:600;margin:calc(4 * var(--u)) calc(8 * var(--u)) calc(16 * var(--u))}
-.live-brand{position:relative;margin:calc(4 * var(--u)) calc(8 * var(--u)) calc(10 * var(--u));font-size:calc(26 * var(--u));color:#63636a;font-weight:500}
-.live-brand button.circle{position:absolute;right:0;top:calc(10 * var(--u))}
 .account-card .hint{margin-top:calc(6 * var(--u))}
 .account-state{font-size:calc(25 * var(--u));color:#167750}
 .account-heading{margin:calc(32 * var(--u)) calc(8 * var(--u)) calc(12 * var(--u));font-size:calc(28 * var(--u));font-weight:600}
@@ -458,7 +577,7 @@ button.logout{color:#b42318;font-weight:600}
 .initial{margin-right:calc(18 * var(--u));background:#f4f4f6;color:#111114;font-weight:600;font-size:calc(32 * var(--u))}
 .roles{margin:calc(52 * var(--u)) 0 calc(32 * var(--u))}
 .roles .line{min-height:calc(154 * var(--u));gap:calc(4 * var(--u))}
-.roles .muted,.ticketTitle+.muted,.event .muted{margin-top:calc(6 * var(--u))}
+.roles .muted,.event .muted{margin-top:calc(6 * var(--u))}
 .roles .line:not(:last-child)::after{left:calc(102 * var(--u))}
 .avatar{font-size:calc(28 * var(--u));background:#fff}
 button.circle{position:relative}
@@ -467,7 +586,7 @@ button.circle{position:relative}
 .filters button{font-size:calc(28 * var(--u))}
 .ticket,.line,.radio{transition:transform .18s,background-color .18s}
 .ticket:active,.line:active{transform:scale(.98)}
-.ticketTitle{font-size:calc(37 * var(--u));font-weight:600;margin-top:calc(16 * var(--u))}
+.ticketTitle{font-size:calc(34 * var(--u));font-weight:600;overflow-wrap:anywhere;min-width:0}
 .badge{padding:calc(7 * var(--u)) calc(19 * var(--u));font-size:calc(24 * var(--u));border-radius:calc(42 * var(--u))}
 .message{padding:calc(14 * var(--u)) 0}
 .radio{border-radius:50%;width:calc(32 * var(--u));height:calc(32 * var(--u));border:calc(3 * var(--u)) solid #9c9ca3}
@@ -533,15 +652,28 @@ button.circle{position:relative}
 .intake-notice{margin:calc(20 * var(--u)) 0;background:#e2f1eb;border-radius:calc(24 * var(--u));color:#215b46;padding:calc(24 * var(--u))}
 .intake .check-error{color:#a0331c;padding:0 calc(12 * var(--u))}
 .dispatch-entry{margin-top:calc(14 * var(--u))}
-.dispatch .dispatch-late{color:#a0331c}
 .dispatch-meta{margin:calc(22 * var(--u)) 0;padding:calc(20 * var(--u)) calc(24 * var(--u));background:#f3f4f6;border-radius:calc(24 * var(--u));font-size:calc(28 * var(--u));font-variant-numeric:tabular-nums}
 .dispatch-meta .hint,.dispatch-event .hint{margin-top:calc(6 * var(--u))}
 .dispatch-caption{font-size:calc(28 * var(--u));font-weight:550;margin:calc(32 * var(--u)) 0 calc(16 * var(--u))}
 .dispatch-date picker{display:block;flex:1;min-width:0;text-align:center;border-radius:calc(24 * var(--u));line-height:calc(88 * var(--u));font-size:calc(28 * var(--u));background:#f3f4f6;font-variant-numeric:tabular-nums}
 .dispatch-date picker:first-child{flex:1.3}
-.dispatch-event{padding:calc(24 * var(--u)) 0;border-bottom:calc(1 * var(--u)) solid #eeeef0}
-.dispatch-event:last-child{border-bottom:0;padding-bottom:0}
-.dispatch-event .muted{margin-top:calc(10 * var(--u))}
+.order-code{gap:calc(16 * var(--u));font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.order-code button.copy-order,.inbox-tools button.history-search{display:flex;align-items:center;justify-content:center;flex:none;margin:0;padding:0;width:calc(88 * var(--u));height:calc(88 * var(--u));min-width:44px;min-height:44px;background:transparent}
+.copy-order .glyph,.history-search .glyph{width:calc(40 * var(--u));height:calc(40 * var(--u));min-width:19px;min-height:19px}
+.inbox-tools button.history-search{margin-left:calc(-20 * var(--u))}
+.inbox-tools button.history-search.filtered{background:#dfeeea}
+.history-search[disabled] .glyph{opacity:.5}
+.history-card{padding-top:0;padding-bottom:0}
+.history-card button.history-toggle{margin:0;padding:calc(26 * var(--u)) 0;line-height:1.45;text-align:left;white-space:normal;background:transparent;border-radius:0}
+.history-toggle .flex{gap:calc(12 * var(--u))}
+.history-toggle .history-arrow{width:calc(32 * var(--u));height:calc(32 * var(--u));opacity:.6;transition:transform .2s ease}
+.history-toggle .turned{transform:rotate(90deg)}
+.history-card .reveal{padding-bottom:calc(28 * var(--u));overflow-wrap:anywhere}
+.history-action{gap:calc(12 * var(--u));flex-wrap:wrap;font-weight:550}
+.history-action .muted{font-variant-numeric:tabular-nums}
+@media(prefers-reduced-motion:reduce){.history-toggle .history-arrow{transition:none}}
+.dispatch-event{border-top:calc(1 * var(--u)) solid #eeeef0;padding:calc(24 * var(--u)) 0}
+.dispatch-event:last-child{padding-bottom:0}
 
 .inbox-tools{margin:calc(20 * var(--u)) calc(8 * var(--u)) calc(8 * var(--u))}
 .inbox-tools button{width:auto;line-height:calc(80 * var(--u));margin:0;background:transparent;font-size:calc(28 * var(--u));padding:0 calc(12 * var(--u))}
@@ -585,39 +717,73 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
   </div>
 </div>
 
-  <div data-if="{{live && signedOut}}" class="sign-in">
-    <div class="brand live-brand">CampusGuard</div>
-    <div class="title enter">{{signingOut?'正在退出…':'校安巡检'}}</div>
-    <div class="panel enter step1">
-      <div class="school-label">{{campusName}}</div>
-      <div class="name">{{recovering?'找回密码':studentForm?'学号登录':'校园身份登录'}}</div>
-      <div class="hint">{{recovering?'请携带本人校园证件向校区管理员领取重置码，10 分钟内有效。重置后原登录失效。':studentForm?'使用校安巡检演示账号，请勿输入学校统一认证密码。':'微信登录需绑定校园身份。已开通独立账号的人员可使用学号登录。'}}</div>
-      <div data-if="{{logoutHint}}" class="hint check-error">{{logoutHint}}</div>
-      <div data-if="{{liveError}}" class="hint check-error">{{liveError}}</div>
-      <form data-if="{{recovering}}" class="reveal" bindsubmit="recoverPassword">
-        <input class="auth-field" name="personNo" type="number" maxlength="32" placeholder="学号" />
-        <input class="auth-field" name="code" type="number" maxlength="10" placeholder="10 位重置码" />
-        <input class="auth-field" name="newPassword" type="password" maxlength="128" placeholder="新密码，至少 15 位" />
-        <input class="auth-field" name="repeat" type="password" maxlength="128" placeholder="再次输入新密码" />
+  <div data-if="{{live && signedOut}}" class="sign-in {{recovering?'recover-mode':''}}">
+    <div data-if="{{!recovering}}" class="login-hero enter">
+      <img class="login-shield" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NCIgaGVpZ2h0PSI2NCIgdmlld0JveD0iNyA3IDUwIDUxIj4KICA8ZyBmaWxsPSJub25lIiBzdHJva2U9IiNmZmYiIHN0cm9rZS13aWR0aD0iMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj4KICAgIDxwYXRoIGZpbGw9IiMwMDAiIHN0cm9rZT0ibm9uZSIgZD0iTTMyIDEwUTI0IDE1IDEzIDE2LjVDMTEgMzggMTkgNDkgMzIgNTVDNDUgNDkgNTMgMzggNTEgMTYuNVE0MCAxNSAzMiAxMFoiLz4KICAgIDxwYXRoIGQ9Ik0zMiAxNC41VjE5UTMyIDIxIDMzLjUgMjEuNkMzNiAyMi43IDM3IDIzLjQgMzYuNCAyNi4xQzM1LjggMjguMyAzMi4yIDI4LjIgMjkuNyAyOC43QzI1LjUgMjkuMyAyMi4zIDI5LjMgMjIuMyAzMi42QzIyLjMgMzUgMjUuNCAzNS41IDI4IDM2QzMyLjIgMzYuOCAzMyA0MCAzNi40IDQ0LjZMNDUuNSAzNC41Ii8+CiAgPC9nPgogIDxnIGZpbGw9IiNmZmYiPgogICAgPGNpcmNsZSBjeD0iMzMuNSIgY3k9IjIxLjYiIHI9IjEuOSIvPgogICAgPGNpcmNsZSBjeD0iMjkuNyIgY3k9IjI4LjciIHI9IjEuOSIvPgogICAgPGNpcmNsZSBjeD0iMjgiIGN5PSIzNiIgcj0iMS45Ii8+CiAgPC9nPgo8L3N2Zz4K" mode="aspectFit" aria-hidden="true">
+      <div class="title">{{signingOut?'正在退出…':'校安巡检'}}</div>
+      <div class="login-campus">{{campusName}}</div>
+    </div>
+    <div data-else class="enter">
+      <button class="page-back" data-tap="toggleRecovery" disabled="{{busy}}">‹　返回学号登录</button>
+      <div class="title">找回密码</div>
+      <div class="login-note">凭校园证件向校区管理员领取重置码，10 分钟内有效。重置后原登录失效。</div>
+    </div>
+    <div class="panel login-panel enter step1">
+      <div data-if="{{!recovering}}" class="login-tabs">
+        <div class="login-slider {{studentForm?'to-student':''}}"></div>
+        <button class="{{!studentForm?'current':''}}" aria-pressed="{{!studentForm}}" data-tap="toggleLogin" data-mode="wechat" disabled="{{busy || signingOut}}">微信登录</button>
+        <button class="{{studentForm?'current':''}}" aria-pressed="{{studentForm}}" data-tap="toggleLogin" data-mode="student" disabled="{{busy || signingOut}}">学号登录</button>
+      </div>
+      <div data-if="{{logoutHint}}" class="login-error">{{logoutHint}}</div>
+      <form data-if="{{recovering}}" class="login-body" bindsubmit="recoverPassword">
+        <div class="login-field {{authIssue==='personNo'?'invalid':''}}">
+          <span class="login-label">学号</span>
+          <input name="personNo" type="number" maxlength="32" placeholder="请输入完整学号" aria-label="学号" cursor-spacing="64" disabled="{{busy}}" />
+        </div>
+        <div data-if="{{authIssue==='personNo' && liveError}}" class="login-error">{{liveError}}</div>
+        <div class="login-field {{authIssue==='code'?'invalid':''}}">
+          <span class="login-label">重置码</span>
+          <input name="code" type="number" maxlength="10" placeholder="10 位数字" aria-label="重置码" cursor-spacing="64" disabled="{{busy}}" />
+        </div>
+        <div data-if="{{authIssue==='code' && liveError}}" class="login-error">{{liveError}}</div>
+        <div class="login-field {{authIssue==='newPassword'?'invalid':''}}">
+          <span class="login-label">新密码</span>
+          <input name="newPassword" type="password" maxlength="128" placeholder="至少 15 位" aria-label="新密码" cursor-spacing="64" disabled="{{busy}}" />
+        </div>
+        <div data-if="{{authIssue==='newPassword' && liveError}}" class="login-error">{{liveError}}</div>
+        <div class="login-field {{authIssue==='repeat'?'invalid':''}}">
+          <span class="login-label">确认密码</span>
+          <input name="repeat" type="password" maxlength="128" placeholder="再次输入新密码" aria-label="确认密码" cursor-spacing="64" disabled="{{busy}}" />
+        </div>
+        <div data-if="{{authIssue==='repeat' && liveError}}" class="login-error">{{liveError}}</div>
+        <div data-if="{{liveError && !authIssue}}" class="login-error">{{liveError}}</div>
         <button class="primary" type="submit" loading="{{busy}}" disabled="{{busy}}">重置密码</button>
       </form>
-      <form data-if="{{studentForm && !recovering}}" bindsubmit="submitStudent">
-        <input class="auth-field" name="personNo" type="number" maxlength="32" placeholder="学号" />
-        <input class="auth-field" name="password" type="password" maxlength="128" placeholder="密码" />
-        <button class="primary" type="submit" loading="{{busy}}" disabled="{{busy || signingOut}}">登录</button>
+      <form data-if="{{studentForm && !recovering}}" class="login-body" bindsubmit="submitStudent">
+        <div class="login-field {{authIssue==='personNo'?'invalid':''}}">
+          <span class="login-label">学号</span>
+          <input name="personNo" type="number" maxlength="32" placeholder="请输入完整学号" aria-label="学号" cursor-spacing="64" disabled="{{busy}}" />
+        </div>
+        <div data-if="{{authIssue==='personNo' && liveError}}" class="login-error">{{liveError}}</div>
+        <div class="login-field {{authIssue==='password'?'invalid':''}}">
+          <span class="login-label">密码</span>
+          <input name="password" type="password" maxlength="128" placeholder="请输入巡检系统密码" aria-label="密码" cursor-spacing="64" disabled="{{busy}}" />
+        </div>
+        <div data-if="{{authIssue==='password' && liveError}}" class="login-error">{{liveError}}</div>
+        <div data-if="{{liveError && !authIssue}}" class="login-error">{{liveError}}</div>
+        <button class="primary" type="submit" loading="{{busy}}" disabled="{{busy || signingOut}}">{{busy?'登录中…':'登录'}}</button>
       </form>
-      <button data-if="{{!studentForm}}" class="primary wechat-login" type="primary" data-tap="signIn" loading="{{busy}}" disabled="{{busy || signingOut}}"><div data-if="{{!busy}}" class="glyph k-wechat"></div>{{busy?'登录中…':'微信登录'}}</button>
-      <button data-if="{{studentForm}}" class="template-copy" data-tap="toggleRecovery" disabled="{{busy}}">{{recovering?'返回学号登录':'忘记密码'}}</button>
-      <button data-if="{{!recovering}}" class="other-login" data-tap="toggleLogin" disabled="{{busy || signingOut}}">{{studentForm?'返回微信登录':'学号登录'}}</button>
+      <button data-if="{{studentForm && !recovering}}" class="login-help" data-tap="toggleRecovery" disabled="{{busy}}">忘记密码？</button>
+      <div data-if="{{!studentForm && !recovering}}" class="login-body">
+        <div class="login-intro">校园身份登录</div>
+        <div class="login-note">首次使用微信登录需绑定校园身份</div>
+        <div data-if="{{liveError && !authIssue}}" class="login-error">{{liveError}}</div>
+        <button class="primary wechat-login" type="primary" data-tap="signIn" loading="{{busy}}" disabled="{{busy || signingOut}}"><div data-if="{{!busy}}" class="glyph k-wechat"></div>{{busy?'登录中…':'使用微信登录'}}</button>
+      </div>
     </div>
+    <div data-if="{{studentForm && !recovering}}" class="login-caution">仅限演示账号，请勿输入学校统一认证密码</div>
   </div>
   <div data-if="{{live && !signedOut}}" class="live-shell">
-    <div class="brand flex live-brand">
-      <div class="glyph k-shield-check brand-mark"></div><span>CampusGuard · {{liveTab===3?'个人中心':liveName || '微信登录'}}{{liveTab!==3 && liveName && roleLabel?' · '+roleLabel:''}}</span>
-      <button data-if="{{liveName && liveTab===0 && !inboxOpen && !detail && !stats}}" class="circle" aria-label="消息中心，{{unreadCount}} 条未读" data-tap="openInbox" disabled="{{busy}}">
-        <div class="glyph k-bell"></div><div data-if="{{unreadCount}}" class="unread">{{unreadCount>99?'99+':unreadCount}}</div>
-      </button>
-    </div>
     <div data-if="{{stats && !workTarget}}" class="rise stats-view">
       <button data-if="{{stats.metric}}" class="stats-back" data-tap="statsBack">‹　返回统计概览</button>
       <button data-else class="stats-back" data-tap="closeStats">‹　返回辖区班次</button>
@@ -686,41 +852,65 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
         <button class="{{unreadOnly?'warn':''}}" data-tap="filterInbox" data-filter="unread" disabled="{{messageWriting}}">未读 {{unreadCount}}</button>
       </div>
       <div class="flex inbox-tools enter step2">
-        <button data-tap="toggleSearch" disabled="{{messageBusy}}">{{searchOpen?'收起':searchActive?'已筛选':'查历史'}}</button>
-        <button data-if="{{!searchActive && !searchOpen}}" data-tap="readInbox" disabled="{{messageBusy || !unreadCount || !messages.length}}">全部已读</button>
+        <button class="history-search {{searchActive?'filtered':''}}" data-tap="toggleSearch" hover-class="pressed" disabled="{{messageBusy}}" aria-label="{{searchActive?'查询历史消息，已筛选':'查询历史消息'}}">
+          <div class="glyph k-history"></div>
+        </button>
+        <button data-if="{{!searchActive}}" data-tap="readInbox" disabled="{{messageBusy || !unreadCount || !messages.length}}">全部已读</button>
       </div>
-      <div data-if="{{searchOpen}}" class="panel search-panel reveal">
-        <input class="auth-field" value="{{inboxSearch.keyword}}" maxlength="60" placeholder="搜索消息标题" data-field="keyword" bindinput="editSearch"/>
-        <div class="search-row">
-          <picker mode="date" value="{{inboxSearch.from}}" data-field="from" bindchange="editSearch">{{inboxSearch.from||'开始日期'}}</picker>
-          <picker mode="date" value="{{inboxSearch.to}}" data-field="to" bindchange="editSearch">{{inboxSearch.to||'结束日期'}}</picker>
-        </div>
-        <div class="search-row">
-          <button data-field="type" data-value="" data-tap="editSearch" class="{{!inboxSearch.type?'chosen':''}}">不限</button>
-          <button data-field="type" data-value="task" data-tap="editSearch" class="{{inboxSearch.type==='task'?'chosen':''}}">巡检</button>
-          <button data-field="type" data-value="order" data-tap="editSearch" class="{{inboxSearch.type==='order'?'chosen':''}}">工单</button>
-          <button data-field="type" data-value="report" data-tap="editSearch" class="{{inboxSearch.type==='report'?'chosen':''}}">上报</button>
-        </div>
-        <button class="search-read {{inboxSearch.readOnly?'chosen':''}}" data-tap="editSearch" data-field="readOnly">{{inboxSearch.readOnly?'✓ 仅已读':'仅已读'}}</button>
-        <div class="search-row">
-          <button data-tap="searchInbox" data-reset="1">重置</button>
-          <button data-tap="searchInbox" class="chosen">查询</button>
+      <div data-if="{{searchOpen}}" class="sheet-layer {{sheetClosing?'leaving':''}}" catchtouchmove="sheetBlock">
+        <div class="query-mask" catchtouchstart="dismissStart" catchtouchend="dismissEnd" catchtouchcancel="dismissCancel" data-tap="closeSheet"></div>
+        <div class="query-sheet" aria-role="dialog" aria-label="查询历史消息">
+          <div class="sheet-surface {{sheetDrag?'dragging':''}}" style="transform:translateY({{sheetOffset}}px)">
+            <div class="sheet-header">
+              <div class="sheet-grip" catchtouchstart="sheetStart" catchtouchmove="sheetMove" catchtouchend="sheetEnd" catchtouchcancel="sheetCancel">
+                <div class="grip-bar"></div>
+                <div class="sheet-title">查询历史消息</div>
+              </div>
+              <button class="sheet-close" aria-label="关闭历史查询" catchtouchstart="dismissStart" catchtouchend="dismissEnd" catchtouchcancel="dismissCancel" data-tap="closeSheet">×</button>
+            </div>
+            <div class="search-panel">
+              <input class="auth-field" value="{{inboxSearch.keyword}}" disabled="{{messageBusy}}" maxlength="60" placeholder="搜索消息标题" data-field="keyword" bindinput="editSearch" bindconfirm="searchInbox" confirm-type="search"/>
+              <div class="muted">接收日期</div>
+              <div class="sheet-dates">
+                <picker disabled="{{messageBusy}}" mode="date" value="{{inboxSearch.from}}" data-field="from" bindchange="editSearch"><div class="date-choice"><div class="glyph k-calendar-days"></div>{{inboxSearch.from||'开始日期'}}</div></picker>
+                <span>至</span>
+                <picker disabled="{{messageBusy}}" mode="date" value="{{inboxSearch.to}}" data-field="to" bindchange="editSearch"><div class="date-choice"><div class="glyph k-calendar-days"></div>{{inboxSearch.to||'结束日期'}}</div></picker>
+              </div>
+              <div class="muted">消息类型</div>
+              <div class="search-row">
+                <button disabled="{{messageBusy}}" data-field="type" data-value="" data-tap="editSearch" class="{{!inboxSearch.type?'chosen':''}}">不限</button>
+                <button disabled="{{messageBusy}}" data-field="type" data-value="task" data-tap="editSearch" class="{{inboxSearch.type==='task'?'chosen':''}}">巡检</button>
+                <button disabled="{{messageBusy}}" data-field="type" data-value="order" data-tap="editSearch" class="{{inboxSearch.type==='order'?'chosen':''}}">工单</button>
+                <button disabled="{{messageBusy}}" data-field="type" data-value="report" data-tap="editSearch" class="{{inboxSearch.type==='report'?'chosen':''}}">上报</button>
+              </div>
+              <button class="late-switch" data-field="readOnly" data-tap="editSearch" disabled="{{messageBusy}}" aria-role="switch" aria-checked="{{inboxSearch.readOnly}}">
+                仅看已读消息<div class="switch-track {{inboxSearch.readOnly?'on':''}}"><div class="switch-thumb"></div></div>
+              </button>
+              <div data-if="{{messageError}}" class="check-error">{{messageError}}</div>
+            </div>
+            <div class="sheet-actions">
+              <button data-tap="searchInbox" data-reset="1" disabled="{{messageBusy}}">重置</button>
+              <button data-tap="searchInbox" class="primary" disabled="{{messageBusy}}">{{messageBusy?'查询中…':'查询'}}</button>
+            </div>
+          </div>
         </div>
       </div>
       <button data-if="{{searchActive && !searchOpen}}" class="search-reset" data-tap="searchInbox" data-reset="1">清除筛选 · 查看全部消息</button>
       <div class="results-wrap">
         <div id="message-results" class="list-results {{fading?'leaving':''}}" bindtransitionend="finishListFade">
-          <div data-if="{{messageError}}" class="panel check-error">{{messageError}}</div>
+          <div data-if="{{messageError && !searchOpen}}" class="panel check-error">{{messageError}}</div>
           <div data-if="{{messages.length}}" class="panel list">
             <div data-for="{{messages}}" wx:key="id" class="notice-row">
               <div class="line message" data-id="{{item.id}}" data-tap="visitMessage">
-              <div class="well notice-{{item.targetType}} {{item.read?'seen':''}}"><div class="glyph k-{{item.targetType==='task'?'route':item.targetType==='order'?'clipboard-alert':item.targetType==='report'?'file-text':'mail'}}"></div></div>
-              <div class="name {{item.read?'inbox-read':''}}">
-                <div>{{item.title}}</div>
-                <div class="muted">{{item.label}} · {{item.time}}</div>
-              </div>
-              <div data-if="{{!item.read}}" class="pin unread-pin" aria-label="未读"></div>
-              <div class="glyph k-chevron-right notice-arrow {{noticeId===item.id?'turned':''}}" aria-label="{{noticeId===item.id?'收起':'详情'}}"></div>
+                <div class="well notice-{{item.targetType}} {{item.read?'seen':''}}">
+                  <div class="glyph k-{{item.targetType==='task'?'route':item.targetType==='order'?'clipboard-alert':item.targetType==='report'?'file-text':'mail'}}"></div>
+                  <div data-if="{{!item.read}}" class="pin unread-pin" aria-label="未读"></div>
+                </div>
+                <div class="name {{item.read?'inbox-read':''}}">
+                  <div>{{item.title}}</div>
+                  <div class="record-meta"><span>{{item.label}}</span><span>{{item.time}}</span></div>
+                </div>
+                <div class="glyph k-chevron-right notice-arrow {{noticeId===item.id?'turned':''}}" aria-label="{{noticeId===item.id?'收起':'详情'}}"></div>
               </div>
               <div data-if="{{noticeId===item.id}}" class="reveal">
                 <div class="notice-summary">
@@ -729,6 +919,9 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
                     <div class="name">{{noticeSummary.title}}</div>
                     <div class="muted">{{noticeSummary.when}}</div>
                     <div data-if="{{noticeSummary.progress}}" class="muted">{{noticeSummary.progress}}</div>
+                    <div data-if="{{noticeSummary.due}}" class="due-time {{noticeSummary.overdue?'past-due':''}}" aria-label="{{noticeSummary.overdue?'工单已逾期，截止时间 '+noticeSummary.due:'截止时间 '+noticeSummary.due}}">
+                      <div class="glyph {{noticeSummary.overdue?'k-clock-alert':'k-clock'}}" aria-hidden="true"></div>{{noticeSummary.due}}
+                    </div>
                   </div>
                 </div>
                 <div class="notice-actions">
@@ -754,7 +947,12 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
       <button data-if="{{!busy && !invalidPreview}}" class="primary" data-tap="retryLive">重试</button>
     </div>
     <div data-if="{{!detail && (binding==='approved' || binding==='noTasks')}}">
-      <div class="title enter">{{liveTab===1?'巡检记录':managed?'管理工作台':inspector?'我的班次':student||worker?'校园安全':'我的身份'}}</div>
+      <div class="flex home-heading">
+        <div class="title enter">{{liveTab===1?'巡检记录':managed?'管理工作台':inspector?'我的班次':student||worker?'校园安全':'我的身份'}}</div>
+        <button data-if="{{liveName && liveTab===0}}" class="circle" aria-label="消息中心，{{unreadCount}} 条未读" data-tap="openInbox" disabled="{{busy}}">
+          <div class="glyph k-bell"></div><div data-if="{{unreadCount}}" class="unread">{{unreadCount>99?'99+':unreadCount}}</div>
+        </button>
+      </div>
       <div data-if="{{dualRole}}" class="pair segment enter step1">
         <div class="slider {{managed?'bad':'good'}}"></div>
         <button class="{{managed?'':'ok'}}" data-scope="mine" data-tap="switchScope">本人巡检</button>
@@ -1043,9 +1241,11 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
       <button data-for="{{personal.rows}}" wx:key="rowKey" class="line personal-row" data-tap="continuePersonal" data-index="{{index}}" disabled="{{busy}}">
         <div class="shift-body">
           <div class="flex"><div class="place">{{item.stop?item.name:item.shift+' · '+(item.routeName || item.place)}}</div><span class="shift-tag state-{{item.overdue?'alert':item.status}}">{{item.label}}</span></div>
-          <div class="muted">{{item.stop?item.date+' '+item.place:item.serviceDate+' · '+item.hours}}</div>
-          <div data-if="{{item.block}}" class="muted">无法进入 · {{item.photoCount}} 张照片</div>
-          <div data-else class="muted">{{item.stop?'已填 '+item.done:'已查 '+item.checked}} / {{item.total}} {{item.stop?'项':'处'}}</div>
+          <div class="record-meta">
+            <span>{{item.stop?item.date+' · '+item.place:item.serviceDate+' · '+item.hours}}</span>
+            <span data-if="{{item.block}}">无法进入 · {{item.photoCount}} 张照片</span>
+            <span data-else>{{item.stop?'已填 '+item.done:'已查 '+item.checked}} / {{item.total}} {{item.stop?'项':'处'}}</span>
+          </div>
         </div>
         <span data-if="{{personal.editing}}" class="check-error">删除</span>
         <div data-else class="glyph k-chevron-right"></div>
@@ -1208,17 +1408,21 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
     </div>
   </div>
   </div>
-  <div data-if="{{liveName && !security && !reminders && !help && !personal && !detail && !workNested && !stats && (binding==='approved' || binding==='noTasks')}}" class="dock">
-    <div class="lens shift{{liveTab}}"></div>
-    <button class="nav {{liveTab===0?'active':''}}" data-tab="0" data-tap="liveNavigate"><div class="nav-symbol"><div class="glyph k-home{{liveTab===0?'-fill':''}}"></div></div>首页</button>
-    <button class="nav {{liveTab===1?'active':''}}" data-tab="1" data-tap="liveNavigate"><div class="nav-symbol"><div class="glyph k-clipboard-list{{liveTab===1?'-fill':''}}"></div></div>{{workKind==='intake'?'上报':managed||worker?'工单':student?'上报':'记录'}}</button>
-    <button class="nav {{liveTab===2?'active':''}}" data-tab="2" data-tap="liveNavigate"><div class="nav-symbol"><div class="glyph k-message{{liveTab===2?'-fill':''}}"></div><div data-if="{{unreadCount}}" class="unread">{{unreadCount>99?'99+':unreadCount}}</div></div>消息</button>
-    <button class="nav {{liveTab===3?'active':''}}" data-tab="3" data-tap="liveNavigate"><div class="nav-symbol"><div class="glyph k-user{{liveTab===3?'-fill':''}}"></div></div>我的</button>
+  <div data-if="{{liveName && !security && !reminders && !help && !personal && !detail && !workNested && !stats && (binding==='approved' || binding==='noTasks')}}" class="dock {{dockFolded?'dock-folded':''}}">
+    <div class="dock-tabs" aria-hidden="{{dockFolded}}">
+      <div class="lens shift{{liveTab}}"></div>
+      <button class="nav {{liveTab===0?'active':''}}" data-tab="0" data-tap="liveNavigate"><div class="nav-symbol"><div class="glyph k-home{{liveTab===0?'-fill':''}}"></div></div>首页</button>
+      <button class="nav {{liveTab===1?'active':''}}" data-tab="1" data-tap="liveNavigate"><div class="nav-symbol"><div class="glyph k-clipboard-list{{liveTab===1?'-fill':''}}"></div></div>{{workKind==='intake'?'上报':managed||worker?'工单':student?'上报':'记录'}}</button>
+      <button class="nav {{liveTab===2?'active':''}}" data-tab="2" data-tap="liveNavigate"><div class="nav-symbol"><div class="glyph k-message{{liveTab===2?'-fill':''}}"></div><div data-if="{{unreadCount}}" class="unread">{{unreadCount>99?'99+':unreadCount}}</div></div>消息</button>
+      <button class="nav {{liveTab===3?'active':''}}" data-tab="3" data-tap="liveNavigate"><div class="nav-symbol"><div class="glyph k-user{{liveTab===3?'-fill':''}}"></div></div>我的</button>
+    </div>
+    <button class="dock-expand" hover-class="none" data-tap="expandDock" aria-label="展开底部导航" aria-hidden="{{!dockFolded}}">
+      <img class="dock-mark" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NCIgaGVpZ2h0PSI2NCIgdmlld0JveD0iNyA3IDUwIDUxIj4KICA8ZyBmaWxsPSJub25lIiBzdHJva2U9IiMyMTI0MjgiIHN0cm9rZS13aWR0aD0iMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj4KICAgIDxwYXRoIGZpbGw9IiNmZmYiIHN0cm9rZT0iIzI2MzM0NCIgc3Ryb2tlLW9wYWNpdHk9Ii4xNCIgc3Ryb2tlLXdpZHRoPSIxIiBkPSJNMzIgMTBRMjQgMTUgMTMgMTYuNUMxMSAzOCAxOSA0OSAzMiA1NUM0NSA0OSA1MyAzOCA1MSAxNi41UTQwIDE1IDMyIDEwWiIvPgogICAgPHBhdGggZD0iTTMyIDE0LjVWMTlRMzIgMjEgMzMuNSAyMS42QzM2IDIyLjcgMzcgMjMuNCAzNi40IDI2LjFDMzUuOCAyOC4zIDMyLjIgMjguMiAyOS43IDI4LjdDMjUuNSAyOS4zIDIyLjMgMjkuMyAyMi4zIDMyLjZDMjIuMyAzNSAyNS40IDM1LjUgMjggMzZDMzIuMiAzNi44IDMzIDQwIDM2LjQgNDQuNkw0NS41IDM0LjUiLz4KICA8L2c+CiAgPGcgZmlsbD0iIzIxMjQyOCI+CiAgICA8Y2lyY2xlIGN4PSIzMy41IiBjeT0iMjEuNiIgcj0iMS45Ii8+CiAgICA8Y2lyY2xlIGN4PSIyOS43IiBjeT0iMjguNyIgcj0iMS45Ii8+CiAgICA8Y2lyY2xlIGN4PSIyOCIgY3k9IjM2IiByPSIxLjkiLz4KICA8L2c+Cjwvc3ZnPgo=" mode="aspectFit" aria-hidden="true">
+    </button>
   </div>
   </div>
   <div data-if="{{!live && person}}">
   <div data-if="{{choosing}}" class="rise">
-    <div class="brand"><div class="glyph k-shield-check brand-mark"></div>CampusGuard</div>
     <div class="title">校安巡检</div>
     <div class="hint gutter">本地演示 · 选择一个身份进入</div>
     <div class="panel list roles">
@@ -1278,10 +1482,10 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
       <div data-else>
         <button data-if="{{role==='student'}}" class="primary" data-tap="report">＋　上报隐患</button>
         <div class="section">{{role==='student'?'跟踪中':'待我处理'}}<span class="aside">{{pending.length}} 项</span></div>
-        <div class="panel rise ticket" data-for="{{pending}}" wx:key="id" data-id="{{item.id}}" data-tap="order">
-        <div class="flex"><span class="muted">#{{item.id}} · {{item.time}}</span><span class="badge state-{{item.stage===3?'closed':item.stage===0?'unassigned':item.stage===2?'review':'assigned'}}">{{item.status}}</span></div>
-        <div class="ticketTitle">{{item.title}}　›</div>
-        <div class="muted">{{item.place}} · {{item.source==='student'?'师生上报':'计划巡检'}}</div>
+        <div class="panel rise ticket" data-for="{{pending}}" wx:key="id" data-id="{{item.id}}" data-tap="order" bindlongpress="copyOrder">
+        <div class="flex work-top"><div class="ticketTitle">{{item.place}}</div><span class="badge state-{{item.stage===3?'closed':item.stage===0?'unassigned':item.stage===2?'review':'assigned'}}">{{item.status}}</span></div>
+        <div class="record-meta"><span>{{item.title}}</span><span>{{item.source==='student'?'师生上报':'计划巡检'}}</span></div>
+        <div class="record-meta"><div class="record-end">#{{item.id}}<div data-if="{{copiedOrderId===item.id}}" class="glyph k-check"></div></div><span>{{item.time}}</span></div>
       </div>
         <div class="panel" data-if="{{!pending.length}}"><div class="name">暂无待办</div><div class="hint">{{role==='student'?'发现隐患后可拍照上报。':'有新的任务时会在这里显示。可点击右上角头像切换演示身份。'}}</div></div>
       </div>
@@ -1290,10 +1494,10 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
       <div class="segment pair filters"><div class="slider good shift{{filter}}"></div>
         <button data-idx="0" class="{{filter===0?'ok':''}}" data-tap="filter">全部</button><button data-idx="1" class="{{filter===1?'ok':''}}" data-tap="filter">处理中</button><button data-idx="2" class="{{filter===2?'ok':''}}" data-tap="filter">已关闭</button>
       </div>
-      <div class="panel rise ticket" data-for="{{shown}}" wx:key="id" data-id="{{item.id}}" data-tap="order">
-        <div class="flex"><span class="muted">#{{item.id}} · {{item.time}}</span><span class="badge state-{{item.stage===3?'closed':item.stage===0?'unassigned':item.stage===2?'review':'assigned'}}">{{item.status}}</span></div>
-        <div class="ticketTitle">{{item.title}}　›</div>
-        <div class="muted">{{item.place}} · {{item.source==='student'?'师生上报':'计划巡检'}}</div>
+      <div class="panel rise ticket" data-for="{{shown}}" wx:key="id" data-id="{{item.id}}" data-tap="order" bindlongpress="copyOrder">
+        <div class="flex work-top"><div class="ticketTitle">{{item.place}}</div><span class="badge state-{{item.stage===3?'closed':item.stage===0?'unassigned':item.stage===2?'review':'assigned'}}">{{item.status}}</span></div>
+        <div class="record-meta"><span>{{item.title}}</span><span>{{item.source==='student'?'师生上报':'计划巡检'}}</span></div>
+        <div class="record-meta"><div class="record-end">#{{item.id}}<div data-if="{{copiedOrderId===item.id}}" class="glyph k-check"></div></div><span>{{item.time}}</span></div>
       </div>
       <div data-if="{{!shown.length}}" class="panel hint">此分类下暂无工单。</div>
     </div>
@@ -1301,7 +1505,7 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
       <div class="section flex">{{unread}} 条未读<span class="muted" data-tap="markAll">全部已读</span></div>
       <div class="panel list" data-if="{{notices.length}}">
         <div data-for="{{notices}}" wx:key="id" class="line message" data-id="{{item.oid}}" data-tap="order">
-          <div class="name">{{item.title}}<div class="muted">{{item.time}} · {{item.place}}</div></div><div class="pin unread-pin" data-if="{{!item.read}}"></div>
+          <div class="name">{{item.title}}<div class="record-meta"><span>{{item.place}}</span><span>{{item.time}}</span></div></div><div class="pin unread-pin" data-if="{{!item.read}}"></div>
         </div>
       </div>
       <div data-else class="panel hint">当前没有工单消息。</div>
@@ -1315,12 +1519,17 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
       <button class="primary" data-tap="changeRole">切换演示身份</button>
       <button data-tap="reset">重置演示数据</button>
     </div>
-    <div class="dock">
-      <div class="lens shift{{tab}}"></div>
-      <button class="nav {{tab===0?'active':''}}" data-tab="0" data-tap="switchTab"><div class="nav-symbol"><div class="glyph k-home{{tab===0?'-fill':''}}"></div></div>首页</button>
-      <button class="nav {{tab===1?'active':''}}" data-tab="1" data-tap="switchTab"><div class="nav-symbol"><div class="glyph k-clipboard-list{{tab===1?'-fill':''}}"></div></div>工单</button>
-      <button class="nav {{tab===2?'active':''}}" data-tab="2" data-tap="switchTab"><div class="nav-symbol"><div class="glyph k-message{{tab===2?'-fill':''}}"></div><div data-if="{{unread}}" class="unread">{{unread>99?'99+':unread}}</div></div>消息</button>
-      <button class="nav {{tab===3?'active':''}}" data-tab="3" data-tap="switchTab"><div class="nav-symbol"><div class="glyph k-user{{tab===3?'-fill':''}}"></div></div>我的</button>
+    <div class="dock {{dockFolded?'dock-folded':''}}">
+      <div class="dock-tabs" aria-hidden="{{dockFolded}}">
+        <div class="lens shift{{tab}}"></div>
+        <button class="nav {{tab===0?'active':''}}" data-tab="0" data-tap="switchTab"><div class="nav-symbol"><div class="glyph k-home{{tab===0?'-fill':''}}"></div></div>首页</button>
+        <button class="nav {{tab===1?'active':''}}" data-tab="1" data-tap="switchTab"><div class="nav-symbol"><div class="glyph k-clipboard-list{{tab===1?'-fill':''}}"></div></div>工单</button>
+        <button class="nav {{tab===2?'active':''}}" data-tab="2" data-tap="switchTab"><div class="nav-symbol"><div class="glyph k-message{{tab===2?'-fill':''}}"></div><div data-if="{{unread}}" class="unread">{{unread>99?'99+':unread}}</div></div>消息</button>
+        <button class="nav {{tab===3?'active':''}}" data-tab="3" data-tap="switchTab"><div class="nav-symbol"><div class="glyph k-user{{tab===3?'-fill':''}}"></div></div>我的</button>
+      </div>
+      <button class="dock-expand" hover-class="none" data-tap="expandDock" aria-label="展开底部导航" aria-hidden="{{!dockFolded}}">
+        <img class="dock-mark" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NCIgaGVpZ2h0PSI2NCIgdmlld0JveD0iNyA3IDUwIDUxIj4KICA8ZyBmaWxsPSJub25lIiBzdHJva2U9IiMyMTI0MjgiIHN0cm9rZS13aWR0aD0iMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj4KICAgIDxwYXRoIGZpbGw9IiNmZmYiIHN0cm9rZT0iIzI2MzM0NCIgc3Ryb2tlLW9wYWNpdHk9Ii4xNCIgc3Ryb2tlLXdpZHRoPSIxIiBkPSJNMzIgMTBRMjQgMTUgMTMgMTYuNUMxMSAzOCAxOSA0OSAzMiA1NUM0NSA0OSA1MyAzOCA1MSAxNi41UTQwIDE1IDMyIDEwWiIvPgogICAgPHBhdGggZD0iTTMyIDE0LjVWMTlRMzIgMjEgMzMuNSAyMS42QzM2IDIyLjcgMzcgMjMuNCAzNi40IDI2LjFDMzUuOCAyOC4zIDMyLjIgMjguMiAyOS43IDI4LjdDMjUuNSAyOS4zIDIyLjMgMjkuMyAyMi4zIDMyLjZDMjIuMyAzNSAyNS40IDM1LjUgMjggMzZDMzIuMiAzNi44IDMzIDQwIDM2LjQgNDQuNkw0NS41IDM0LjUiLz4KICA8L2c+CiAgPGcgZmlsbD0iIzIxMjQyOCI+CiAgICA8Y2lyY2xlIGN4PSIzMy41IiBjeT0iMjEuNiIgcj0iMS45Ii8+CiAgICA8Y2lyY2xlIGN4PSIyOS43IiBjeT0iMjguNyIgcj0iMS45Ii8+CiAgICA8Y2lyY2xlIGN4PSIyOCIgY3k9IjM2IiByPSIxLjkiLz4KICA8L2c+Cjwvc3ZnPgo=" mode="aspectFit" aria-hidden="true">
+      </button>
     </div>
   </div>
   </div>
@@ -1388,8 +1597,13 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
   <button class="{{count===3?'primary':''}}" data-tap="back">返回今日巡检</button>
 </div>
 </template><template id="order"><div class="app">
-  <div class="muted">隐患工单 #{{order.id}} · {{order.source==='student'?'师生上报':'计划巡检'}}</div>
-  <div class="title">{{order.title}}</div>
+  <div class="flex order-code">
+    <span class="muted">隐患工单 #{{order.id}} · {{order.source==='student'?'师生上报':'计划巡检'}}</span>
+    <button class="copy-order" data-tap="copyOrder" hover-class="pressed" aria-label="{{copiedOrderId===order.id?'已复制工单摘要':'复制工单摘要'}}">
+      <div class="glyph {{copiedOrderId===order.id?'k-check':'k-copy'}}"></div>
+    </button>
+  </div>
+  <div class="title" bindlongpress="copyOrder">{{order.title}}</div>
   <div class="panel rise">
     <div class="flex"><div class="name">{{order.place}}</div><div class="badge {{stage===3?'closed':''}}">{{order.status}}</div></div>
     <div class="steps">
@@ -1423,15 +1637,24 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
     <div class="pair photoTools"><button data-action="reject" data-tap="act">退回整改</button><button class="primary" data-action="close" data-tap="act">复查通过</button></div>
   </div>
   <div class="error">{{error}}</div>
-  <div class="section">处理记录</div>
-  <div class="panel">
-    <div class="event" data-for="{{order.history}}" wx:key="index">
-      <div class="name">{{item.title}}</div>
-      <div class="muted">{{item.time}} · {{item.actor}}</div>
-      <div data-if="{{item.note}}" class="hint">{{item.note}}</div>
-      <img data-if="{{item.photo}}" src="{{item.photo}}" data-src="{{item.photo}}" mode="aspectFill" data-tap="viewPhoto">
+  <div class="panel history-card">
+    <button class="history-toggle" data-tap="toggleHistory" aria-expanded="{{historyOpen}}" hover-class="none">
+      <div class="flex">
+        <span class="name">处理记录</span>
+        <span class="muted">{{order.history.length+1}} 条</span>
+        <div class="glyph k-chevron-right history-arrow {{historyOpen?'turned':''}}"></div>
+      </div>
+      <div data-if="{{!historyOpen}}" class="record-meta"><span>{{order.history.length?order.history[0].title:'隐患上报'}}</span><span>{{order.history.length?order.history[0].time:order.time}}</span></div>
+    </button>
+    <div data-if="{{historyOpen}}" class="reveal">
+      <div class="event" data-for="{{order.history}}" wx:key="index">
+        <div class="name">{{item.title}}</div>
+        <div class="muted">{{item.time}} · {{item.actor}}</div>
+        <div data-if="{{item.note}}" class="hint">{{item.note}}</div>
+        <img data-if="{{item.photo}}" src="{{item.photo}}" data-src="{{item.photo}}" mode="aspectFill" data-tap="viewPhoto">
+      </div>
+      <div class="event"><div class="name">隐患上报</div><div class="muted">{{order.time}}</div></div>
     </div>
-    <div class="event"><div class="name">隐患上报</div><div class="muted">{{order.time}}</div></div>
   </div>
   <button data-tap="list">返回工单列表</button>
 </div>
@@ -1464,7 +1687,6 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
   </div>
 </div>
 
-  <div data-if="{{!embedded}}" class="brand">CampusGuard · {{inbox?'辖区管理':'校园安全'}}</div>
   <button data-if="{{!embedded || direct || opening || detail || compose}}" class="page-back" data-tap="backPage" disabled="{{writing || uploading}}">‹　返回上一页</button>
   <div class="title enter">{{compose?'随手拍':(direct || opening || detail)?'上报详情':inbox?'上报受理':'我的上报'}}</div>
   <div data-if="{{notice && !noticeConfirmed}}" class="intake-notice reveal">{{notice}}</div>
@@ -1483,13 +1705,17 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
         <div data-if="{{(!loading || fading) && !error && !rows.length}}" class="panel muted enter step2">{{inbox && shownWaiting?'暂时没有待受理的上报':'暂无上报记录'}}</div>
         <div data-if="{{rows.length}}" class="panel list work-list">
           <div data-for="{{rows}}" wx:key="id" class="line intake-card {{index===0?'enter step2':index===1?'enter step3':index===2?'enter step4':''}}" data-tap="open" data-id="{{item.id}}">
-            <div class="well pin-well"><div class="glyph k-site-pin"></div></div>
             <div class="work-copy">
-              <div class="flex"><div class="place">{{item.location.building || item.location.spot || item.type}}</div><span class="badge state-{{item.progress}}">{{item.label}}</span></div>
-              <div data-if="{{item.location.building}}" class="spot-name">{{item.location.spot}}</div>
-              <div class="hint issue-type">{{item.type}}</div>
-              <div class="intake-note">{{item.note}}</div>
-              <div class="flex muted"><span>{{item.date}} · {{item.photoCount}} 张照片</span><div class="glyph k-chevron-right"></div></div>
+              <div class="flex work-top">
+                <div class="glyph k-site-pin"></div>
+                <div class="place">{{item.location.building?item.location.building+' · ':''}}{{item.location.spot || item.type}}</div>
+                <span class="badge state-{{item.progress}}">{{item.label}}</span>
+              </div>
+              <div data-if="{{item.note}}" class="intake-note">{{item.note}}</div>
+              <div class="record-meta">
+                <span class="issue-type">{{item.type}} · {{item.photoCount}} 张照片</span>
+                <div class="record-end">{{item.date}}<div class="glyph k-chevron-right"></div></div>
+              </div>
             </div>
           </div>
         </div>
@@ -1584,7 +1810,6 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
   </div>
 </div>
 
-  <div data-if="{{!embedded}}" class="brand">CampusGuard · {{managed?'辖区管理':'现场整改'}}</div>
   <button data-if="{{!embedded || direct || opening || detail || mapPoint}}" class="page-back" data-tap="backPage" disabled="{{writing || uploading}}">‹　返回上一页</button>
   <div class="flex work-heading">
     <div class="title enter">{{(direct || opening || detail)?'工单详情':mapPoint?'点位工单':mapView?'隐患地图':managed?'辖区工单':'我的工单'}}</div>
@@ -1671,14 +1896,23 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
         </div>
         <div data-if="{{(!loading || fading) && !error && !rows.length}}" class="panel muted enter step2">暂无符合条件的工单</div>
         <div data-if="{{rows.length}}" class="panel list work-list">
-          <div data-for="{{rows}}" wx:key="id" class="line ticket {{index===0?'enter step2':index===1?'enter step3':index===2?'enter step4':''}}" data-id="{{item.id}}" data-tap="open">
-            <div class="well pin-well"><div class="glyph k-site-pin"></div></div>
+          <div data-for="{{rows}}" wx:key="id" class="line ticket {{index===0?'enter step2':index===1?'enter step3':index===2?'enter step4':''}}" data-id="{{item.id}}" data-tap="open" bindlongpress="copyOrder">
             <div class="work-copy">
-              <div class="flex"><div class="place">{{item.location.building || item.location.spot || item.type}}</div><span class="badge state-{{item.status}} {{item.overdue?'dispatch-late':''}}">{{item.overdue?'已逾期':item.label}}</span></div>
-              <div data-if="{{item.location.building}}" class="spot-name">{{item.location.spot}}</div>
-              <div class="hint issue-type">{{item.type}}</div>
-              <div class="dispatch-meta">{{item.urgent?'优先 · ':''}}{{item.assigneeName || '尚未派单'}}{{item.due?' · '+item.due:''}}</div>
-              <div class="flex muted"><span>{{item.code}}</span><div class="glyph k-chevron-right"></div></div>
+              <div class="flex work-top">
+                <div class="glyph k-site-pin"></div>
+                <div class="place">{{item.location.building?item.location.building+' · ':''}}{{item.location.spot || item.type}}</div>
+                <span class="badge state-{{item.status}}">{{item.label}}</span>
+              </div>
+              <div class="record-meta">
+                <span class="issue-type">{{item.type}}{{item.assigneeName?' · '+item.assigneeName:''}}</span>
+                <div class="record-end">{{item.code}}<div class="glyph {{copiedOrderId===item.id?'k-check':'k-chevron-right'}}"></div></div>
+              </div>
+              <div data-if="{{item.due || item.urgent}}" class="record-meta deadline">
+                <div class="order-priority {{item.urgent?'urgent':''}}"><div data-if="{{item.urgent}}" class="glyph k-flag" aria-hidden="true"></div>{{item.urgent?'优先':'普通'}}</div>
+                <div data-if="{{item.due}}" class="due-time {{item.overdue?'past-due':''}}" aria-label="{{item.overdue?'工单已逾期，截止时间 '+item.due:'截止时间 '+item.due}}">
+                  <div class="glyph {{item.overdue?'k-clock-alert':'k-clock'}}" aria-hidden="true"></div>{{item.due}}
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -1690,8 +1924,16 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
   <div data-if="{{loading && !fading}}" class="panel muted loading-card">正在读取…</div>
   <div data-if="{{detail}}" class="reveal">
     <div class="panel">
-      <div class="flex"><div class="place">{{detail.type}}</div><span class="badge state-{{detail.status}} {{detail.overdue?'dispatch-late':''}}">{{detail.label}}</span></div>
-      <div class="hint">{{detail.pointName}} · {{detail.code}}</div>
+      <div class="flex"><div class="place">{{detail.type}}</div><span class="badge state-{{detail.status}}">{{detail.label}}</span></div>
+      <div class="flex order-code">
+        <div class="hint" data-id="{{detail.id}}" bindlongpress="copyOrder">
+          <div>{{detail.pointName}}</div>
+          <div>{{detail.code}}</div>
+        </div>
+        <button class="copy-order" data-tap="copyOrder" data-id="{{detail.id}}" hover-class="pressed" aria-label="{{copiedOrderId===detail.id?'已复制工单摘要':'复制工单摘要'}}">
+          <div class="glyph {{copiedOrderId===detail.id?'k-check':'k-copy'}}"></div>
+        </button>
+      </div>
       <div data-if="{{detail.status!=='void'}}" class="steps order-progress">
         <div class="step done">已建单</div>
         <div class="step {{detail.status!=='unassigned'?'done':''}}">派单</div>
@@ -1699,36 +1941,52 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
         <div class="step {{detail.status==='closed'?'done':''}}">复查关闭</div>
       </div>
       <div data-if="{{detail.assigneeId}}" class="dispatch-meta">
-        <div class="flex"><span>{{detail.assigneeName}}</span><span class="muted">{{detail.urgent?'优先处理':'普通优先级'}}</span></div>
-        <div class="hint {{detail.overdue?'dispatch-late':''}}">{{detail.overdue?'已逾期':'整改期限'}} · {{detail.due}}</div>
+        <div class="flex"><span>{{detail.assigneeName}}</span><div class="order-priority {{detail.urgent?'urgent':''}}"><div data-if="{{detail.urgent}}" class="glyph k-flag" aria-hidden="true"></div>{{detail.urgent?'优先':'普通'}}</div></div>
+        <div data-if="{{detail.due}}" class="due-time hint {{detail.overdue?'past-due':''}}" aria-label="{{detail.overdue?'工单已逾期，截止时间 '+detail.due:'截止时间 '+detail.due}}">
+          <div class="glyph {{detail.overdue?'k-clock-alert':'k-clock'}}" aria-hidden="true"></div>{{detail.due}}
+        </div>
       </div>
       <button data-if="{{(operation==='assign' || operation==='transfer') && !editing && !retiring}}" class="primary" data-tap="begin" disabled="{{selecting}}" loading="{{selecting}}">{{operation==='assign'?'安排整改':'转派工单'}}</button>
     </div>
     <div data-if="{{editing}}" class="reveal">
       <div class="panel">
-        <div class="intake-heading">{{operation==='assign'?'选择整改员':'新负责人'}}</div>
-        <div data-if="{{!people.length}}" class="hint">该区域暂无可选整改员，请核对岗位授权。</div>
-        <div class="change-people intake-choices">
-          <button data-for="{{people}}" wx:key="id" data-field="assigneeId" data-id="{{item.id}}" data-tap="choose" class="{{item.id===assigneeId?'selected':''}}">{{item.name}}</button>
+        <div class="flex">
+          <div class="intake-heading">{{operation==='assign'?'选择整改员':'新负责人'}}</div>
+          <span data-if="{{people.length}}" class="muted worker-count">{{people.length>4 && workerName?'已选 · '+workerName:people.length+' 人可选'}}</span>
         </div>
+        <div data-if="{{!people.length}}" class="hint">该区域暂无可选整改员，请核对岗位授权。</div>
+        <input data-if="{{people.length>4}}" class="worker-search" placeholder="搜索姓名" value="{{workerQuery}}" bindinput="searchWorker" disabled="{{writing}}" maxlength="48"/>
+        <scroll-view data-if="{{people.length}}" scroll-y="{{true}}" class="worker-list {{(workerQuery?matchCount:people.length)>4?'worker-scroll':''}}">
+          <button data-for="{{people}}" wx:key="id" data-if="{{!workerQuery || matches[item.id]}}" data-field="assigneeId" data-id="{{item.id}}" data-tap="choose" disabled="{{writing}}" aria-pressed="{{item.id===assigneeId}}" class="worker-row {{item.id===assigneeId?'chosen':''}}">
+            <span class="worker-avatar">{{item.initial}}</span>
+            <span class="worker-name">{{item.name}}</span>
+            <div class="worker-check"><div data-if="{{item.id===assigneeId}}" class="glyph k-check"></div></div>
+          </button>
+        </scroll-view>
+        <div class="hint" data-if="{{workerQuery && !matchCount}}">没有匹配的整改员</div>
         <div data-if="{{operation==='assign'}}">
+          <div class="priority-title">优先级</div>
           <div class="pair segment">
             <div class="slider {{priority==='regular'?'good':'bad'}}"></div>
             <button class="{{priority==='regular'?'ok':''}}" data-id="regular" data-field="priority" data-tap="choose">普通</button>
             <button class="{{priority==='priority'?'warn':''}}" data-id="priority" data-field="priority" data-tap="choose">优先</button>
           </div>
-          <div class="dispatch-caption">整改期限 · 北京时间</div>
+          <div class="flex deadline-heading">
+            <span class="dispatch-caption">整改期限</span>
+            <button data-tap="openPresets" disabled="{{writing}}" aria-label="快捷时长设置"><div class="glyph k-settings"></div></button>
+          </div>
           <div class="pair dispatch-date">
-            <picker mode="date" value="{{date || today}}" start="{{today}}" data-field="date" bindchange="input" disabled="{{writing}}">
+            <picker mode="date" value="{{date || today}}" start="{{today}}" data-field="date" bindchange="pickDeadline" disabled="{{writing}}">
               <div>{{date || '选择日期'}} ›</div>
             </picker>
-            <picker mode="time" value="{{clock || '18:00'}}" data-field="clock" bindchange="input" disabled="{{writing}}">
+            <picker mode="time" value="{{clock || '18:00'}}" data-field="clock" bindchange="pickDeadline" disabled="{{writing}}">
               <div>{{clock || '选择时间'}} ›</div>
             </picker>
           </div>
-          <div class="change-people intake-choices">
-            <button data-id="2" data-field="hours" data-tap="choose">2 小时后</button>
-            <button data-id="24" data-field="hours" data-tap="choose">24 小时后</button>
+          <div class="deadline-options">
+            <block data-for="{{presets}}" wx:key="hours">
+              <button data-if="{{item.pinned}}" class="{{quickHours===item.hours?'selected':''}}" data-id="{{item.hours}}" data-field="hours" data-tap="choose" disabled="{{writing}}">{{item.hours}} 小时后</button>
+            </block>
           </div>
         </div>
         <div data-if="{{operation==='transfer'}}">
@@ -1802,23 +2060,70 @@ dialog{border:none;background:#111114e8;width:100%;max-width:650px;padding:18px;
         </div>
       </div>
     </div>
-    <div data-if="{{detail.events.length}}" class="panel">
-      <div class="intake-heading">处理记录</div>
-      <div data-for="{{detail.events}}" wx:key="id" class="dispatch-event">
-        <div>{{item.actor}} · {{item.label}}</div>
-        <div data-if="{{item.change}}" class="hint">{{item.change}}</div>
-        <div data-if="{{item.reason}}" class="hint">{{item.reason}}</div>
-        <div class="muted">{{item.date}}</div>
+    <div data-if="{{detail.events.length}}" class="panel history-card">
+      <button class="history-toggle" data-tap="toggleHistory" aria-expanded="{{historyOpen}}" hover-class="none">
+        <div class="flex">
+          <span class="name">处理记录</span>
+          <span class="muted">{{detail.events.length}} 条</span>
+          <div class="glyph k-chevron-right history-arrow {{historyOpen?'turned':''}}"></div>
+        </div>
+        <div data-if="{{!historyOpen}}" class="record-meta"><span>{{detail.events[0].label}}</span><span>{{detail.events[0].date}}</span></div>
+      </button>
+      <div data-if="{{historyOpen}}" class="reveal">
+        <div data-for="{{detail.events}}" wx:key="id" class="dispatch-event">
+          <div class="flex history-action">
+            <span>{{item.label}}{{item.actor?' · '+item.actor:''}}</span>
+            <span class="muted">{{item.date}}</span>
+          </div>
+          <div data-if="{{item.change}}" class="hint">{{item.change}}</div>
+          <div data-if="{{item.reason}}" class="hint">{{item.reason}}</div>
+        </div>
       </div>
     </div>
   </div>
   <div data-if="{{error && !retiring && !editing && operation!=='submit' && operation!=='review'}}" class="hint check-error">{{error}}</div>
   <button data-if="{{error && !detail}}" data-tap="retry">重新加载</button>
-  <button data-if="{{!embedded && (detail)}}" data-tap="back" disabled="{{writing || uploading}}">返回列表</button>
+  <button data-if="{{!embedded && detail}}" data-tap="back" disabled="{{writing || uploading}}">返回列表</button>
+  <div data-if="{{presetOpen}}" class="sheet-layer preset-layer">
+    <div class="query-mask" data-tap="closePresets" catchtouchmove="sheetBlock"></div>
+    <div class="preset-dialog" aria-role="dialog" aria-label="快捷时长">
+      <div class="flex preset-header">
+        <div class="intake-heading">{{!presetForm?'快捷时长':editingHours?'编辑时长':'新增时长'}}</div>
+        <button class="preset-close" aria-label="关闭快捷时长" data-tap="closePresets">×</button>
+      </div>
+      <div data-if="{{!presetForm}}">
+        <div class="muted">点时长编辑，固定后可在派单时选用</div>
+        <scroll-view data-if="{{presets.length}}" scroll-y="{{true}}" class="preset-list" style="height:{{presets.length*124}}rpx">
+          <div data-for="{{presets}}" wx:key="hours" class="preset-row">
+            <button class="preset-duration" data-tap="editPreset" data-hours="{{item.hours}}" disabled="{{!presetReady}}" aria-label="编辑 {{item.hours}} 小时">
+              <span class="preset-number">{{item.hours}}</span>小时<div class="glyph k-chevron-right"></div>
+            </button>
+            <button class="pin-preset {{item.pinned?'pinned':''}}" data-hours="{{item.hours}}" data-tap="pinPreset" disabled="{{!presetReady}}" aria-pressed="{{item.pinned}}">
+              <div class="glyph k-pin"></div>{{item.pinned?'已固定':'固定'}}
+            </button>
+          </div>
+        </scroll-view>
+        <div data-else class="hint">还没有快捷时长</div>
+      </div>
+      <div data-else class="preset-entry">
+        <input type="digit" cursor-spacing="84" value="{{draftHours}}" bindinput="inputPreset" bindconfirm="savePreset" maxlength="6" confirm-type="done" placeholder="例如 1.5" aria-label="小时数"/>
+        <span>小时</span>
+      </div>
+      <div data-if="{{presetError}}" class="hint check-error">{{presetError}}</div>
+      <button data-if="{{!presetForm}}" class="primary" data-tap="addPreset" disabled="{{!presetReady}}">＋ 新增时长</button>
+      <div data-else>
+        <div class="pair preset-actions">
+          <button data-tap="cancelPreset">取消</button>
+          <button class="primary" data-tap="savePreset" disabled="{{!draftHours}}">{{editingHours?'保存':'添加并固定'}}</button>
+        </div>
+        <button data-if="{{editingHours}}" class="delete-preset" data-tap="deletePreset" data-hours="{{editingHours}}">删除此时长</button>
+      </div>
+    </div>
+  </div>
 </div>
 </template>
 <script>
-const assets={"/assets/before.svg":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI3MjAiIGhlaWdodD0iMzYwIiB2aWV3Qm94PSIwIDAgNzIwIDM2MCI+CjxyZWN0IHdpZHRoPSI3MjAiIGhlaWdodD0iMzYwIiBmaWxsPSIjZTJlNmViIi8+PHBhdGggZmlsbD0iI2I2YzFjYiIgZD0iTTAgMjEwSDcyMFYzNjBIMFoiLz4KPHBhdGggZmlsbD0iI2Y3ZjhmYSIgZD0iTTAgNTBIMTUwVjEwMEgyMjBWMTUwSDI5MFYyMDBIMzYwVjI1MEg0MzBWMzAwSDBaIi8+CjxwYXRoIGQ9Ik0wIDUwSDE1MFYxMDBIMjIwVjE1MEgyOTBWMjAwSDM2MFYyNTBINDMwIiBmaWxsPSJub25lIiBzdHJva2U9IiM3MTdiODUiIHN0cm9rZS13aWR0aD0iNiIvPgo8cGF0aCBkPSJNMTc3IDEwMFYyMkw0NTcgMjIyVjMwMCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNTY2NDcyIiBzdHJva2Utd2lkdGg9IjkiLz4KPHJlY3QgeD0iNTQwIiB5PSI0NCIgd2lkdGg9IjExNSIgaGVpZ2h0PSI2MiIgZmlsbD0iIzQ1NTY2MyIgcng9IjkiLz48cGF0aCBzdHJva2U9IiNmZmYiIGZpbGw9Im5vbmUiIHN0cm9rZS13aWR0aD0iNyIgZD0iTTYzMCA3NUg1NjdMNTg2IDU4TTU2NyA3NUw1ODYgOTIiLz4KPHBhdGggZmlsbD0iIzljYTRhYSIgZD0iTTI3OCAzMTRINjE2TDY2NSAyNjhIMzAwWiIvPjxwYXRoIGZpbGw9IiNiMjdmNGEiIGQ9Ik0yOTcgMTY0SDQ2M1YzMDdIMjk3WiIvPjxwYXRoIGZpbGw9IiNlMGI3N2YiIGQ9Ik0zNjMgMTY0SDM5N1YzMDdIMzYzWiIvPjxwYXRoIGZpbGw9IiNjZDk5NjQiIGQ9Ik00NjIgMjA0SDU4NVYzMDdINDYyWiIvPjxwYXRoIGZpbGw9IiNmMWNmOWIiIGQ9Ik01MTIgMjA0SDUzNVYzMDdINTEyWiIvPgo8L3N2Zz4K","/assets/after.svg":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI3MjAiIGhlaWdodD0iMzYwIiB2aWV3Qm94PSIwIDAgNzIwIDM2MCI+CjxyZWN0IHdpZHRoPSI3MjAiIGhlaWdodD0iMzYwIiBmaWxsPSIjZTJlNmViIi8+PHBhdGggZmlsbD0iI2I2YzFjYiIgZD0iTTAgMjEwSDcyMFYzNjBIMFoiLz4KPHBhdGggZmlsbD0iI2Y3ZjhmYSIgZD0iTTAgNTBIMTUwVjEwMEgyMjBWMTUwSDI5MFYyMDBIMzYwVjI1MEg0MzBWMzAwSDBaIi8+CjxwYXRoIGQ9Ik0wIDUwSDE1MFYxMDBIMjIwVjE1MEgyOTBWMjAwSDM2MFYyNTBINDMwIiBmaWxsPSJub25lIiBzdHJva2U9IiM3MTdiODUiIHN0cm9rZS13aWR0aD0iNiIvPgo8cGF0aCBkPSJNMTc3IDEwMFYyMkw0NTcgMjIyVjMwMCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNTY2NDcyIiBzdHJva2Utd2lkdGg9IjkiLz4KPHJlY3QgeD0iNTQwIiB5PSI0NCIgd2lkdGg9IjExNSIgaGVpZ2h0PSI2MiIgZmlsbD0iIzQ1NTY2MyIgcng9IjkiLz48cGF0aCBzdHJva2U9IiNmZmYiIGZpbGw9Im5vbmUiIHN0cm9rZS13aWR0aD0iNyIgZD0iTTYzMCA3NUg1NjdMNTg2IDU4TTU2NyA3NUw1ODYgOTIiLz4KCjwvc3ZnPgo="}
+const assets={"/assets/before.svg":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI3MjAiIGhlaWdodD0iMzYwIiB2aWV3Qm94PSIwIDAgNzIwIDM2MCI+CjxyZWN0IHdpZHRoPSI3MjAiIGhlaWdodD0iMzYwIiBmaWxsPSIjZTJlNmViIi8+PHBhdGggZmlsbD0iI2I2YzFjYiIgZD0iTTAgMjEwSDcyMFYzNjBIMFoiLz4KPHBhdGggZmlsbD0iI2Y3ZjhmYSIgZD0iTTAgNTBIMTUwVjEwMEgyMjBWMTUwSDI5MFYyMDBIMzYwVjI1MEg0MzBWMzAwSDBaIi8+CjxwYXRoIGQ9Ik0wIDUwSDE1MFYxMDBIMjIwVjE1MEgyOTBWMjAwSDM2MFYyNTBINDMwIiBmaWxsPSJub25lIiBzdHJva2U9IiM3MTdiODUiIHN0cm9rZS13aWR0aD0iNiIvPgo8cGF0aCBkPSJNMTc3IDEwMFYyMkw0NTcgMjIyVjMwMCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNTY2NDcyIiBzdHJva2Utd2lkdGg9IjkiLz4KPHJlY3QgeD0iNTQwIiB5PSI0NCIgd2lkdGg9IjExNSIgaGVpZ2h0PSI2MiIgZmlsbD0iIzQ1NTY2MyIgcng9IjkiLz48cGF0aCBzdHJva2U9IiNmZmYiIGZpbGw9Im5vbmUiIHN0cm9rZS13aWR0aD0iNyIgZD0iTTYzMCA3NUg1NjdMNTg2IDU4TTU2NyA3NUw1ODYgOTIiLz4KPHBhdGggZmlsbD0iIzljYTRhYSIgZD0iTTI3OCAzMTRINjE2TDY2NSAyNjhIMzAwWiIvPjxwYXRoIGZpbGw9IiNiMjdmNGEiIGQ9Ik0yOTcgMTY0SDQ2M1YzMDdIMjk3WiIvPjxwYXRoIGZpbGw9IiNlMGI3N2YiIGQ9Ik0zNjMgMTY0SDM5N1YzMDdIMzYzWiIvPjxwYXRoIGZpbGw9IiNjZDk5NjQiIGQ9Ik00NjIgMjA0SDU4NVYzMDdINDYyWiIvPjxwYXRoIGZpbGw9IiNmMWNmOWIiIGQ9Ik01MTIgMjA0SDUzNVYzMDdINTEyWiIvPgo8L3N2Zz4K","/assets/after.svg":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI3MjAiIGhlaWdodD0iMzYwIiB2aWV3Qm94PSIwIDAgNzIwIDM2MCI+CjxyZWN0IHdpZHRoPSI3MjAiIGhlaWdodD0iMzYwIiBmaWxsPSIjZTJlNmViIi8+PHBhdGggZmlsbD0iI2I2YzFjYiIgZD0iTTAgMjEwSDcyMFYzNjBIMFoiLz4KPHBhdGggZmlsbD0iI2Y3ZjhmYSIgZD0iTTAgNTBIMTUwVjEwMEgyMjBWMTUwSDI5MFYyMDBIMzYwVjI1MEg0MzBWMzAwSDBaIi8+CjxwYXRoIGQ9Ik0wIDUwSDE1MFYxMDBIMjIwVjE1MEgyOTBWMjAwSDM2MFYyNTBINDMwIiBmaWxsPSJub25lIiBzdHJva2U9IiM3MTdiODUiIHN0cm9rZS13aWR0aD0iNiIvPgo8cGF0aCBkPSJNMTc3IDEwMFYyMkw0NTcgMjIyVjMwMCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNTY2NDcyIiBzdHJva2Utd2lkdGg9IjkiLz4KPHJlY3QgeD0iNTQwIiB5PSI0NCIgd2lkdGg9IjExNSIgaGVpZ2h0PSI2MiIgZmlsbD0iIzQ1NTY2MyIgcng9IjkiLz48cGF0aCBzdHJva2U9IiNmZmYiIGZpbGw9Im5vbmUiIHN0cm9rZS13aWR0aD0iNyIgZD0iTTYzMCA3NUg1NjdMNTg2IDU4TTU2NyA3NUw1ODYgOTIiLz4KCjwvc3ZnPgo=","/assets/campus-guard.svg":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NCIgaGVpZ2h0PSI2NCIgdmlld0JveD0iNyA3IDUwIDUxIj4KICA8ZyBmaWxsPSJub25lIiBzdHJva2U9IiMyMTI0MjgiIHN0cm9rZS13aWR0aD0iMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj4KICAgIDxwYXRoIGZpbGw9IiNmZmYiIHN0cm9rZT0iIzI2MzM0NCIgc3Ryb2tlLW9wYWNpdHk9Ii4xNCIgc3Ryb2tlLXdpZHRoPSIxIiBkPSJNMzIgMTBRMjQgMTUgMTMgMTYuNUMxMSAzOCAxOSA0OSAzMiA1NUM0NSA0OSA1MyAzOCA1MSAxNi41UTQwIDE1IDMyIDEwWiIvPgogICAgPHBhdGggZD0iTTMyIDE0LjVWMTlRMzIgMjEgMzMuNSAyMS42QzM2IDIyLjcgMzcgMjMuNCAzNi40IDI2LjFDMzUuOCAyOC4zIDMyLjIgMjguMiAyOS43IDI4LjdDMjUuNSAyOS4zIDIyLjMgMjkuMyAyMi4zIDMyLjZDMjIuMyAzNSAyNS40IDM1LjUgMjggMzZDMzIuMiAzNi44IDMzIDQwIDM2LjQgNDQuNkw0NS41IDM0LjUiLz4KICA8L2c+CiAgPGcgZmlsbD0iIzIxMjQyOCI+CiAgICA8Y2lyY2xlIGN4PSIzMy41IiBjeT0iMjEuNiIgcj0iMS45Ii8+CiAgICA8Y2lyY2xlIGN4PSIyOS43IiBjeT0iMjguNyIgcj0iMS45Ii8+CiAgICA8Y2lyY2xlIGN4PSIyOCIgY3k9IjM2IiByPSIxLjkiLz4KICA8L2c+Cjwvc3ZnPgo=","/assets/campus-guard-black.svg":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NCIgaGVpZ2h0PSI2NCIgdmlld0JveD0iNyA3IDUwIDUxIj4KICA8ZyBmaWxsPSJub25lIiBzdHJva2U9IiNmZmYiIHN0cm9rZS13aWR0aD0iMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj4KICAgIDxwYXRoIGZpbGw9IiMwMDAiIHN0cm9rZT0ibm9uZSIgZD0iTTMyIDEwUTI0IDE1IDEzIDE2LjVDMTEgMzggMTkgNDkgMzIgNTVDNDUgNDkgNTMgMzggNTEgMTYuNVE0MCAxNSAzMiAxMFoiLz4KICAgIDxwYXRoIGQ9Ik0zMiAxNC41VjE5UTMyIDIxIDMzLjUgMjEuNkMzNiAyMi43IDM3IDIzLjQgMzYuNCAyNi4xQzM1LjggMjguMyAzMi4yIDI4LjIgMjkuNyAyOC43QzI1LjUgMjkuMyAyMi4zIDI5LjMgMjIuMyAzMi42QzIyLjMgMzUgMjUuNCAzNS41IDI4IDM2QzMyLjIgMzYuOCAzMyA0MCAzNi40IDQ0LjZMNDUuNSAzNC41Ii8+CiAgPC9nPgogIDxnIGZpbGw9IiNmZmYiPgogICAgPGNpcmNsZSBjeD0iMzMuNSIgY3k9IjIxLjYiIHI9IjEuOSIvPgogICAgPGNpcmNsZSBjeD0iMjkuNyIgY3k9IjI4LjciIHI9IjEuOSIvPgogICAgPGNpcmNsZSBjeD0iMjgiIGN5PSIzNiIgcj0iMS45Ii8+CiAgPC9nPgo8L3N2Zz4K"}
 const modules={}, require=k=>modules[k==='../../api/transport'?'./transport':k]
 modules["./receipts"]=(function(module){// Match confirmations to the operation before discarding any local evidence.
 const id=value=>typeof value==='string'&&/^[1-9]\d{0,19}$/.test(value)
@@ -2401,6 +2706,124 @@ const methods={
   }
 }
 module.exports={success,dispose,methods}
+
+return module.exports})({});
+modules["../../utils/filter-sheet"]=(function(module){const initial={sheetClosing:false,sheetDrag:false,sheetOffset:0}
+
+function dispose(page){
+  clearTimeout(page.sheetTimer)
+  page.sheetTimer=page.dismissTouch=page.sheetTouch=null
+}
+
+const methods=(openKey,onClose={})=>({
+  openSheet(patch={}){
+    dispose(this)
+    wx.hideKeyboard?.()
+    this.setData({...initial,[openKey]:true,...patch})
+  },
+  closeSheet(){
+    if(!this.data[openKey]||this.data.sheetClosing)return
+    dispose(this)
+    this.setData({...onClose,sheetClosing:true})
+    this.sheetTimer=setTimeout(()=>{
+      this.sheetTimer=null
+      if(!this.gone&&!this.unloaded&&this.data.sheetClosing)
+        this.setData({...initial,[openKey]:false})
+    },200)
+  },
+  sheetBlock(){},
+  // A WeChat touch sequence may finish without a tap. Keep these targets outside the drag handler.
+  dismissStart(e){
+    const t=e.touches.length===1&&e.touches[0]
+    this.dismissTouch=t?{x:t.clientX,y:t.clientY}:null
+  },
+  dismissCancel(){this.dismissTouch=null},
+  dismissEnd(e){
+    const start=this.dismissTouch,end=e.changedTouches?.[0]
+    this.dismissTouch=null
+    if(start&&end&&Math.hypot(end.clientX-start.x,end.clientY-start.y)<12)this.closeSheet()
+  },
+  sheetStart(e){
+    if(this.data.sheetClosing||e.touches.length!==1)return
+    this.sheetTouch={y:e.touches[0].clientY,time:e.timeStamp}
+  },
+  sheetMove(e){
+    if(!this.sheetTouch||!e.touches[0])return
+    const dy=e.touches[0].clientY-this.sheetTouch.y
+    this.setData({sheetDrag:true,sheetOffset:dy>0?dy:Math.max(-10,dy*.12)})
+  },
+  sheetEnd(e){
+    if(!this.sheetTouch)return
+    const dy=(e.changedTouches?.[0]?.clientY??this.sheetTouch.y)-this.sheetTouch.y
+    if(dy>88||(dy>22&&dy/(e.timeStamp-this.sheetTouch.time)>.5))return this.closeSheet()
+    this.sheetCancel()
+  },
+  sheetCancel(){
+    this.sheetTouch=null
+    this.setData({sheetDrag:false,sheetOffset:0})
+  },
+})
+
+module.exports={initial,methods,dispose}
+
+return module.exports})({});
+modules["../utils/filter-sheet"]=(function(module){const initial={sheetClosing:false,sheetDrag:false,sheetOffset:0}
+
+function dispose(page){
+  clearTimeout(page.sheetTimer)
+  page.sheetTimer=page.dismissTouch=page.sheetTouch=null
+}
+
+const methods=(openKey,onClose={})=>({
+  openSheet(patch={}){
+    dispose(this)
+    wx.hideKeyboard?.()
+    this.setData({...initial,[openKey]:true,...patch})
+  },
+  closeSheet(){
+    if(!this.data[openKey]||this.data.sheetClosing)return
+    dispose(this)
+    this.setData({...onClose,sheetClosing:true})
+    this.sheetTimer=setTimeout(()=>{
+      this.sheetTimer=null
+      if(!this.gone&&!this.unloaded&&this.data.sheetClosing)
+        this.setData({...initial,[openKey]:false})
+    },200)
+  },
+  sheetBlock(){},
+  // A WeChat touch sequence may finish without a tap. Keep these targets outside the drag handler.
+  dismissStart(e){
+    const t=e.touches.length===1&&e.touches[0]
+    this.dismissTouch=t?{x:t.clientX,y:t.clientY}:null
+  },
+  dismissCancel(){this.dismissTouch=null},
+  dismissEnd(e){
+    const start=this.dismissTouch,end=e.changedTouches?.[0]
+    this.dismissTouch=null
+    if(start&&end&&Math.hypot(end.clientX-start.x,end.clientY-start.y)<12)this.closeSheet()
+  },
+  sheetStart(e){
+    if(this.data.sheetClosing||e.touches.length!==1)return
+    this.sheetTouch={y:e.touches[0].clientY,time:e.timeStamp}
+  },
+  sheetMove(e){
+    if(!this.sheetTouch||!e.touches[0])return
+    const dy=e.touches[0].clientY-this.sheetTouch.y
+    this.setData({sheetDrag:true,sheetOffset:dy>0?dy:Math.max(-10,dy*.12)})
+  },
+  sheetEnd(e){
+    if(!this.sheetTouch)return
+    const dy=(e.changedTouches?.[0]?.clientY??this.sheetTouch.y)-this.sheetTouch.y
+    if(dy>88||(dy>22&&dy/(e.timeStamp-this.sheetTouch.time)>.5))return this.closeSheet()
+    this.sheetCancel()
+  },
+  sheetCancel(){
+    this.sheetTouch=null
+    this.setData({sheetDrag:false,sheetOffset:0})
+  },
+})
+
+module.exports={initial,methods,dispose}
 
 return module.exports})({});
 modules["../../api/campus"]=(function(module){// One deployment, one site. Aliases affect presentation only. IDs and scan codes stay unchanged.
@@ -3641,18 +4064,18 @@ function describe(item){
 module.exports=(clearAccount,initialData)=>({
   toggleRecovery(){
     if(!this.data.signedOut||!this.data.studentForm||this.data.busy)return
-    this.setData({recovering:!this.data.recovering,liveError:'',logoutHint:''})
+    this.setData({recovering:!this.data.recovering,authIssue:'',liveError:'',logoutHint:''})
     wx.pageScrollTo?.({scrollTop:0,duration:0})
   },
   async recoverPassword(e){
     if(!this.data.signedOut||!this.data.recovering||this.data.busy)return
     const {personNo,code,newPassword,repeat}=e.detail.value
-    let error=''
-    if(!/^[0-9]{4,32}$/.test(personNo)||!/^[0-9]{10}$/.test(code))error='请填写学号和 10 位重置码'
-    else if(!newPassword?.trim()||newPassword.length<15)error='新密码至少 15 位'
-    else if(newPassword!==repeat)error='两次输入的新密码不一致'
-    if(error)return this.setData({liveError:error})
-    this.setData({busy:true,liveError:''})
+    const invalid=(authIssue,liveError)=>this.setData({authIssue,liveError})
+    if(!/^[0-9]{4,32}$/.test(personNo))return invalid('personNo','请输入完整的数字学号')
+    if(!/^[0-9]{10}$/.test(code))return invalid('code','请输入 10 位数字重置码')
+    if(!newPassword?.trim()||newPassword.length<15)return invalid('newPassword','新密码至少 15 位')
+    if(newPassword!==repeat)return invalid('repeat','两次输入的新密码不一致')
+    this.setData({busy:true,authIssue:'',liveError:''})
     try{
       await transport.request('/sessions/recover',null,{personNo,code,newPassword})
       if(this.unloaded)return
@@ -3807,7 +4230,8 @@ module.exports=(clearAccount,initialData)=>({
 })
 
 return module.exports})({});
-modules["./account"]=(function(module){const {site,place}=require('./campus')
+modules["./account"]=(function(module){const sheet=require('../utils/filter-sheet')
+const {site,place}=require('./campus')
 const dashboard=require('./dashboard')
 const drafts=require('./drafts')
 const transport=require('./transport')
@@ -3820,10 +4244,10 @@ const names={admin:'区域管理员',inspector:'巡检员',worker:'整改员',st
 // Reuse the launch defaults so sign-out clears every live view in one render.
 function initialData(){
   return {
-    formTips:drafts.formTips,
-    reminders:null,recovering:false,campusAdmin:false,maskedPersonNo:'',security:null,help:null,cue:null,noticeTask:null,noticeSummary:null,noticeId:'',personal:null,avatar:'',initial:'',avatarHint:'',campusName:site.name,campusShort:site.campus,messageThrough:null,studentSession:false,studentForm:false,changingPassword:false,passwordHint:'',mapOpen:false,mapChoices:[],routeMapFailed:false,fixPoint:null,fixHint:'',
+    ...sheet.initial,formTips:drafts.formTips,
+    reminders:null,recovering:false,campusAdmin:false,maskedPersonNo:'',security:null,help:null,cue:null,noticeTask:null,noticeSummary:null,noticeId:'',personal:null,avatar:'',initial:'',avatarHint:'',campusName:site.name,campusShort:site.campus,messageThrough:null,studentSession:false,studentForm:false,authIssue:'',changingPassword:false,passwordHint:'',mapOpen:false,mapChoices:[],routeMapFailed:false,fixPoint:null,fixHint:'',
     signedOut:false,signingOut:false,logoutHint:'',activeRole:'',roleLabel:'',roleOptions:[],
-    workKind:'',workScope:'',workTarget:'',workNested:false,fading:false,messageWriting:false,
+    workKind:'',workScope:'',workTarget:'',workNested:false,dockFolded:false,fading:false,messageWriting:false,
     searchActive:false,searchOpen:false,inboxSearch:{},inboxCriteria:{},meter:null,stats:null,inboxOpen:false,liveTab:0,messageBusy:false,messageMore:false,messageError:'',messagePage:0,
     shownUnreadOnly:false,unreadOnly:false,unreadCount:0,messages:[],worker:false,student:false,inspector:false,
     managed:false,dualRole:false,changeForm:null,previewing:'',submitting:false,
@@ -3853,6 +4277,7 @@ function profileState(me,previousScope,choice){
 }
 
 function clearAccount(page){
+  sheet.dispose(page)
   transport.releasePreview(page)
   geo.reset(page)
   feedback.dispose(page)
@@ -3936,10 +4361,13 @@ const actions={
     try{wx.removeStorageSync(this.draftOwner+':avatar');this.setData({avatar:'',avatarHint:''})}
     catch{this.setData({avatarHint:'未能清除本机头像，请重试'})}
   },
-  toggleLogin(){
+  toggleLogin(e){
     if(this.data.busy||this.data.signingOut)return
+    const mode=e?.currentTarget?.dataset?.mode
+    const studentForm=mode?mode==='student':!this.data.studentForm
+    if(studentForm===this.data.studentForm)return
     this.passwordAfterLogin=null
-    this.setData({studentForm:!this.data.studentForm,liveError:'',logoutHint:''})
+    this.setData({studentForm,authIssue:'',liveError:'',logoutHint:''})
   },
   expireStudent(){
     if(this.unloaded||!this.data.studentSession)return
@@ -3963,10 +4391,11 @@ const actions={
       if(!currentPassword||!newPassword||newPassword.length<15||repeat!==newPassword)
         return this.setData({passwordHint:repeat!==newPassword?'两次输入的新密码不一致':'请填写当前密码和至少 15 位的新密码'})
     }else if(!/^\d{4,32}$/.test((personNo||'').trim())||!password){
-      return this.setData({liveError:'请输入学号和密码'})
+      const invalidNumber=!/^\d{4,32}$/.test((personNo||'').trim())
+      return this.setData({authIssue:invalidNumber?'personNo':'password',liveError:invalidNumber?'请输入完整的数字学号':'请输入密码'})
     }
     if(!changing&&!transport.markSignedOut())return this.setData({liveError:'无法关闭微信自动登录，请检查设备存储'})
-    this.setData({busy:true,[field]:''})
+    this.setData({busy:true,authIssue:'',[field]:''})
     try{
       const auth=changing?await transport.request('/me/password',this.session,{currentPassword,newPassword}):
         await transport.authenticate('/sessions/student',{personNo:personNo.trim(),password},()=>!this.unloaded&&this.data.signedOut)
@@ -4326,7 +4755,8 @@ module.exports=request=>({
 })
 
 return module.exports})({});
-modules["./inbox"]=(function(module){const {place}=require('./campus')
+modules["./inbox"]=(function(module){const sheet=require('../utils/filter-sheet')
+const {place}=require('./campus')
 const {fadeOut,finishListFade}=require('../utils/list-fade')
 const labels={task:'巡检班次',order:'隐患工单',report:'现场上报'}
 const time=value=>new Date(Date.parse(value.replace(/(\.\d{3})\d+Z$/,'$1Z'))+28800000).toISOString().slice(0,16).replace('T',' ')
@@ -4344,11 +4774,11 @@ function summarize(type,row){
   const order=type==='order'
   const status=order?orderStates[row.status]:reportStates[row.progress]
   return {title:place(row.pointName),when:[row.code,types[row.category],status].filter(Boolean).join(' · '),
-    progress:order?[row.assigneeName&&'负责人 '+row.assigneeName,row.dueAt&&(row.overdue?'已逾期 ':'截止 ')+time(row.dueAt)].filter(Boolean).join(' · '):
-      '上报时间 '+time(row.createdAt)}
+    progress:order?(row.assigneeName?'负责人 '+row.assigneeName:''):'上报时间 '+time(row.createdAt),
+    due:order&&row.dueAt?time(row.dueAt):'',overdue:order&&row.overdue===true}
 }
 const searchDefaults={keyword:'',type:'',from:'',to:'',readOnly:false}
-const empty={noticeSummary:null,noticeId:'',noticeTask:null,searchOpen:false,inboxSearch:searchDefaults,inboxCriteria:searchDefaults,searchActive:false,messages:[],messageThrough:null,messagePage:0,messageMore:false,messageError:'',messageBusy:false,messageWriting:false,fading:false,shownUnreadOnly:false}
+const empty={...sheet.initial,noticeSummary:null,noticeId:'',noticeTask:null,searchOpen:false,inboxSearch:searchDefaults,inboxCriteria:searchDefaults,searchActive:false,messages:[],messageThrough:null,messagePage:0,messageMore:false,messageError:'',messageBusy:false,messageWriting:false,fading:false,shownUnreadOnly:false}
 
 // Share only outstanding GETs in the current inbox. Never reuse a response after a write or refresh.
 function read(page,request,path){
@@ -4365,12 +4795,14 @@ function read(page,request,path){
 }
 
 module.exports=request=>({
+  ...sheet.methods('searchOpen',{messageError:''}),
   openInbox({reset=false}={}){
     if(this.data.busy||!this.session||this.data.detail||this.data.messageWriting)return
     if(this.data.inboxOpen){
       if(!reset)return
       this.finishListFade()
     }
+    sheet.dispose(this)
     this.inboxReads=this.previousSearch=null
     wx.pageScrollTo?.({scrollTop:0,duration:0})
     this.setData({...empty,liveTab:2,workKind:'',workNested:false,inboxOpen:true,unreadOnly:false})
@@ -4380,6 +4812,7 @@ module.exports=request=>({
   closeInbox(next={}){
     if(this.data.messageWriting)return
     this.messageSeq++
+    sheet.dispose(this)
     this.inboxReads=this.previousSearch=null
     this.finishListFade()
     this.setData({...empty,liveTab:0,inboxOpen:false,...next})
@@ -4392,8 +4825,12 @@ module.exports=request=>({
     if(this.data.messageWriting||this.data.unreadOnly===unreadOnly)return
     return this.loadInbox(false,unreadOnly)
   },
-  toggleSearch(){this.setData({searchOpen:!this.data.searchOpen,inboxSearch:{...this.data.inboxCriteria},messageError:''})},
+  toggleSearch(){
+    if(this.data.searchOpen)return this.closeSheet()
+    if(!this.data.messageBusy)this.openSheet({inboxSearch:{...this.data.inboxCriteria},messageError:''})
+  },
   editSearch(e){
+    if(this.data.messageBusy||this.data.sheetClosing)return
     const key=e.currentTarget.dataset.field
     const value=e.currentTarget.dataset.value??e.detail?.value
     if(!['keyword','type','from','to','readOnly'].includes(key))return
@@ -4401,22 +4838,23 @@ module.exports=request=>({
     this.setData({inboxSearch:next,messageError:''})
   },
   searchInbox(e){
-    if(this.data.messageBusy)return
+    if(this.data.messageBusy||this.data.sheetClosing||this.data.messageWriting)return
     const value=e.currentTarget.dataset.reset?{...searchDefaults}:{...this.data.inboxSearch}
     if(value.from&&value.to&&value.from>value.to)return this.setData({messageError:'开始日期不能晚于结束日期'})
     value.keyword=value.keyword.trim()
     const searchActive=Object.values(value).some(Boolean)
     this.previousSearch={inboxCriteria:this.data.inboxCriteria,searchActive:this.data.searchActive}
-    this.setData({inboxCriteria:value,inboxSearch:value,searchActive,searchOpen:false})
+    this.setData({inboxCriteria:value,inboxSearch:value,searchActive,messageError:''})
     return this.loadInbox(false,false)
   },
   moreInbox(){return this.loadInbox(1)},
   previousInbox(){return this.loadInbox(-1)},
-  refreshInbox(){return this.loadInbox()},
+  refreshInbox(){if(!this.data.searchOpen)return this.loadInbox()},
   inboxFailure(err,restore={}){
     if([401,403].includes(err.statusCode)){
       if(this.data.studentSession)return this.expireStudent()
       this.session=null
+      sheet.dispose(this)
       this.inboxReads=this.previousSearch=null
       this.readAttempt=null
       this.setData({...empty,liveTab:0,inboxOpen:false,binding:'',liveName:'',tasks:[],detail:null,unreadCount:0,liveError:'登录或权限已变化，请重新登录'})
@@ -4442,6 +4880,7 @@ module.exports=request=>({
       if(fade)await fade
       if(!visible())return
       const rows=result.items.map(n=>({...n,title:place(n.title),label:labels[n.targetType]||'站内消息',time:time(n.createdAt)}))
+      if(this.previousSearch&&this.data.searchOpen)this.closeSheet()
       this.previousSearch=this.inboxReads=null
       if(delta)wx.pageScrollTo?.({scrollTop:0,duration:0})
       this.setData({noticeId:'',noticeSummary:null,messages:rows,messageThrough:page===1?rows[0]?.createdAt||null:messageThrough,shownUnreadOnly:unreadOnly,fading:false,messageError:'',messagePage:page,unreadCount:result.unreadCount,
@@ -4450,7 +4889,7 @@ module.exports=request=>({
       if(fade)await fade
       if(!visible())return
       const restore={fading:false,unreadOnly:this.data.shownUnreadOnly}
-      if(this.previousSearch)Object.assign(restore,this.previousSearch,{searchOpen:true})
+      if(this.previousSearch)Object.assign(restore,this.previousSearch)
       this.previousSearch=this.inboxReads=null
       // A failed refresh invalidates the outstanding summary but keeps the old rows.
       if(this.data.noticeId&&!this.data.noticeSummary)restore.noticeId=''
@@ -5684,6 +6123,8 @@ module.exports={
     }
   },
   onUnload(){
+    require('../utils/order-summary').disposeCopy(this)
+    require('../utils/filter-sheet').dispose(this)
     transport.releasePreview(this)
     drafts.flush(this)
     this.stopSessionWatch?.()
@@ -5864,10 +6305,45 @@ module.exports={backPage,backSwipeStart,backSwipeEnd,backSwipeCancel,onPullDownR
 return module.exports})({});
 modules["./navigation"]=(function(module){const top=()=>wx.pageScrollTo({scrollTop:0,duration:0})
 
+function hasDock(d){
+  if(!d.live)return d.person&&!d.choosing
+  return d.liveName&&!d.signedOut&&!d.detail&&!d.workNested&&!d.personal&&!d.stats&&
+    !d.security&&!d.reminders&&!d.help&&(d.binding==='approved'||d.binding==='noTasks')
+}
+
+// Track the lowest/highest offset locally. Only send state changes across the render bridge.
+function trackDock(page,y){
+  const d=page.data
+  if(!hasDock(d)){
+    page.dockAnchor=y
+    if(d.dockFolded)page.setData({dockFolded:false})
+    return
+  }
+  const anchor=page.dockAnchor||0
+  if(d.dockFolded){
+    page.dockAnchor=Math.max(anchor,y)
+    if(y<=16||anchor-y>=16)page.expandDock()
+  }else{
+    page.dockAnchor=Math.min(anchor,y)
+    if(y>=56&&y-page.dockAnchor>=40){
+      page.dockAnchor=y
+      page.setData({dockFolded:true})
+    }
+  }
+}
+
 module.exports={
   openDispatch(e){this.switchLiveTab(1,'dispatch',e.currentTarget.dataset.scope)},
   openReports(e){this.switchLiveTab(1,'intake',e.currentTarget.dataset.scope)},
-  onPageScroll(e){this.scrollTop=e.scrollTop},
+  onPageScroll({scrollTop}){
+    if(this.unloaded||!Number.isFinite(scrollTop))return
+    this.scrollTop=Math.max(0,scrollTop)
+    trackDock(this,this.scrollTop)
+  },
+  expandDock(){
+    this.dockAnchor=this.scrollTop||0
+    if(this.data.dockFolded)this.setData({dockFolded:false})
+  },
   openWorkDetail(workKind,workScope,workTarget){
     this.originScroll=this.scrollTop||0
     this.setData({workKind,workScope,workTarget:String(workTarget),workNested:true})
@@ -5915,6 +6391,7 @@ module.exports={
       return
     }
     if(submitting||scanning||changeForm?.uploading)return
+    if(this.data.searchOpen)return this.closeSheet()
     if(this.data.recovering)return this.toggleRecovery()
     if(this.data.reminders)return this.closeReminders()
     if(this.data.security)return this.closeSecurity()
@@ -5961,6 +6438,7 @@ module.exports=({data,onLoad,onUnload,onShow,onHide,...methods})=>({
   methods:{
     ...methods,
     backPage(){
+      if(this.data.presetOpen)return this.closePresets()
       if(this.data.writing||this.data.uploading)return
       if(this.data.target)return this.triggerEvent('home')
       if(this.data.opening||this.data.detail||this.data.compose||this.data.mapPoint)return this.back()
@@ -5985,9 +6463,180 @@ module.exports=({data,onLoad,onUnload,onShow,onHide,...methods})=>({
   }
 })
 
+return module.exports})({});
+modules["../../utils/order-summary"]=(function(module){// Copy only the public-facing fields shown in the list, even when called from a full detail.
+function copySummary(page,{id,code,location,type,label,urgent,overdue,due}){
+  const point=[location.building,location.spot].filter(Boolean).join(' · ')
+  const data=[
+    '校安巡检 · 工单 '+code,
+    point,
+    [type,label,urgent?'优先':'',overdue?'已逾期':''].filter(Boolean).join(' · '),
+    due?'整改期限 '+due:''
+  ].filter(Boolean).join('\n')
+  const attempt=page.copyAttempt={}
+  wx.setClipboardData({
+    data,
+    success(){
+      if(page.copyAttempt!==attempt)return
+      // Keep the confirmation in the tapped row instead of covering the page.
+      wx.hideToast?.({noConflict:true})
+      clearTimeout(page.copyTimer)
+      page.setData({copiedOrderId:id})
+      page.copyTimer=setTimeout(()=>{
+        page.copyTimer=null
+        page.setData({copiedOrderId:''})
+      },1400)
+      page.copyTimer.unref?.()
+    },
+    fail(){
+      if(page.copyAttempt!==attempt)return
+      if(page.data.copiedOrderId)page.setData({copiedOrderId:''})
+      wx.showToast({title:'复制失败，请重试',icon:'none'})
+    }
+  })
+}
+
+function disposeCopy(page){
+  clearTimeout(page.copyTimer)
+  page.copyAttempt=page.copyTimer=null
+}
+
+function copyDemo(page,order){
+  if(order)copySummary(page,{id:order.id,code:'#'+order.id,location:{spot:order.place},type:order.title,label:order.status})
+}
+
+function toggleHistory(){
+  this.setData({historyOpen:!this.data.historyOpen})
+}
+
+module.exports={copySummary,copyDemo,disposeCopy,toggleHistory}
+
+return module.exports})({});
+modules["../utils/order-summary"]=(function(module){// Copy only the public-facing fields shown in the list, even when called from a full detail.
+function copySummary(page,{id,code,location,type,label,urgent,overdue,due}){
+  const point=[location.building,location.spot].filter(Boolean).join(' · ')
+  const data=[
+    '校安巡检 · 工单 '+code,
+    point,
+    [type,label,urgent?'优先':'',overdue?'已逾期':''].filter(Boolean).join(' · '),
+    due?'整改期限 '+due:''
+  ].filter(Boolean).join('\n')
+  const attempt=page.copyAttempt={}
+  wx.setClipboardData({
+    data,
+    success(){
+      if(page.copyAttempt!==attempt)return
+      // Keep the confirmation in the tapped row instead of covering the page.
+      wx.hideToast?.({noConflict:true})
+      clearTimeout(page.copyTimer)
+      page.setData({copiedOrderId:id})
+      page.copyTimer=setTimeout(()=>{
+        page.copyTimer=null
+        page.setData({copiedOrderId:''})
+      },1400)
+      page.copyTimer.unref?.()
+    },
+    fail(){
+      if(page.copyAttempt!==attempt)return
+      if(page.data.copiedOrderId)page.setData({copiedOrderId:''})
+      wx.showToast({title:'复制失败，请重试',icon:'none'})
+    }
+  })
+}
+
+function disposeCopy(page){
+  clearTimeout(page.copyTimer)
+  page.copyAttempt=page.copyTimer=null
+}
+
+function copyDemo(page,order){
+  if(order)copySummary(page,{id:order.id,code:'#'+order.id,location:{spot:order.place},type:order.title,label:order.status})
+}
+
+function toggleHistory(){
+  this.setData({historyOpen:!this.data.historyOpen})
+}
+
+module.exports={copySummary,copyDemo,disposeCopy,toggleHistory}
+
+return module.exports})({});
+modules["./deadlines"]=(function(module){const defaults=[{hours:'2',pinned:true},{hours:'24',pinned:true}]
+const editor={presetForm:false,draftHours:'',editingHours:'',presetError:''}
+const initial={...editor,presetOpen:false,presets:defaults,presetReady:false}
+const key=page=>page.draftOwner+':deadline-presets'
+const valid=value=>typeof value==='string'&&/^(?:\d+\.?\d*|\.\d+)$/.test(value)&&
+  Number(value)>=1/60&&Number(value)<=999999
+function load(page){
+  if(!page.draftOwner)return {...initial,presetError:'无法识别账号，请重新登录后设置'}
+  try{
+    const saved=wx.getStorageSync(key(page))
+    const presets=saved==null||saved===''?defaults:saved
+    if(!Array.isArray(presets)||!presets.every(p=>valid(p?.hours)&&typeof p.pinned==='boolean'))
+      return {...initial,presetError:'快捷时长数据异常，暂时使用默认值'}
+    return {...initial,presets,presetReady:true}
+  }catch{
+    return {...initial,presetError:'未能读取快捷时长，请返回后重试'}
+  }
+}
+function commit(page,presets,patch={}){
+  const d=page.data
+  if(!d.presetOpen||page.gone||!d.presetReady)return
+  if(!page.session)return page.setData({presetError:'登录已失效，请重新登录后设置'})
+  try{wx.setStorageSync(key(page),presets)}
+  catch{
+    page.setData({presetError:'保存失败，请检查本机存储后重试'})
+    return
+  }
+  // Changing shortcuts never silently changes the date already chosen on this order.
+  const selected=presets.some(p=>p.pinned&&p.hours===d.quickHours)
+  page.setData({presets,quickHours:selected?d.quickHours:'',presetError:'',...patch})
+}
+const methods={
+  openPresets(){
+    if(this.data.operation!=='assign'||!this.data.editing||this.data.writing)return
+    this.setData({...load(this),presetOpen:true})
+  },
+  closePresets(){
+    this.setData({...editor,presetOpen:false})
+  },
+  addPreset(){this.setData({...editor,presetForm:true})},
+  inputPreset(e){this.setData({draftHours:e.detail.value,presetError:''})},
+  editPreset(e){
+    const hours=String(e.currentTarget.dataset.hours)
+    this.setData({presetForm:true,editingHours:hours,draftHours:hours,presetError:''})
+  },
+  cancelPreset(){this.setData(editor)},
+  savePreset(){
+    const {draftHours,editingHours,presets}=this.data
+    if(!valid(draftHours))return this.setData({presetError:'请输入有效的小时数，如 1.5'})
+    const hours=String(Number(draftHours))
+    if(presets.some(p=>p.hours!==editingHours&&p.hours===hours))
+      return this.setData({presetError:'该时长已存在'})
+    const next=editingHours?presets.map(p=>p.hours===editingHours?{...p,hours}:p):
+      [...presets,{hours,pinned:true}]
+    commit(this,next,editor)
+  },
+  pinPreset(e){
+    const hours=String(e.currentTarget.dataset.hours)
+    commit(this,this.data.presets.map(p=>p.hours===hours?{...p,pinned:!p.pinned}:p))
+  },
+  deletePreset(e){
+    const hours=String(e.currentTarget.dataset.hours)
+    const {presets}=this.data
+    wx.showModal({title:'删除快捷时长',content:'删除「'+hours+' 小时后」？已选的整改期限将保留。',confirmText:'删除',
+      success:result=>{
+        if(result.confirm&&this.data.presets===presets)
+          commit(this,presets.filter(p=>p.hours!==hours),this.data.editingHours===hours?editor:{})
+      },
+      fail:()=>{if(!this.gone&&this.data.presetOpen)this.setData({presetError:'无法确认删除，请重试'})}})
+  }
+}
+module.exports={initial,load,methods}
+
 return module.exports})({})
 modules['../../api/list-page']=modules['./list-page']
-const factories={home:function(Page){const api=require('../../api/inspection')
+const factories={home:function(Page){const {copyDemo}=require('../../utils/order-summary')
+const api=require('../../api/inspection')
 const ui=require('../../utils/ui')
 const live=require('../../api/live')
 const gestures=require('../../utils/page-navigation')
@@ -5997,7 +6646,7 @@ Page({
   ...gestures,
   ...navigation,
   data:{
-    ...live.initialData(),live:false,
+    ...live.initialData(),live:false,copiedOrderId:'',
     roles:api.roles,tab:0,filter:0,ticks:Array.from({length:48},(_,i)=>i),choosing:false,error:''
   },
   onLoad(q){
@@ -6057,6 +6706,9 @@ Page({
   point(e){
     const id=Number(e.currentTarget.dataset.id)
     ui.open(this.data.route[id].done?'result':'inspection',id)
+  },
+  copyOrder(e){
+    if(!this.data.live)copyDemo(this,this.data.orders.find(o=>o.id===e.currentTarget.dataset.id))
   },
   order(e){ui.open('order',e.currentTarget.dataset.id)},
   report(){ui.open('report')},
@@ -6120,11 +6772,15 @@ Page({
   back(){ui.home()}
 })
 
-},order:function(Page){const api=require('../../api/inspection')
+},order:function(Page){const {copyDemo,disposeCopy,toggleHistory}=require('../../utils/order-summary')
+const api=require('../../api/inspection')
 const ui=require('../../utils/ui')
 Page({
   ...ui.fields,
-  data:{note:'',photo:'',after:true,error:'',focused:false},
+  toggleHistory,
+  copyOrder(){copyDemo(this,this.data.order)},
+  onUnload(){disposeCopy(this)},
+  data:{copiedOrderId:'',historyOpen:false,note:'',photo:'',after:true,error:'',focused:false},
   onLoad(q){this.id=q.id;this.refresh()},
   refresh(){
     const {orders,role}=api.dashboard()
@@ -6133,7 +6789,7 @@ Page({
     api.markRead(order.id)
     const latest=order.history.find(h=>h.action==='repair')
     const rejected=order.history[0]&&order.history[0].action==='reject'
-    this.setData({order,role,latest:latest||{},reason:rejected?order.history[0].note:'',
+    this.setData({order,role,historyOpen:false,latest:latest||{},reason:rejected?order.history[0].note:'',
       note:'',photo:'',error:'',stage:order.stage})
   },
   change(patch){this.setData({...patch,error:''})},
@@ -6403,7 +7059,10 @@ module.exports=()=>({
 })
 
 Page(module.exports())
-},dispatch:function(Page){const module={};const feedback=require('../../utils/feedback')
+},dispatch:function(Page){const module={};const deadlines=require('./deadlines')
+const {copySummary,disposeCopy,toggleHistory}=require('../../utils/order-summary')
+const sheet=require('../../utils/filter-sheet')
+const feedback=require('../../utils/feedback')
 const evidence=require('../../api/evidence')
 const {storageOwner}=require('../../api/transport')
 const {place,location,searchPlace}=require('../../api/campus')
@@ -6437,10 +7096,14 @@ function describe(o){
     change:e.targetCode?e.sourceCode+' → '+e.targetCode:(e.oldAssigneeName?e.oldAssigneeName+' → ':'')+(e.assigneeName||'')}))}
 }
 module.exports=()=>({
+  ...deadlines.methods,
   ...feedback.methods,
   ...navigation,
+  ...sheet.methods('queryOpen'),
   ...orderMap.actions,
   backPage(){
+    if(this.data.presetOpen)return this.closePresets()
+    if(this.data.queryOpen)return this.closeSheet()
     if(this.data.writing||this.data.uploading)return
     if(this.data.mapView){
       if(this.data.mapPoint)return this.back()
@@ -6449,9 +7112,17 @@ module.exports=()=>({
     return navigation.backPage.call(this)
   },
   finishListFade,
-  data:{cue:null,noticeConfirmed:false,sheetClosing:false,sheetDrag:false,sheetOffset:0,queryOpen:false,queryLabel:'',queryError:'',criteria:emptyQuery(),queryDraft:emptyQuery(),formTips:evidence.formTips,formState:'',embedded:false,direct:false,fading:false,filtered:false,opening:false,retiring:'',targets:[],targetId:'',photos:[],uploading:false,managed:false,filter:'',filters:[],loading:true,writing:false,rows:[],page:0,total:0,
+  toggleHistory,
+  copyOrder(e){
+    const {detail,rows,loading}=this.data
+    if(loading||this.gone||!this.session)return
+    const id=e.currentTarget.dataset.id
+    const order=detail||rows.find(row=>row.id===id)
+    if(order&&order.id===id)copySummary(this,order)
+  },
+  data:{...deadlines.initial,cue:null,noticeConfirmed:false,...sheet.initial,queryOpen:false,queryLabel:'',queryError:'',criteria:emptyQuery(),queryDraft:emptyQuery(),formTips:evidence.formTips,formState:'',embedded:false,direct:false,fading:false,filtered:false,opening:false,retiring:'',targets:[],targetId:'',photos:[],uploading:false,managed:false,filter:'',filters:[],loading:true,writing:false,rows:[],page:0,total:0,
     mapView:false,mapPoint:null,orderMap:null,
-    detail:null,operation:'',people:[],assigneeId:'',priority:'regular',date:'',clock:'',today:'',
+    copiedOrderId:'',historyOpen:false,detail:null,operation:'',people:[],workerQuery:'',matches:{},matchCount:0,workerName:'',assigneeId:'',priority:'regular',date:'',clock:'',quickHours:'',today:'',
     reason:'',error:'',notice:'',conflictReason:'',previewing:'',selecting:false,editing:false},
   onLoad(q){
     const target=q.targetId||q.noticeId
@@ -6473,7 +7144,7 @@ module.exports=()=>({
       return this.data.detail?this.read(this.data.detail.id):this.list()
     }
   },
-  onUnload(){releasePreview(this);evidence.flush(this);clearTimeout(this.sheetTimer);feedback.dispose(this);clearTimeout(this.queryTimer);this.finishListFade();this.seq++;this.gone=true;this.session=null},
+  onUnload(){disposeCopy(this);releasePreview(this);evidence.flush(this);sheet.dispose(this);feedback.dispose(this);clearTimeout(this.queryTimer);this.finishListFade();this.seq++;this.gone=true;this.session=null},
   async start(){
     evidence.flush(this)
     const seq=++this.seq
@@ -6539,45 +7210,7 @@ module.exports=()=>({
   },
   toggleQuery(){
     if(this.data.queryOpen)return this.closeSheet()
-    wx.hideKeyboard?.()
-    this.setData({queryOpen:true,sheetClosing:false,sheetDrag:false,sheetOffset:0})
-  },
-  closeSheet(){
-    if(!this.data.queryOpen||this.data.sheetClosing)return
-    this.dismissTouch=this.sheetTouch=null
-    this.setData({sheetClosing:true})
-    this.sheetTimer=setTimeout(()=>this.setData({queryOpen:false,sheetClosing:false,sheetOffset:0,sheetDrag:false}),200)
-  },
-  sheetBlock(){},
-  // A WeChat touch sequence may finish without a tap. Keep these targets outside the drag handler.
-  dismissStart(e){
-    const t=e.touches.length===1&&e.touches[0]
-    this.dismissTouch=t?{x:t.clientX,y:t.clientY}:null
-  },
-  dismissCancel(){this.dismissTouch=null},
-  dismissEnd(e){
-    const start=this.dismissTouch,end=e.changedTouches?.[0]
-    this.dismissTouch=null
-    if(start&&end&&Math.hypot(end.clientX-start.x,end.clientY-start.y)<12)this.closeSheet()
-  },
-  sheetStart(e){
-    if(this.data.sheetClosing||e.touches.length!==1)return
-    this.sheetTouch={y:e.touches[0].clientY,time:e.timeStamp}
-  },
-  sheetMove(e){
-    if(!this.sheetTouch||!e.touches[0])return
-    const dy=e.touches[0].clientY-this.sheetTouch.y
-    this.setData({sheetDrag:true,sheetOffset:dy>0?dy:Math.max(-10,dy*.12)})
-  },
-  sheetEnd(e){
-    if(!this.sheetTouch)return
-    const dy=(e.changedTouches?.[0]?.clientY??this.sheetTouch.y)-this.sheetTouch.y
-    if(dy>88||(dy>22&&dy/(e.timeStamp-this.sheetTouch.time)>.5))return this.closeSheet()
-    this.sheetCancel()
-  },
-  sheetCancel(){
-    this.sheetTouch=null
-    this.setData({sheetDrag:false,sheetOffset:0})
+    this.openSheet()
   },
   clearKeyword(){
     this.setData({queryDraft:{...this.data.queryDraft,keyword:''}})
@@ -6621,8 +7254,8 @@ module.exports=()=>({
     evidence.flush(this)
     const {detail,photos,reason,operation:previous}=this.data
     const seq=++this.seq
-    this.setData({loading:true,opening:true,detail:null,targets:[],retiring:'',error:'',operation:'',people:[],editing:false,selecting:false,rows:[],
-      page:0,total:0,assigneeId:'',priority:'regular',today:china(Date.now()).slice(0,10),date:'',clock:'',reason:''})
+    this.setData({loading:true,opening:true,historyOpen:false,detail:null,targets:[],retiring:'',error:'',operation:'',people:[],editing:false,selecting:false,rows:[],
+      page:0,total:0,assigneeId:'',priority:'regular',today:china(Date.now()).slice(0,10),date:'',clock:'',quickHours:'',reason:''})
     wx.pageScrollTo({scrollTop:0,duration:0})
     try{
       const order=await request('/orders/'+id,this.session)
@@ -6696,16 +7329,36 @@ module.exports=()=>({
         people.push(...group.items)
         if(!group.items.length||people.length>=group.total)break
       }
-      this.setData({people:people.filter(p=>p.id!==detail.assigneeId),selecting:false,editing:true})
+      this.setData({...(operation==='assign'?deadlines.load(this):{}),
+        people:people.filter(p=>p.id!==detail.assigneeId).map(p=>({...p,initial:Array.from(p.name)[0]})),
+        workerQuery:'',matches:{},matchCount:0,workerName:'',selecting:false,editing:true})
     }catch(err){if(seq===this.seq)this.fail(err)}
+  },
+  searchWorker(e){
+    const workerQuery=e.detail.value
+    const term=workerQuery.trim().toLowerCase()
+    const matches={}
+    for(const p of this.data.people)if(p.name.toLowerCase().includes(term))matches[p.id]=true
+    this.setData({workerQuery,matches,matchCount:Object.keys(matches).length})
   },
   choose(e){
     if(this.data.writing)return
     const {field,id}=e.currentTarget.dataset
+    if(field==='assigneeId'){
+      const worker=this.data.people.find(p=>p.id===id)
+      if(worker)this.setData({assigneeId:id,workerName:worker.name,error:''})
+      return
+    }
     if(field==='hours'){
-      const due=china(Date.now()+Number(id)*3600000)
-      this.setData({date:due.slice(0,10),clock:due.slice(11,16),error:''})
+      if(!this.data.presets.some(p=>p.pinned&&p.hours===id))return
+      const due=china(Date.now()+Math.round(Number(id)*60)*60000)
+      this.setData({date:due.slice(0,10),clock:due.slice(11,16),quickHours:id,error:''})
     }else this.setData({[field]:id,error:''})
+  },
+  pickDeadline(e){
+    if(this.data.writing||this.data.operation!=='assign')return
+    const {field}=e.currentTarget.dataset
+    this.setData({[field]:e.detail.value,quickHours:'',error:''})
   },
   flushInput:evidence.flushInput,
   input(e){
@@ -6743,7 +7396,7 @@ module.exports=()=>({
   },
   async submit(){
     const {detail,operation,people,assigneeId,date,clock,priority,reason,writing,editing}=this.data
-    if(!detail||!operation||!editing||writing||!this.session)return
+    if(!detail||!operation||!editing||writing||this.data.presetOpen||!this.session)return
     const invalid=error=>this.setData({error})
     const worker=people.find(p=>p.id===assigneeId)
     if(!worker)return invalid('请选择整改员')
@@ -6805,7 +7458,8 @@ const wx={
   getStorageSync:key=>JSON.parse(localStorage.getItem(key)||'null'),
   setStorageSync:(key,v)=>localStorage.setItem(key,JSON.stringify(v)),
   removeStorageSync:key=>localStorage.removeItem(key),
-  setClipboardData:({data,fail})=>navigator.clipboard?.writeText(data).then(()=>toast('已复制')).catch(fail),
+  setClipboardData:({data,success,fail})=>navigator.clipboard?
+    navigator.clipboard.writeText(data).then(()=>success?success():toast('已复制'),fail):fail(),
   showModal:({title,content,success})=>{
     const accepted=confirm(title+'\n'+content)
     success?.({confirm:accepted})
@@ -6888,6 +7542,35 @@ function expression(s){
   if(parts.length===3&&!parts[0]()&&!parts[2]())return parts[1]
   return d=>parts.map(f=>f(d)).join('')
 }
+// WeChat's longpress cancels the following tap. Mirror that in the static preview.
+function bindLongPress(el,p,method){
+  let timer,origin,held=false
+  function cancel(){
+    clearTimeout(timer)
+    origin=null
+  }
+  el.oncontextmenu=e=>e.preventDefault()
+  el.onpointerdown=e=>{
+    cancel()
+    held=false
+    if(e.button!==0||!e.isPrimary)return
+    origin=e
+    const id=el.dataset.id
+    timer=setTimeout(()=>{
+      if(!el.isConnected||id!==el.dataset.id)return
+      held=true
+      p[method]({currentTarget:el})
+    },400)
+  }
+  el.onpointermove=e=>{
+    if(origin&&Math.hypot(e.clientX-origin.clientX,e.clientY-origin.clientY)>10)cancel()
+  }
+  el.onpointerup=el.onpointerleave=el.onpointercancel=cancel
+  el.addEventListener('click',e=>{
+    if(held){held=false;e.preventDefault();e.stopImmediatePropagation()}
+  },true)
+}
+
 function bind(el,p){
   if(el.nodeType===3){
     const text=expression(el.nodeValue)
@@ -6916,6 +7599,7 @@ function bind(el,p){
   const otherwise=el.hasAttribute('data-else')
   const attrs=Array.from(el.attributes).filter(a=>!a.name.startsWith('data-if')&&a.value.includes('{{')).map(a=>[a.name,expression(a.value)])
   if(el.getAttribute('open-type')==='feedback')el.onclick=()=>toast('请在微信小程序内反馈')
+  if(el.hasAttribute('bindlongpress'))bindLongPress(el,p,el.getAttribute('bindlongpress'))
   if(el.dataset.tap)el.onclick=e=>p[el.dataset.tap](e)
   if(el.hasAttribute('bindtransitionend'))el.ontransitionend=e=>p[el.getAttribute('bindtransitionend')](e)
   for(const type of ['touchstart','touchmove','touchend','touchcancel']){
@@ -6983,6 +7667,7 @@ function show(url,resume){
   ready=true
   if(current.p===p)render(p.data)
 }
+root.addEventListener('scroll',()=>current.p.onPageScroll?.({scrollTop:root.scrollTop}),{passive:true})
 document.querySelector('header b').onclick=()=>{
   const previous=stack.pop()
   if(previous)show(previous.url,previous)

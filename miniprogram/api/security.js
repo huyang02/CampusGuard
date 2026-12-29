@@ -13,18 +13,18 @@ function describe(item){
 module.exports=(clearAccount,initialData)=>({
   toggleRecovery(){
     if(!this.data.signedOut||!this.data.studentForm||this.data.busy)return
-    this.setData({recovering:!this.data.recovering,liveError:'',logoutHint:''})
+    this.setData({recovering:!this.data.recovering,authIssue:'',liveError:'',logoutHint:''})
     wx.pageScrollTo?.({scrollTop:0,duration:0})
   },
   async recoverPassword(e){
     if(!this.data.signedOut||!this.data.recovering||this.data.busy)return
     const {personNo,code,newPassword,repeat}=e.detail.value
-    let error=''
-    if(!/^[0-9]{4,32}$/.test(personNo)||!/^[0-9]{10}$/.test(code))error='请填写学号和 10 位重置码'
-    else if(!newPassword?.trim()||newPassword.length<15)error='新密码至少 15 位'
-    else if(newPassword!==repeat)error='两次输入的新密码不一致'
-    if(error)return this.setData({liveError:error})
-    this.setData({busy:true,liveError:''})
+    const invalid=(authIssue,liveError)=>this.setData({authIssue,liveError})
+    if(!/^[0-9]{4,32}$/.test(personNo))return invalid('personNo','请输入完整的数字学号')
+    if(!/^[0-9]{10}$/.test(code))return invalid('code','请输入 10 位数字重置码')
+    if(!newPassword?.trim()||newPassword.length<15)return invalid('newPassword','新密码至少 15 位')
+    if(newPassword!==repeat)return invalid('repeat','两次输入的新密码不一致')
+    this.setData({busy:true,authIssue:'',liveError:''})
     try{
       await transport.request('/sessions/recover',null,{personNo,code,newPassword})
       if(this.unloaded)return

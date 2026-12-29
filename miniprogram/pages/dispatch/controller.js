@@ -1,3 +1,6 @@
+const deadlines=require('./deadlines')
+const {copySummary,disposeCopy,toggleHistory}=require('../../utils/order-summary')
+const sheet=require('../../utils/filter-sheet')
 const feedback=require('../../utils/feedback')
 const evidence=require('../../api/evidence')
 const {storageOwner}=require('../../api/transport')
@@ -32,10 +35,14 @@ function describe(o){
     change:e.targetCode?e.sourceCode+' → '+e.targetCode:(e.oldAssigneeName?e.oldAssigneeName+' → ':'')+(e.assigneeName||'')}))}
 }
 module.exports=()=>({
+  ...deadlines.methods,
   ...feedback.methods,
   ...navigation,
+  ...sheet.methods('queryOpen'),
   ...orderMap.actions,
   backPage(){
+    if(this.data.presetOpen)return this.closePresets()
+    if(this.data.queryOpen)return this.closeSheet()
     if(this.data.writing||this.data.uploading)return
     if(this.data.mapView){
       if(this.data.mapPoint)return this.back()
@@ -44,9 +51,17 @@ module.exports=()=>({
     return navigation.backPage.call(this)
   },
   finishListFade,
-  data:{cue:null,noticeConfirmed:false,sheetClosing:false,sheetDrag:false,sheetOffset:0,queryOpen:false,queryLabel:'',queryError:'',criteria:emptyQuery(),queryDraft:emptyQuery(),formTips:evidence.formTips,formState:'',embedded:false,direct:false,fading:false,filtered:false,opening:false,retiring:'',targets:[],targetId:'',photos:[],uploading:false,managed:false,filter:'',filters:[],loading:true,writing:false,rows:[],page:0,total:0,
+  toggleHistory,
+  copyOrder(e){
+    const {detail,rows,loading}=this.data
+    if(loading||this.gone||!this.session)return
+    const id=e.currentTarget.dataset.id
+    const order=detail||rows.find(row=>row.id===id)
+    if(order&&order.id===id)copySummary(this,order)
+  },
+  data:{...deadlines.initial,cue:null,noticeConfirmed:false,...sheet.initial,queryOpen:false,queryLabel:'',queryError:'',criteria:emptyQuery(),queryDraft:emptyQuery(),formTips:evidence.formTips,formState:'',embedded:false,direct:false,fading:false,filtered:false,opening:false,retiring:'',targets:[],targetId:'',photos:[],uploading:false,managed:false,filter:'',filters:[],loading:true,writing:false,rows:[],page:0,total:0,
     mapView:false,mapPoint:null,orderMap:null,
-    detail:null,operation:'',people:[],assigneeId:'',priority:'regular',date:'',clock:'',today:'',
+    copiedOrderId:'',historyOpen:false,detail:null,operation:'',people:[],workerQuery:'',matches:{},matchCount:0,workerName:'',assigneeId:'',priority:'regular',date:'',clock:'',quickHours:'',today:'',
     reason:'',error:'',notice:'',conflictReason:'',previewing:'',selecting:false,editing:false},
   onLoad(q){
     const target=q.targetId||q.noticeId
@@ -68,7 +83,7 @@ module.exports=()=>({
       return this.data.detail?this.read(this.data.detail.id):this.list()
     }
   },
-  onUnload(){releasePreview(this);evidence.flush(this);clearTimeout(this.sheetTimer);feedback.dispose(this);clearTimeout(this.queryTimer);this.finishListFade();this.seq++;this.gone=true;this.session=null},
+  onUnload(){disposeCopy(this);releasePreview(this);evidence.flush(this);sheet.dispose(this);feedback.dispose(this);clearTimeout(this.queryTimer);this.finishListFade();this.seq++;this.gone=true;this.session=null},
   async start(){
     evidence.flush(this)
     const seq=++this.seq
@@ -134,45 +149,7 @@ module.exports=()=>({
   },
   toggleQuery(){
     if(this.data.queryOpen)return this.closeSheet()
-    wx.hideKeyboard?.()
-    this.setData({queryOpen:true,sheetClosing:false,sheetDrag:false,sheetOffset:0})
-  },
-  closeSheet(){
-    if(!this.data.queryOpen||this.data.sheetClosing)return
-    this.dismissTouch=this.sheetTouch=null
-    this.setData({sheetClosing:true})
-    this.sheetTimer=setTimeout(()=>this.setData({queryOpen:false,sheetClosing:false,sheetOffset:0,sheetDrag:false}),200)
-  },
-  sheetBlock(){},
-  // A WeChat touch sequence may finish without a tap. Keep these targets outside the drag handler.
-  dismissStart(e){
-    const t=e.touches.length===1&&e.touches[0]
-    this.dismissTouch=t?{x:t.clientX,y:t.clientY}:null
-  },
-  dismissCancel(){this.dismissTouch=null},
-  dismissEnd(e){
-    const start=this.dismissTouch,end=e.changedTouches?.[0]
-    this.dismissTouch=null
-    if(start&&end&&Math.hypot(end.clientX-start.x,end.clientY-start.y)<12)this.closeSheet()
-  },
-  sheetStart(e){
-    if(this.data.sheetClosing||e.touches.length!==1)return
-    this.sheetTouch={y:e.touches[0].clientY,time:e.timeStamp}
-  },
-  sheetMove(e){
-    if(!this.sheetTouch||!e.touches[0])return
-    const dy=e.touches[0].clientY-this.sheetTouch.y
-    this.setData({sheetDrag:true,sheetOffset:dy>0?dy:Math.max(-10,dy*.12)})
-  },
-  sheetEnd(e){
-    if(!this.sheetTouch)return
-    const dy=(e.changedTouches?.[0]?.clientY??this.sheetTouch.y)-this.sheetTouch.y
-    if(dy>88||(dy>22&&dy/(e.timeStamp-this.sheetTouch.time)>.5))return this.closeSheet()
-    this.sheetCancel()
-  },
-  sheetCancel(){
-    this.sheetTouch=null
-    this.setData({sheetDrag:false,sheetOffset:0})
+    this.openSheet()
   },
   clearKeyword(){
     this.setData({queryDraft:{...this.data.queryDraft,keyword:''}})
@@ -216,8 +193,8 @@ module.exports=()=>({
     evidence.flush(this)
     const {detail,photos,reason,operation:previous}=this.data
     const seq=++this.seq
-    this.setData({loading:true,opening:true,detail:null,targets:[],retiring:'',error:'',operation:'',people:[],editing:false,selecting:false,rows:[],
-      page:0,total:0,assigneeId:'',priority:'regular',today:china(Date.now()).slice(0,10),date:'',clock:'',reason:''})
+    this.setData({loading:true,opening:true,historyOpen:false,detail:null,targets:[],retiring:'',error:'',operation:'',people:[],editing:false,selecting:false,rows:[],
+      page:0,total:0,assigneeId:'',priority:'regular',today:china(Date.now()).slice(0,10),date:'',clock:'',quickHours:'',reason:''})
     wx.pageScrollTo({scrollTop:0,duration:0})
     try{
       const order=await request('/orders/'+id,this.session)
@@ -291,16 +268,36 @@ module.exports=()=>({
         people.push(...group.items)
         if(!group.items.length||people.length>=group.total)break
       }
-      this.setData({people:people.filter(p=>p.id!==detail.assigneeId),selecting:false,editing:true})
+      this.setData({...(operation==='assign'?deadlines.load(this):{}),
+        people:people.filter(p=>p.id!==detail.assigneeId).map(p=>({...p,initial:Array.from(p.name)[0]})),
+        workerQuery:'',matches:{},matchCount:0,workerName:'',selecting:false,editing:true})
     }catch(err){if(seq===this.seq)this.fail(err)}
+  },
+  searchWorker(e){
+    const workerQuery=e.detail.value
+    const term=workerQuery.trim().toLowerCase()
+    const matches={}
+    for(const p of this.data.people)if(p.name.toLowerCase().includes(term))matches[p.id]=true
+    this.setData({workerQuery,matches,matchCount:Object.keys(matches).length})
   },
   choose(e){
     if(this.data.writing)return
     const {field,id}=e.currentTarget.dataset
+    if(field==='assigneeId'){
+      const worker=this.data.people.find(p=>p.id===id)
+      if(worker)this.setData({assigneeId:id,workerName:worker.name,error:''})
+      return
+    }
     if(field==='hours'){
-      const due=china(Date.now()+Number(id)*3600000)
-      this.setData({date:due.slice(0,10),clock:due.slice(11,16),error:''})
+      if(!this.data.presets.some(p=>p.pinned&&p.hours===id))return
+      const due=china(Date.now()+Math.round(Number(id)*60)*60000)
+      this.setData({date:due.slice(0,10),clock:due.slice(11,16),quickHours:id,error:''})
     }else this.setData({[field]:id,error:''})
+  },
+  pickDeadline(e){
+    if(this.data.writing||this.data.operation!=='assign')return
+    const {field}=e.currentTarget.dataset
+    this.setData({[field]:e.detail.value,quickHours:'',error:''})
   },
   flushInput:evidence.flushInput,
   input(e){
@@ -338,7 +335,7 @@ module.exports=()=>({
   },
   async submit(){
     const {detail,operation,people,assigneeId,date,clock,priority,reason,writing,editing}=this.data
-    if(!detail||!operation||!editing||writing||!this.session)return
+    if(!detail||!operation||!editing||writing||this.data.presetOpen||!this.session)return
     const invalid=error=>this.setData({error})
     const worker=people.find(p=>p.id===assigneeId)
     if(!worker)return invalid('请选择整改员')

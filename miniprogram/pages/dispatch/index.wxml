@@ -1,6 +1,5 @@
 <view class="{{embedded?'work-pane':'app'}} intake dispatch" bindtouchstart="backSwipeStart" bindtouchend="backSwipeEnd" bindtouchcancel="backSwipeCancel">
   <include src="../../utils/feedback.wxml"/>
-  <view wx:if="{{!embedded}}" class="brand">CampusGuard · {{managed?'辖区管理':'现场整改'}}</view>
   <button wx:if="{{!embedded || direct || opening || detail || mapPoint}}" class="page-back" bindtap="backPage" disabled="{{writing || uploading}}">‹　返回上一页</button>
   <view class="flex work-heading">
     <view class="title enter">{{(direct || opening || detail)?'工单详情':mapPoint?'点位工单':mapView?'隐患地图':managed?'辖区工单':'我的工单'}}</view>
@@ -87,14 +86,23 @@
         </view>
         <view wx:if="{{(!loading || fading) && !error && !rows.length}}" class="panel muted enter step2">暂无符合条件的工单</view>
         <view wx:if="{{rows.length}}" class="panel list work-list">
-          <view wx:for="{{rows}}" wx:key="id" class="line ticket {{index===0?'enter step2':index===1?'enter step3':index===2?'enter step4':''}}" data-id="{{item.id}}" bindtap="open">
-            <view class="well pin-well"><view class="glyph k-site-pin"></view></view>
+          <view wx:for="{{rows}}" wx:key="id" class="line ticket {{index===0?'enter step2':index===1?'enter step3':index===2?'enter step4':''}}" data-id="{{item.id}}" bindtap="open" bindlongpress="copyOrder">
             <view class="work-copy">
-              <view class="flex"><view class="place">{{item.location.building || item.location.spot || item.type}}</view><text class="badge state-{{item.status}} {{item.overdue?'dispatch-late':''}}">{{item.overdue?'已逾期':item.label}}</text></view>
-              <view wx:if="{{item.location.building}}" class="spot-name">{{item.location.spot}}</view>
-              <view class="hint issue-type">{{item.type}}</view>
-              <view class="dispatch-meta">{{item.urgent?'优先 · ':''}}{{item.assigneeName || '尚未派单'}}{{item.due?' · '+item.due:''}}</view>
-              <view class="flex muted"><text>{{item.code}}</text><view class="glyph k-chevron-right"></view></view>
+              <view class="flex work-top">
+                <view class="glyph k-site-pin"></view>
+                <view class="place">{{item.location.building?item.location.building+' · ':''}}{{item.location.spot || item.type}}</view>
+                <text class="badge state-{{item.status}}">{{item.label}}</text>
+              </view>
+              <view class="record-meta">
+                <text class="issue-type">{{item.type}}{{item.assigneeName?' · '+item.assigneeName:''}}</text>
+                <view class="record-end">{{item.code}}<view class="glyph {{copiedOrderId===item.id?'k-check':'k-chevron-right'}}"></view></view>
+              </view>
+              <view wx:if="{{item.due || item.urgent}}" class="record-meta deadline">
+                <view class="order-priority {{item.urgent?'urgent':''}}"><view wx:if="{{item.urgent}}" class="glyph k-flag" aria-hidden="true"></view>{{item.urgent?'优先':'普通'}}</view>
+                <view wx:if="{{item.due}}" class="due-time {{item.overdue?'past-due':''}}" aria-label="{{item.overdue?'工单已逾期，截止时间 '+item.due:'截止时间 '+item.due}}">
+                  <view class="glyph {{item.overdue?'k-clock-alert':'k-clock'}}" aria-hidden="true"></view>{{item.due}}
+                </view>
+              </view>
             </view>
           </view>
         </view>
@@ -106,8 +114,16 @@
   <view wx:if="{{loading && !fading}}" class="panel muted loading-card">正在读取…</view>
   <view wx:if="{{detail}}" class="reveal">
     <view class="panel">
-      <view class="flex"><view class="place">{{detail.type}}</view><text class="badge state-{{detail.status}} {{detail.overdue?'dispatch-late':''}}">{{detail.label}}</text></view>
-      <view class="hint">{{detail.pointName}} · {{detail.code}}</view>
+      <view class="flex"><view class="place">{{detail.type}}</view><text class="badge state-{{detail.status}}">{{detail.label}}</text></view>
+      <view class="flex order-code">
+        <view class="hint" data-id="{{detail.id}}" bindlongpress="copyOrder">
+          <view>{{detail.pointName}}</view>
+          <view>{{detail.code}}</view>
+        </view>
+        <button class="copy-order" bindtap="copyOrder" data-id="{{detail.id}}" hover-class="pressed" aria-label="{{copiedOrderId===detail.id?'已复制工单摘要':'复制工单摘要'}}">
+          <view class="glyph {{copiedOrderId===detail.id?'k-check':'k-copy'}}"></view>
+        </button>
+      </view>
       <view wx:if="{{detail.status!=='void'}}" class="steps order-progress">
         <view class="step done">已建单</view>
         <view class="step {{detail.status!=='unassigned'?'done':''}}">派单</view>
@@ -115,36 +131,52 @@
         <view class="step {{detail.status==='closed'?'done':''}}">复查关闭</view>
       </view>
       <view wx:if="{{detail.assigneeId}}" class="dispatch-meta">
-        <view class="flex"><text>{{detail.assigneeName}}</text><text class="muted">{{detail.urgent?'优先处理':'普通优先级'}}</text></view>
-        <view class="hint {{detail.overdue?'dispatch-late':''}}">{{detail.overdue?'已逾期':'整改期限'}} · {{detail.due}}</view>
+        <view class="flex"><text>{{detail.assigneeName}}</text><view class="order-priority {{detail.urgent?'urgent':''}}"><view wx:if="{{detail.urgent}}" class="glyph k-flag" aria-hidden="true"></view>{{detail.urgent?'优先':'普通'}}</view></view>
+        <view wx:if="{{detail.due}}" class="due-time hint {{detail.overdue?'past-due':''}}" aria-label="{{detail.overdue?'工单已逾期，截止时间 '+detail.due:'截止时间 '+detail.due}}">
+          <view class="glyph {{detail.overdue?'k-clock-alert':'k-clock'}}" aria-hidden="true"></view>{{detail.due}}
+        </view>
       </view>
       <button wx:if="{{(operation==='assign' || operation==='transfer') && !editing && !retiring}}" class="primary" bindtap="begin" disabled="{{selecting}}" loading="{{selecting}}">{{operation==='assign'?'安排整改':'转派工单'}}</button>
     </view>
     <view wx:if="{{editing}}" class="reveal">
       <view class="panel">
-        <view class="intake-heading">{{operation==='assign'?'选择整改员':'新负责人'}}</view>
-        <view wx:if="{{!people.length}}" class="hint">该区域暂无可选整改员，请核对岗位授权。</view>
-        <view class="change-people intake-choices">
-          <button wx:for="{{people}}" wx:key="id" data-field="assigneeId" data-id="{{item.id}}" bindtap="choose" class="{{item.id===assigneeId?'selected':''}}">{{item.name}}</button>
+        <view class="flex">
+          <view class="intake-heading">{{operation==='assign'?'选择整改员':'新负责人'}}</view>
+          <text wx:if="{{people.length}}" class="muted worker-count">{{people.length>4 && workerName?'已选 · '+workerName:people.length+' 人可选'}}</text>
         </view>
+        <view wx:if="{{!people.length}}" class="hint">该区域暂无可选整改员，请核对岗位授权。</view>
+        <input wx:if="{{people.length>4}}" class="worker-search" placeholder="搜索姓名" value="{{workerQuery}}" bindinput="searchWorker" disabled="{{writing}}" maxlength="48"/>
+        <scroll-view wx:if="{{people.length}}" scroll-y="{{true}}" class="worker-list {{(workerQuery?matchCount:people.length)>4?'worker-scroll':''}}">
+          <button wx:for="{{people}}" wx:key="id" wx:if="{{!workerQuery || matches[item.id]}}" data-field="assigneeId" data-id="{{item.id}}" bindtap="choose" disabled="{{writing}}" aria-pressed="{{item.id===assigneeId}}" class="worker-row {{item.id===assigneeId?'chosen':''}}">
+            <text class="worker-avatar">{{item.initial}}</text>
+            <text class="worker-name">{{item.name}}</text>
+            <view class="worker-check"><view wx:if="{{item.id===assigneeId}}" class="glyph k-check"></view></view>
+          </button>
+        </scroll-view>
+        <view class="hint" wx:if="{{workerQuery && !matchCount}}">没有匹配的整改员</view>
         <view wx:if="{{operation==='assign'}}">
+          <view class="priority-title">优先级</view>
           <view class="pair segment">
             <view class="slider {{priority==='regular'?'good':'bad'}}"></view>
             <button class="{{priority==='regular'?'ok':''}}" data-id="regular" data-field="priority" bindtap="choose">普通</button>
             <button class="{{priority==='priority'?'warn':''}}" data-id="priority" data-field="priority" bindtap="choose">优先</button>
           </view>
-          <view class="dispatch-caption">整改期限 · 北京时间</view>
+          <view class="flex deadline-heading">
+            <text class="dispatch-caption">整改期限</text>
+            <button bindtap="openPresets" disabled="{{writing}}" aria-label="快捷时长设置"><view class="glyph k-settings"></view></button>
+          </view>
           <view class="pair dispatch-date">
-            <picker mode="date" value="{{date || today}}" start="{{today}}" data-field="date" bindchange="input" disabled="{{writing}}">
+            <picker mode="date" value="{{date || today}}" start="{{today}}" data-field="date" bindchange="pickDeadline" disabled="{{writing}}">
               <view>{{date || '选择日期'}} ›</view>
             </picker>
-            <picker mode="time" value="{{clock || '18:00'}}" data-field="clock" bindchange="input" disabled="{{writing}}">
+            <picker mode="time" value="{{clock || '18:00'}}" data-field="clock" bindchange="pickDeadline" disabled="{{writing}}">
               <view>{{clock || '选择时间'}} ›</view>
             </picker>
           </view>
-          <view class="change-people intake-choices">
-            <button data-id="2" data-field="hours" bindtap="choose">2 小时后</button>
-            <button data-id="24" data-field="hours" bindtap="choose">24 小时后</button>
+          <view class="deadline-options">
+            <block wx:for="{{presets}}" wx:key="hours">
+              <button wx:if="{{item.pinned}}" class="{{quickHours===item.hours?'selected':''}}" data-id="{{item.hours}}" data-field="hours" bindtap="choose" disabled="{{writing}}">{{item.hours}} 小时后</button>
+            </block>
           </view>
         </view>
         <view wx:if="{{operation==='transfer'}}">
@@ -218,17 +250,64 @@
         </view>
       </view>
     </view>
-    <view wx:if="{{detail.events.length}}" class="panel">
-      <view class="intake-heading">处理记录</view>
-      <view wx:for="{{detail.events}}" wx:key="id" class="dispatch-event">
-        <view>{{item.actor}} · {{item.label}}</view>
-        <view wx:if="{{item.change}}" class="hint">{{item.change}}</view>
-        <view wx:if="{{item.reason}}" class="hint">{{item.reason}}</view>
-        <view class="muted">{{item.date}}</view>
+    <view wx:if="{{detail.events.length}}" class="panel history-card">
+      <button class="history-toggle" bindtap="toggleHistory" aria-expanded="{{historyOpen}}" hover-class="none">
+        <view class="flex">
+          <text class="name">处理记录</text>
+          <text class="muted">{{detail.events.length}} 条</text>
+          <view class="glyph k-chevron-right history-arrow {{historyOpen?'turned':''}}"></view>
+        </view>
+        <view wx:if="{{!historyOpen}}" class="record-meta"><text>{{detail.events[0].label}}</text><text>{{detail.events[0].date}}</text></view>
+      </button>
+      <view wx:if="{{historyOpen}}" class="reveal">
+        <view wx:for="{{detail.events}}" wx:key="id" class="dispatch-event">
+          <view class="flex history-action">
+            <text>{{item.label}}{{item.actor?' · '+item.actor:''}}</text>
+            <text class="muted">{{item.date}}</text>
+          </view>
+          <view wx:if="{{item.change}}" class="hint">{{item.change}}</view>
+          <view wx:if="{{item.reason}}" class="hint">{{item.reason}}</view>
+        </view>
       </view>
     </view>
   </view>
   <view wx:if="{{error && !retiring && !editing && operation!=='submit' && operation!=='review'}}" class="hint check-error">{{error}}</view>
   <button wx:if="{{error && !detail}}" bindtap="retry">重新加载</button>
-  <button wx:if="{{!embedded && (detail)}}" bindtap="back" disabled="{{writing || uploading}}">返回列表</button>
+  <button wx:if="{{!embedded && detail}}" bindtap="back" disabled="{{writing || uploading}}">返回列表</button>
+  <view wx:if="{{presetOpen}}" class="sheet-layer preset-layer">
+    <view class="query-mask" bindtap="closePresets" catchtouchmove="sheetBlock"></view>
+    <view class="preset-dialog" aria-role="dialog" aria-label="快捷时长">
+      <view class="flex preset-header">
+        <view class="intake-heading">{{!presetForm?'快捷时长':editingHours?'编辑时长':'新增时长'}}</view>
+        <button class="preset-close" aria-label="关闭快捷时长" bindtap="closePresets">×</button>
+      </view>
+      <view wx:if="{{!presetForm}}">
+        <view class="muted">点时长编辑，固定后可在派单时选用</view>
+        <scroll-view wx:if="{{presets.length}}" scroll-y="{{true}}" class="preset-list" style="height:{{presets.length*124}}rpx">
+          <view wx:for="{{presets}}" wx:key="hours" class="preset-row">
+            <button class="preset-duration" bindtap="editPreset" data-hours="{{item.hours}}" disabled="{{!presetReady}}" aria-label="编辑 {{item.hours}} 小时">
+              <text class="preset-number">{{item.hours}}</text>小时<view class="glyph k-chevron-right"></view>
+            </button>
+            <button class="pin-preset {{item.pinned?'pinned':''}}" data-hours="{{item.hours}}" bindtap="pinPreset" disabled="{{!presetReady}}" aria-pressed="{{item.pinned}}">
+              <view class="glyph k-pin"></view>{{item.pinned?'已固定':'固定'}}
+            </button>
+          </view>
+        </scroll-view>
+        <view wx:else class="hint">还没有快捷时长</view>
+      </view>
+      <view wx:else class="preset-entry">
+        <input type="digit" cursor-spacing="84" value="{{draftHours}}" bindinput="inputPreset" bindconfirm="savePreset" maxlength="6" confirm-type="done" placeholder="例如 1.5" aria-label="小时数"/>
+        <text>小时</text>
+      </view>
+      <view wx:if="{{presetError}}" class="hint check-error">{{presetError}}</view>
+      <button wx:if="{{!presetForm}}" class="primary" bindtap="addPreset" disabled="{{!presetReady}}">＋ 新增时长</button>
+      <view wx:else>
+        <view class="pair preset-actions">
+          <button bindtap="cancelPreset">取消</button>
+          <button class="primary" bindtap="savePreset" disabled="{{!draftHours}}">{{editingHours?'保存':'添加并固定'}}</button>
+        </view>
+        <button wx:if="{{editingHours}}" class="delete-preset" bindtap="deletePreset" data-hours="{{editingHours}}">删除此时长</button>
+      </view>
+    </view>
+  </view>
 </view>

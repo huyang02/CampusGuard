@@ -719,6 +719,8 @@ module.exports={
     }
   },
   onUnload(){
+    require('../utils/order-summary').disposeCopy(this)
+    require('../utils/filter-sheet').dispose(this)
     transport.releasePreview(this)
     drafts.flush(this)
     this.stopSessionWatch?.()

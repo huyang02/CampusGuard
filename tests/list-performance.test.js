@@ -223,3 +223,133 @@ test('微信同步抛错时提示不含路径，预览失败清理文件，清�
   assert.deepEqual(warnings.map(args=>args.slice(1)),[
     ['photo.preview.download','permission'],['photo.preview.open','permission'],['photo.preview.remove','permission']])
 })
+
+test('长按按工单编号取当前可见行，复制摘要不读详情、不带人员与原始材料',async t=>{
+  t.after(()=>delete global.wx)
+  const {page,urls,load,rows}=fixture('dispatch')
+  await load(1)
+  const copies=[]
+  wx.setClipboardData=({data})=>copies.push(data)
+  const copy=id=>page.copyOrder({currentTarget:{dataset:{id}}})
+  copy('2')
+  assert.deepEqual(copies,['校安巡检 · 工单 CG-R-2\n综合楼 B · 二楼 · 楼梯口\n照明故障 · 待整改\n整改期限 2026-12-29 16:00'])
+  page.data.detail={...rows()[1],overdue:true,urgent:true,reason:'内部备注',evidence:[{note:'原始描述',fileIds:['123']}]}
+  copy('2')
+  assert.equal(copies[1],copies[0].replace('待整改','待整改 · 优先 · 已逾期'))
+  copy('1')
+  page.session=null
+  copy('2')
+  assert.equal(copies.length,2)
+  assert.equal(urls.length,1)
+})
+
+test('剪贴板拒绝写入提示重试，保留原工单列表',async t=>{
+  t.after(()=>delete global.wx)
+  const {page,load,rows,patches}=fixture('dispatch')
+  await load(1)
+  patches.length=0
+  const original=rows()
+  let toast
+  wx.showToast=options=>{toast=options}
+  wx.setClipboardData=options=>options.fail({errMsg:'clipboard denied'})
+  page.copyOrder({currentTarget:{dataset:{id:'1'}}})
+  assert.deepEqual(toast,{title:'复制失败，请重试',icon:'none'})
+  assert.equal(rows(),original)
+  assert.equal(patches.length,0)
+})
+
+test('复制成功只切换当前工单图标，迟到回调不能覆盖新反馈或更新已离开的页面',async t=>{
+  t.after(()=>delete global.wx)
+  const {page,load,patches}=fixture('dispatch')
+  await load(1)
+  patches.length=0
+  const attempts=[]
+  let hidden=0
+  wx.setClipboardData=options=>attempts.push(options)
+  wx.hideToast=()=>hidden++
+  for(const id of ['1','2'])page.copyOrder({currentTarget:{dataset:{id}}})
+  attempts[1].success()
+  attempts[0].success()
+  assert.equal(hidden,1)
+  assert.deepEqual(patches,[{copiedOrderId:'2'}])
+  page.copyOrder({currentTarget:{dataset:{id:'3'}}})
+  page.onUnload()
+  attempts[2].success()
+  assert.equal(page.copyTimer,null)
+  assert.equal(hidden,1)
+  assert.equal(page.data.copiedOrderId,'2')
+})
+
+test('自定整改时长跨年回填，确认派单和重试均提交显示的同一时刻',async t=>{
+  t.after(()=>delete global.wx)
+  const {page}=fixture('dispatch')
+  let now=Date.parse('2026-12-31T23:15:32+08:00')
+  t.mock.method(Date,'now',()=>now)
+  page.setData({detail:{id:'4',version:2},operation:'assign',editing:true,people:[{id:'7'}],assigneeId:'7'})
+  const sent=[]
+  page.send=(path,data)=>sent.push({path,data})
+  page.data.presets=[{hours:'1.5',pinned:true}]
+  page.choose({currentTarget:{dataset:{field:'hours',id:'1.5'}}})
+  assert.equal(page.data.date,'2027-01-01')
+  assert.equal(page.data.clock,'00:45')
+  await page.submit()
+  now+=5*60000
+  await page.submit()
+  assert.deepEqual(sent[0],{path:'/orders/4/assign',data:{version:2,assigneeId:'7',priority:'regular',dueAt:'2026-12-31T16:45:00.000Z'}})
+  assert.deepEqual(sent[0],sent[1])
+  now+=90*60000
+  await page.submit()
+  assert.equal(sent.length,2)
+  assert.match(page.data.error,/将来/)
+})
+
+test('快捷时长按账号持久保存，取消固定与删除不改变在填期限，失败保留原值',t=>{
+  t.after(()=>delete global.wx)
+  const {page}=fixture('dispatch')
+  const saved=new Map()
+  wx.getStorageSync=k=>saved.get(k)
+  wx.setStorageSync=(k,v)=>saved.set(k,v)
+  wx.showModal=o=>o.success({confirm:true})
+  const entry=hours=>({currentTarget:{dataset:{hours}}})
+  const save=value=>{page.inputPreset({detail:{value}});page.savePreset()}
+  page.draftOwner='a'
+  page.setData({operation:'assign',editing:true,clock:'13:55',quickHours:'2'})
+  page.openPresets()
+  page.addPreset()
+  assert.equal(page.data.presetForm,true)
+  page.cancelPreset()
+  assert.equal(page.data.presetForm,false)
+  page.addPreset()
+  for(const value of ['0','-1','1.2.3','2.0','Infinity']){
+    save(value)
+    assert.ok(page.data.presetError)
+    assert.equal(saved.size,0)
+  }
+  save('3.5')
+  assert.equal(page.data.presetForm,false)
+  page.editPreset(entry(3.5))
+  assert.equal(page.data.draftHours,'3.5')
+  save('1.5')
+  page.pinPreset(entry(2))
+  assert.equal(page.data.quickHours,'')
+  assert.equal(page.data.clock,'13:55')
+  page.closePresets()
+  page.draftOwner='b'
+  page.openPresets()
+  assert.equal(page.data.presets.length,2)
+  page.closePresets()
+  page.draftOwner='a'
+  page.openPresets()
+  assert.equal(page.data.presets.length,3)
+  assert.equal(page.data.presets[0].pinned,false)
+  for(const hours of ['1.5','2','24'])page.deletePreset(entry(hours))
+  page.closePresets()
+  page.openPresets()
+  assert.deepEqual(page.data.presets,[])
+  page.addPreset()
+  wx.setStorageSync=()=>{throw Error('full')}
+  save('5')
+  assert.match(page.data.presetError,/保存失败/)
+  assert.equal(page.data.draftHours,'5')
+  assert.equal(page.data.presets.length,0)
+})

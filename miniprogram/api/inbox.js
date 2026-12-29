@@ -1,3 +1,4 @@
+const sheet=require('../utils/filter-sheet')
 const {place}=require('./campus')
 const {fadeOut,finishListFade}=require('../utils/list-fade')
 const labels={task:'巡检班次',order:'隐患工单',report:'现场上报'}
@@ -16,11 +17,11 @@ function summarize(type,row){
   const order=type==='order'
   const status=order?orderStates[row.status]:reportStates[row.progress]
   return {title:place(row.pointName),when:[row.code,types[row.category],status].filter(Boolean).join(' · '),
-    progress:order?[row.assigneeName&&'负责人 '+row.assigneeName,row.dueAt&&(row.overdue?'已逾期 ':'截止 ')+time(row.dueAt)].filter(Boolean).join(' · '):
-      '上报时间 '+time(row.createdAt)}
+    progress:order?(row.assigneeName?'负责人 '+row.assigneeName:''):'上报时间 '+time(row.createdAt),
+    due:order&&row.dueAt?time(row.dueAt):'',overdue:order&&row.overdue===true}
 }
 const searchDefaults={keyword:'',type:'',from:'',to:'',readOnly:false}
-const empty={noticeSummary:null,noticeId:'',noticeTask:null,searchOpen:false,inboxSearch:searchDefaults,inboxCriteria:searchDefaults,searchActive:false,messages:[],messageThrough:null,messagePage:0,messageMore:false,messageError:'',messageBusy:false,messageWriting:false,fading:false,shownUnreadOnly:false}
+const empty={...sheet.initial,noticeSummary:null,noticeId:'',noticeTask:null,searchOpen:false,inboxSearch:searchDefaults,inboxCriteria:searchDefaults,searchActive:false,messages:[],messageThrough:null,messagePage:0,messageMore:false,messageError:'',messageBusy:false,messageWriting:false,fading:false,shownUnreadOnly:false}
 
 // Share only outstanding GETs in the current inbox. Never reuse a response after a write or refresh.
 function read(page,request,path){
@@ -37,12 +38,14 @@ function read(page,request,path){
 }
 
 module.exports=request=>({
+  ...sheet.methods('searchOpen',{messageError:''}),
   openInbox({reset=false}={}){
     if(this.data.busy||!this.session||this.data.detail||this.data.messageWriting)return
     if(this.data.inboxOpen){
       if(!reset)return
       this.finishListFade()
     }
+    sheet.dispose(this)
     this.inboxReads=this.previousSearch=null
     wx.pageScrollTo?.({scrollTop:0,duration:0})
     this.setData({...empty,liveTab:2,workKind:'',workNested:false,inboxOpen:true,unreadOnly:false})
@@ -52,6 +55,7 @@ module.exports=request=>({
   closeInbox(next={}){
     if(this.data.messageWriting)return
     this.messageSeq++
+    sheet.dispose(this)
     this.inboxReads=this.previousSearch=null
     this.finishListFade()
     this.setData({...empty,liveTab:0,inboxOpen:false,...next})
@@ -64,8 +68,12 @@ module.exports=request=>({
     if(this.data.messageWriting||this.data.unreadOnly===unreadOnly)return
     return this.loadInbox(false,unreadOnly)
   },
-  toggleSearch(){this.setData({searchOpen:!this.data.searchOpen,inboxSearch:{...this.data.inboxCriteria},messageError:''})},
+  toggleSearch(){
+    if(this.data.searchOpen)return this.closeSheet()
+    if(!this.data.messageBusy)this.openSheet({inboxSearch:{...this.data.inboxCriteria},messageError:''})
+  },
   editSearch(e){
+    if(this.data.messageBusy||this.data.sheetClosing)return
     const key=e.currentTarget.dataset.field
     const value=e.currentTarget.dataset.value??e.detail?.value
     if(!['keyword','type','from','to','readOnly'].includes(key))return
@@ -73,22 +81,23 @@ module.exports=request=>({
     this.setData({inboxSearch:next,messageError:''})
   },
   searchInbox(e){
-    if(this.data.messageBusy)return
+    if(this.data.messageBusy||this.data.sheetClosing||this.data.messageWriting)return
     const value=e.currentTarget.dataset.reset?{...searchDefaults}:{...this.data.inboxSearch}
     if(value.from&&value.to&&value.from>value.to)return this.setData({messageError:'开始日期不能晚于结束日期'})
     value.keyword=value.keyword.trim()
     const searchActive=Object.values(value).some(Boolean)
     this.previousSearch={inboxCriteria:this.data.inboxCriteria,searchActive:this.data.searchActive}
-    this.setData({inboxCriteria:value,inboxSearch:value,searchActive,searchOpen:false})
+    this.setData({inboxCriteria:value,inboxSearch:value,searchActive,messageError:''})
     return this.loadInbox(false,false)
   },
   moreInbox(){return this.loadInbox(1)},
   previousInbox(){return this.loadInbox(-1)},
-  refreshInbox(){return this.loadInbox()},
+  refreshInbox(){if(!this.data.searchOpen)return this.loadInbox()},
   inboxFailure(err,restore={}){
     if([401,403].includes(err.statusCode)){
       if(this.data.studentSession)return this.expireStudent()
       this.session=null
+      sheet.dispose(this)
       this.inboxReads=this.previousSearch=null
       this.readAttempt=null
       this.setData({...empty,liveTab:0,inboxOpen:false,binding:'',liveName:'',tasks:[],detail:null,unreadCount:0,liveError:'登录或权限已变化，请重新登录'})
@@ -114,6 +123,7 @@ module.exports=request=>({
       if(fade)await fade
       if(!visible())return
       const rows=result.items.map(n=>({...n,title:place(n.title),label:labels[n.targetType]||'站内消息',time:time(n.createdAt)}))
+      if(this.previousSearch&&this.data.searchOpen)this.closeSheet()
       this.previousSearch=this.inboxReads=null
       if(delta)wx.pageScrollTo?.({scrollTop:0,duration:0})
       this.setData({noticeId:'',noticeSummary:null,messages:rows,messageThrough:page===1?rows[0]?.createdAt||null:messageThrough,shownUnreadOnly:unreadOnly,fading:false,messageError:'',messagePage:page,unreadCount:result.unreadCount,
@@ -122,7 +132,7 @@ module.exports=request=>({
       if(fade)await fade
       if(!visible())return
       const restore={fading:false,unreadOnly:this.data.shownUnreadOnly}
-      if(this.previousSearch)Object.assign(restore,this.previousSearch,{searchOpen:true})
+      if(this.previousSearch)Object.assign(restore,this.previousSearch)
       this.previousSearch=this.inboxReads=null
       // A failed refresh invalidates the outstanding summary but keeps the old rows.
       if(this.data.noticeId&&!this.data.noticeSummary)restore.noticeId=''

@@ -1,3 +1,4 @@
+const {copyDemo}=require('../../utils/order-summary')
 const api=require('../../api/inspection')
 const ui=require('../../utils/ui')
 const live=require('../../api/live')
@@ -8,7 +9,7 @@ Page({
   ...gestures,
   ...navigation,
   data:{
-    ...live.initialData(),live:false,
+    ...live.initialData(),live:false,copiedOrderId:'',
     roles:api.roles,tab:0,filter:0,ticks:Array.from({length:48},(_,i)=>i),choosing:false,error:''
   },
   onLoad(q){
@@ -68,6 +69,9 @@ Page({
   point(e){
     const id=Number(e.currentTarget.dataset.id)
     ui.open(this.data.route[id].done?'result':'inspection',id)
+  },
+  copyOrder(e){
+    if(!this.data.live)copyDemo(this,this.data.orders.find(o=>o.id===e.currentTarget.dataset.id))
   },
   order(e){ui.open('order',e.currentTarget.dataset.id)},
   report(){ui.open('report')},

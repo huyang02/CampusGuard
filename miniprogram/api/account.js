@@ -1,3 +1,4 @@
+const sheet=require('../utils/filter-sheet')
 const {site,place}=require('./campus')
 const dashboard=require('./dashboard')
 const drafts=require('./drafts')
@@ -11,10 +12,10 @@ const names={admin:'区域管理员',inspector:'巡检员',worker:'整改员',st
 // Reuse the launch defaults so sign-out clears every live view in one render.
 function initialData(){
   return {
-    formTips:drafts.formTips,
-    reminders:null,recovering:false,campusAdmin:false,maskedPersonNo:'',security:null,help:null,cue:null,noticeTask:null,noticeSummary:null,noticeId:'',personal:null,avatar:'',initial:'',avatarHint:'',campusName:site.name,campusShort:site.campus,messageThrough:null,studentSession:false,studentForm:false,changingPassword:false,passwordHint:'',mapOpen:false,mapChoices:[],routeMapFailed:false,fixPoint:null,fixHint:'',
+    ...sheet.initial,formTips:drafts.formTips,
+    reminders:null,recovering:false,campusAdmin:false,maskedPersonNo:'',security:null,help:null,cue:null,noticeTask:null,noticeSummary:null,noticeId:'',personal:null,avatar:'',initial:'',avatarHint:'',campusName:site.name,campusShort:site.campus,messageThrough:null,studentSession:false,studentForm:false,authIssue:'',changingPassword:false,passwordHint:'',mapOpen:false,mapChoices:[],routeMapFailed:false,fixPoint:null,fixHint:'',
     signedOut:false,signingOut:false,logoutHint:'',activeRole:'',roleLabel:'',roleOptions:[],
-    workKind:'',workScope:'',workTarget:'',workNested:false,fading:false,messageWriting:false,
+    workKind:'',workScope:'',workTarget:'',workNested:false,dockFolded:false,fading:false,messageWriting:false,
     searchActive:false,searchOpen:false,inboxSearch:{},inboxCriteria:{},meter:null,stats:null,inboxOpen:false,liveTab:0,messageBusy:false,messageMore:false,messageError:'',messagePage:0,
     shownUnreadOnly:false,unreadOnly:false,unreadCount:0,messages:[],worker:false,student:false,inspector:false,
     managed:false,dualRole:false,changeForm:null,previewing:'',submitting:false,
@@ -44,6 +45,7 @@ function profileState(me,previousScope,choice){
 }
 
 function clearAccount(page){
+  sheet.dispose(page)
   transport.releasePreview(page)
   geo.reset(page)
   feedback.dispose(page)
@@ -127,10 +129,13 @@ const actions={
     try{wx.removeStorageSync(this.draftOwner+':avatar');this.setData({avatar:'',avatarHint:''})}
     catch{this.setData({avatarHint:'未能清除本机头像，请重试'})}
   },
-  toggleLogin(){
+  toggleLogin(e){
     if(this.data.busy||this.data.signingOut)return
+    const mode=e?.currentTarget?.dataset?.mode
+    const studentForm=mode?mode==='student':!this.data.studentForm
+    if(studentForm===this.data.studentForm)return
     this.passwordAfterLogin=null
-    this.setData({studentForm:!this.data.studentForm,liveError:'',logoutHint:''})
+    this.setData({studentForm,authIssue:'',liveError:'',logoutHint:''})
   },
   expireStudent(){
     if(this.unloaded||!this.data.studentSession)return
@@ -154,10 +159,11 @@ const actions={
       if(!currentPassword||!newPassword||newPassword.length<15||repeat!==newPassword)
         return this.setData({passwordHint:repeat!==newPassword?'两次输入的新密码不一致':'请填写当前密码和至少 15 位的新密码'})
     }else if(!/^\d{4,32}$/.test((personNo||'').trim())||!password){
-      return this.setData({liveError:'请输入学号和密码'})
+      const invalidNumber=!/^\d{4,32}$/.test((personNo||'').trim())
+      return this.setData({authIssue:invalidNumber?'personNo':'password',liveError:invalidNumber?'请输入完整的数字学号':'请输入密码'})
     }
     if(!changing&&!transport.markSignedOut())return this.setData({liveError:'无法关闭微信自动登录，请检查设备存储'})
-    this.setData({busy:true,[field]:''})
+    this.setData({busy:true,authIssue:'',[field]:''})
     try{
       const auth=changing?await transport.request('/me/password',this.session,{currentPassword,newPassword}):
         await transport.authenticate('/sessions/student',{personNo:personNo.trim(),password},()=>!this.unloaded&&this.data.signedOut)

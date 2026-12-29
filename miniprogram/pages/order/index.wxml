@@ -1,6 +1,11 @@
 <view class="app">
-  <view class="muted">隐患工单 #{{order.id}} · {{order.source==='student'?'师生上报':'计划巡检'}}</view>
-  <view class="title">{{order.title}}</view>
+  <view class="flex order-code">
+    <text class="muted">隐患工单 #{{order.id}} · {{order.source==='student'?'师生上报':'计划巡检'}}</text>
+    <button class="copy-order" bindtap="copyOrder" hover-class="pressed" aria-label="{{copiedOrderId===order.id?'已复制工单摘要':'复制工单摘要'}}">
+      <view class="glyph {{copiedOrderId===order.id?'k-check':'k-copy'}}"></view>
+    </button>
+  </view>
+  <view class="title" bindlongpress="copyOrder">{{order.title}}</view>
   <view class="panel rise">
     <view class="flex"><view class="name">{{order.place}}</view><view class="badge {{stage===3?'closed':''}}">{{order.status}}</view></view>
     <view class="steps">
@@ -34,15 +39,24 @@
     <view class="pair photoTools"><button data-action="reject" bindtap="act">退回整改</button><button class="primary" data-action="close" bindtap="act">复查通过</button></view>
   </view>
   <view class="error">{{error}}</view>
-  <view class="section">处理记录</view>
-  <view class="panel">
-    <view class="event" wx:for="{{order.history}}" wx:key="index">
-      <view class="name">{{item.title}}</view>
-      <view class="muted">{{item.time}} · {{item.actor}}</view>
-      <view wx:if="{{item.note}}" class="hint">{{item.note}}</view>
-      <image wx:if="{{item.photo}}" src="{{item.photo}}" data-src="{{item.photo}}" mode="aspectFill" bindtap="viewPhoto"></image>
+  <view class="panel history-card">
+    <button class="history-toggle" bindtap="toggleHistory" aria-expanded="{{historyOpen}}" hover-class="none">
+      <view class="flex">
+        <text class="name">处理记录</text>
+        <text class="muted">{{order.history.length+1}} 条</text>
+        <view class="glyph k-chevron-right history-arrow {{historyOpen?'turned':''}}"></view>
+      </view>
+      <view wx:if="{{!historyOpen}}" class="record-meta"><text>{{order.history.length?order.history[0].title:'隐患上报'}}</text><text>{{order.history.length?order.history[0].time:order.time}}</text></view>
+    </button>
+    <view wx:if="{{historyOpen}}" class="reveal">
+      <view class="event" wx:for="{{order.history}}" wx:key="index">
+        <view class="name">{{item.title}}</view>
+        <view class="muted">{{item.time}} · {{item.actor}}</view>
+        <view wx:if="{{item.note}}" class="hint">{{item.note}}</view>
+        <image wx:if="{{item.photo}}" src="{{item.photo}}" data-src="{{item.photo}}" mode="aspectFill" bindtap="viewPhoto"></image>
+      </view>
+      <view class="event"><view class="name">隐患上报</view><view class="muted">{{order.time}}</view></view>
     </view>
-    <view class="event"><view class="name">隐患上报</view><view class="muted">{{order.time}}</view></view>
   </view>
   <button bindtap="list">返回工单列表</button>
 </view>

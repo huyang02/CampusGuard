@@ -6,6 +6,8 @@ const pages=JSON.parse(read('app.json')).pages.map(p=>p.split('/')[1])
 const css=read('app.wxss').replace(/@import "\.\/(styles\/[\w-]+\.wxss)";/g,(_,file)=>read(file)).replace('page{','.screen{').replace(/(-?\d+(?:\.\d+)?)rpx/g,'calc($1 * var(--u))').replace(/\bview\b/g,'div').replace(/\bimage(?=\s*[{,.])/g,'img')
 function convert(page){
   return read('pages/'+page+'/index.wxml')
+    .replaceAll('src="/assets/campus-guard-black.svg"','src="'+assets['/assets/campus-guard-black.svg']+'"')
+    .replaceAll('src="/assets/campus-guard.svg"','src="'+assets['/assets/campus-guard.svg']+'"')
     .replace('<include src="../../utils/feedback.wxml"/>',()=>read('utils/feedback.wxml'))
     .replace(/<map (.*?)><\/map>/g,'<div $1>微信地图 · 请在小程序内查看</div>')
     .replaceAll(' password="true"',' type="password"').replaceAll('form-type="submit"','type="submit"')
@@ -14,12 +16,14 @@ function convert(page){
     .replace(/<(\/?)text\b/g,'<$1span').replaceAll('<image ','<img ').replaceAll('</image>','')
 }
 const assets={}
-for(const k of ['before','after']){
+for(const k of ['before','after','campus-guard','campus-guard-black']){
  const file='/assets/'+k+'.svg'
  assets[file]='data:image/svg+xml;base64,'+Buffer.from(read(file)).toString('base64')
 }
 const templates=pages.map(p=>'<template id="'+p+'">'+convert(p)+'</template>').join('')
 const modules={
+  './deadlines':'pages/dispatch/deadlines.js',
+  '../utils/order-summary':'utils/order-summary.js','../../utils/order-summary':'utils/order-summary.js',
   '../../utils/work-panel':'utils/work-panel.js',
   './navigation':'pages/home/navigation.js','../../utils/page-navigation':'utils/page-navigation.js',
   '../../api/evidence':'api/evidence.js','../../api/live':'api/live.js','./personal':'api/personal.js','./route-layout':'api/route-layout.js',
@@ -28,6 +32,7 @@ const modules={
   '../../api/inspection':'api/inspection.js','../../utils/ui':'utils/ui.js','../utils/util':'utils/util.js',
   '../utils/list-fade':'utils/list-fade.js','../../utils/list-fade':'utils/list-fade.js',
   '../../api/order-map':'api/order-map.js','./geo':'api/geo.js','./campus':'api/campus.js','../../api/campus':'api/campus.js',
+  '../utils/filter-sheet':'utils/filter-sheet.js','../../utils/filter-sheet':'utils/filter-sheet.js',
   '../utils/feedback':'utils/feedback.js','../../utils/feedback':'utils/feedback.js',
   './choose-photo':'api/choose-photo.js',
   './transport':'api/transport.js','./session-cache':'api/session-cache.js','./diagnostics':'api/diagnostics.js','./receipts':'api/receipts.js'
@@ -43,7 +48,7 @@ const html=`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="
 .screen{--u:min(.13333333vw,.536px);width:min(402px,100vw);height:min(874px,100dvh);position:relative;overflow:hidden;transform:translateZ(0);border-radius:36px;box-shadow:0 22px 65px #12162023}
 main{overflow:auto;height:calc(100% - 50px);scrollbar-width:none}header{height:50px;display:flex;align-items:center;justify-content:space-between;padding:0 20px;font-size:14px;font-weight:600}
 header span{color:#63636a;font-size:12px}header b,[data-tap]{cursor:pointer}
-block{display:contents}button,textarea{border:0;font:inherit;cursor:pointer}button{appearance:none;display:block}textarea{resize:none;cursor:text}img{object-fit:cover;display:block}
+[bindlongpress]{user-select:none;-webkit-touch-callout:none}block{display:contents}button,textarea{border:0;font:inherit;cursor:pointer}button{appearance:none;display:block}textarea{resize:none;cursor:text}img{object-fit:cover;display:block}
 ${css}
 .app{min-height:100%;padding-bottom:118px}
 .screen .cue-host{top:62px}.screen .query-mask{top:50px}

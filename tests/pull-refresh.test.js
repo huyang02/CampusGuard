@@ -4,6 +4,44 @@ const gestures=require('../miniprogram/utils/page-navigation')
 const home=require('../miniprogram/pages/home/navigation')
 const workPanel=require('../miniprogram/utils/work-panel')
 
+test('上滑只发一次折叠状态，轻微回弹不闪动，点击展开保留滚动位置和未读数',()=>{
+  for(const initial of [{person:{},live:false},{live:true,liveName:'测试',binding:'approved'},{live:true,liveName:'测试',binding:'noTasks'}]){
+    const updates=[]
+    const p={...home,data:{...initial,unreadCount:7,dockFolded:false},
+      setData(patch){updates.push(patch);Object.assign(this.data,patch)}}
+    const scroll=scrollTop=>p.onPageScroll({scrollTop})
+    for(let i=0;i<=500;i++)scroll(i)
+    scroll(495)
+    scroll(499)
+    assert.deepEqual(updates,[{dockFolded:true}])
+    p.expandDock()
+    assert.equal(p.scrollTop,499)
+    assert.equal(p.data.unreadCount,7)
+    scroll(507)
+    assert.equal(p.data.dockFolded,false)
+    scroll(550)
+    scroll(534)
+    scroll(-5)
+    assert.equal(p.scrollTop,0)
+    assert.deepEqual(updates.map(u=>u.dockFolded),[true,false,true,false])
+  }
+})
+
+test('详情、子页面和登录前滚动不折叠底栏，卸载后忽略迟到事件',()=>{
+  const p={...home,setData(){assert.fail('隐藏的导航不应更新')}}
+  for(const field of ['workNested','detail','personal','stats','security','help','reminders','signedOut']){
+    p.data={live:true,binding:'approved',liveName:'测试',[field]:true}
+    p.onPageScroll({scrollTop:0})
+    p.onPageScroll({scrollTop:200})
+    assert.equal(p.scrollTop,200)
+  }
+  p.data={live:false,person:{},choosing:true}
+  p.onPageScroll({scrollTop:500})
+  p.unloaded=true
+  p.onPageScroll({scrollTop:0})
+  assert.equal(p.scrollTop,500)
+})
+
 function setup(t){
   let stops=0
   global.wx={stopPullDownRefresh(){stops++}}

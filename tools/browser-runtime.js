@@ -14,7 +14,8 @@ const wx={
   getStorageSync:key=>JSON.parse(localStorage.getItem(key)||'null'),
   setStorageSync:(key,v)=>localStorage.setItem(key,JSON.stringify(v)),
   removeStorageSync:key=>localStorage.removeItem(key),
-  setClipboardData:({data,fail})=>navigator.clipboard?.writeText(data).then(()=>toast('已复制')).catch(fail),
+  setClipboardData:({data,success,fail})=>navigator.clipboard?
+    navigator.clipboard.writeText(data).then(()=>success?success():toast('已复制'),fail):fail(),
   showModal:({title,content,success})=>{
     const accepted=confirm(title+'\n'+content)
     success?.({confirm:accepted})
@@ -97,6 +98,35 @@ function expression(s){
   if(parts.length===3&&!parts[0]()&&!parts[2]())return parts[1]
   return d=>parts.map(f=>f(d)).join('')
 }
+// WeChat's longpress cancels the following tap. Mirror that in the static preview.
+function bindLongPress(el,p,method){
+  let timer,origin,held=false
+  function cancel(){
+    clearTimeout(timer)
+    origin=null
+  }
+  el.oncontextmenu=e=>e.preventDefault()
+  el.onpointerdown=e=>{
+    cancel()
+    held=false
+    if(e.button!==0||!e.isPrimary)return
+    origin=e
+    const id=el.dataset.id
+    timer=setTimeout(()=>{
+      if(!el.isConnected||id!==el.dataset.id)return
+      held=true
+      p[method]({currentTarget:el})
+    },400)
+  }
+  el.onpointermove=e=>{
+    if(origin&&Math.hypot(e.clientX-origin.clientX,e.clientY-origin.clientY)>10)cancel()
+  }
+  el.onpointerup=el.onpointerleave=el.onpointercancel=cancel
+  el.addEventListener('click',e=>{
+    if(held){held=false;e.preventDefault();e.stopImmediatePropagation()}
+  },true)
+}
+
 function bind(el,p){
   if(el.nodeType===3){
     const text=expression(el.nodeValue)
@@ -125,6 +155,7 @@ function bind(el,p){
   const otherwise=el.hasAttribute('data-else')
   const attrs=Array.from(el.attributes).filter(a=>!a.name.startsWith('data-if')&&a.value.includes('{{')).map(a=>[a.name,expression(a.value)])
   if(el.getAttribute('open-type')==='feedback')el.onclick=()=>toast('请在微信小程序内反馈')
+  if(el.hasAttribute('bindlongpress'))bindLongPress(el,p,el.getAttribute('bindlongpress'))
   if(el.dataset.tap)el.onclick=e=>p[el.dataset.tap](e)
   if(el.hasAttribute('bindtransitionend'))el.ontransitionend=e=>p[el.getAttribute('bindtransitionend')](e)
   for(const type of ['touchstart','touchmove','touchend','touchcancel']){
@@ -192,6 +223,7 @@ function show(url,resume){
   ready=true
   if(current.p===p)render(p.data)
 }
+root.addEventListener('scroll',()=>current.p.onPageScroll?.({scrollTop:root.scrollTop}),{passive:true})
 document.querySelector('header b').onclick=()=>{
   const previous=stack.pop()
   if(previous)show(previous.url,previous)
